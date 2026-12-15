@@ -3210,10 +3210,8 @@ async function init(){
     const target=document.getElementById(initialFlowRole==='teacher'?'sel-teacher':'u-admin');
     if(target)target.value=initialLoginHint;
   }
-  const initialFlowReady=!!(initialLoginParams.get('flow_id')||initialLoginParams.get('r18_oidc_flow'));
-  const directLoginToken=initialLoginParams.get('r18_school_link_token')||initialLoginParams.get('t')||'';
   const loginSubmitButton=document.querySelector('#login-screen .btn.btn-p');
-  if(loginSubmitButton)loginSubmitButton.disabled=!!(sb&&sb.auth&&!initialFlowReady&&!directLoginToken&&navigator.onLine);
+  if(loginSubmitButton)loginSubmitButton.disabled=false;
   if(sb&&sb.auth){
     window.DASTYAR_AUTH_CLIENT=sb;
     // Both Supabase's SIGNED_IN event and the initial getSession check can
@@ -3241,13 +3239,6 @@ async function init(){
         const state=await sb.auth.getSession();
         if(state&&state.data&&state.data.session&&!window.__r18SessionHandled){
           completeR18SessionOnce();
-        }else{
-          const params=new URLSearchParams(window.location.search||'');
-          const hasFlow=!!(params.get('flow_id')||params.get('r18_oidc_flow'));
-          const hasDirectToken=!!(params.get('r18_school_link_token')||params.get('t'));
-          if(!hasFlow&&!hasDirectToken&&navigator.onLine){
-            startR18LoginFlow(['admin','teacher'].includes(params.get('role'))?params.get('role'):'admin');
-          }
         }
       }catch(e){
         console.warn('بررسی نشست ذخیره‌شده ناموفق بود.',e);
@@ -3883,15 +3874,10 @@ function setRole(r){
 }
 function chooseLoginRole(r){
   setRole(r);
-  const params=new URLSearchParams(window.location.search||'');
-  const currentRole=params.get('role')||params.get('r18_oidc_role')||'';
-  const directToken=params.get('r18_school_link_token')||params.get('t')||'';
-  if(!user&&sb&&navigator.onLine&&!directToken&&currentRole!==r&&!window.__r18LoginFlowStarting){
-    const button=document.querySelector('#login-screen .btn.btn-p');
-    if(button)button.disabled=true;
-    updateLoginConnStatus('در حال آماده‌سازی ورود به پنل انتخاب‌شده…',false);
-    startR18LoginFlow(r);
-  }
+  const button=document.querySelector('#login-screen .btn.btn-p');
+  if(button)button.disabled=false;
+  const error=document.getElementById('login-error');
+  if(error){error.classList.add('hidden');error.textContent='';}
 }
 async function startR18LoginFlow(role){
   if(window.__r18LoginFlowStarting||!sb||!sb.auth)return;
@@ -4021,14 +4007,14 @@ function restoreRememberedLogin(){
   try{localStorage.removeItem('dastyar_teacher_pw_overrides_v1');}catch(e){}
   try{
     const a=JSON.parse(localStorage.getItem('dastyar_remember_admin')||'null');
-    if(a){
-      document.getElementById('u-admin').value=a.username||'admin';
+    if(a!==null){
+      document.getElementById('u-admin').value=String(a.username||'');
       document.getElementById('remember-admin').checked=true;
     }
     const t=JSON.parse(localStorage.getItem('dastyar_remember_teacher')||'null');
-    if(t){
+    if(t!==null){
       const input=document.getElementById('sel-teacher');
-      if(input)input.value=t.username||'';
+      if(input)input.value=String(t.username||'');
       document.getElementById('remember-teacher').checked=true;
     }
   }catch(e){}
@@ -4065,7 +4051,6 @@ async function doLogin(){
   const err=document.getElementById('login-error');
   if(err){err.classList.add('hidden');err.textContent='';}
   const params=new URLSearchParams(window.location.search||'');
-  const flowId=params.get('r18_oidc_flow')||params.get('flow_id')||'';
   const hintedRole=params.get('r18_oidc_role')||params.get('role')||'';
   const hintedUsername=params.get('r18_oidc_username')||params.get('login_hint')||'';
   if(['admin','teacher'].includes(hintedRole)){
@@ -4084,94 +4069,6 @@ async function doLogin(){
     return;
   }
 
-  const schoolLinkToken=params.get('r18_school_link_token')||params.get('t')||'';
-  if(schoolLinkToken){
-    if(!username||!password){
-      if(err){err.textContent='نام کاربری و رمز عبور را وارد کنید.';err.classList.remove('hidden');}
-      return;
-    }
-    try{
-      const response=await fetch(SB_URL+'/functions/v1/r18-username-auth/direct-login',{
-        method:'POST',mode:'cors',credentials:'omit',cache:'no-store',
-        headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json'},
-        body:JSON.stringify({school_link_token:schoolLinkToken,username:username,password:password,role:loginRole})
-      });
-      const data=await response.json().catch(()=>null);
-      if(!response.ok||!data||data.ok!==true)throw new Error((data&&data.error)==='invalid_credentials'?'نام کاربری، رمز عبور یا پنل انتخاب‌شده اشتباه است.':(data&&data.error)||'ورود انجام نشد. دوباره تلاش کنید.');
-      if(data.role!==loginRole||String(data.tenant_id||'')!==String(DASTYAR_CONFIG.school.tenantId)||String(data.tenant_key||'')!==String(DASTYAR_CONFIG.school.id))throw new Error('حساب کاربری به این مدرسه یا پنل انتخاب‌شده تعلق ندارد.');
-      const passwordInput=document.getElementById(loginRole==='admin'?'p-admin':'p-teacher');
-      if(passwordInput)passwordInput.value='';
-      const cleanUrl=new URL(window.location.href);
-      cleanUrl.searchParams.delete('r18_school_link_token');
-      cleanUrl.searchParams.delete('t');
-      history.replaceState(null,'',cleanUrl.pathname+cleanUrl.search+cleanUrl.hash);
-      const verified=await sb.auth.verifyOtp({token_hash:data.token_hash,type:'magiclink'});
-      if(verified.error||!verified.data||!verified.data.session)throw (verified.error||new Error('نشست ورود ایجاد نشد.'));
-      const metadata=verified.data.session.user&&verified.data.session.user.app_metadata||{};
-      if(String(metadata.tenant_id||'')!==String(DASTYAR_CONFIG.school.tenantId)||
-         String(metadata.tenant_key||'')!==String(DASTYAR_CONFIG.school.id)||
-         String(metadata.role||'')!==loginRole){
-        await sb.auth.signOut().catch(()=>undefined);
-        throw new Error('هویت حساب با مدرسه یا پنل انتخاب‌شده مطابقت ندارد.');
-      }
-      return;
-    }catch(error){
-      if(err){err.textContent=error&&error.message?error.message:'ورود ناموفق بود.';err.classList.remove('hidden');}
-      return;
-    }
-  }
-
-  // Password is posted only to the server-side identity endpoint.
-  // It is never placed in browser storage, URLs, or a global variable.
-  if(flowId){
-    if(!username||!password){
-      if(err){err.textContent='نام کاربری و رمز عبور را وارد کنید.';err.classList.remove('hidden');}
-      return;
-    }
-    try{
-      // The authentication endpoint intentionally accepts a browser form POST
-      // and responds with an HTTP 303 to the Supabase OIDC callback. A JSON
-      // fetch cannot consume that navigation redirect as redirect_url.
-      const callbackUrl=new URL(APP_BASE_URL);
-      callbackUrl.searchParams.set('r18_auth_return','1');
-      callbackUrl.searchParams.set('r18_tenant_id',String(DASTYAR_CONFIG.school.tenantId||''));
-      callbackUrl.searchParams.set('r18_tenant_key',String(DASTYAR_CONFIG.school.id||''));
-      callbackUrl.searchParams.set('r18_tenant_name',String(DASTYAR_CONFIG.school.displayName||''));
-      callbackUrl.searchParams.set('r18_principal_name',String(DASTYAR_CONFIG.school.principalDisplayName||''));
-      callbackUrl.searchParams.set('r18_academic_year',String(DASTYAR_CONFIG.school.academicYear||''));
-      callbackUrl.searchParams.set('r18_login_page','school-link-v2');
-      const postForm=document.createElement('form');
-      postForm.method='POST';
-      postForm.action=SB_URL+'/functions/v1/r18-username-auth/login';
-      postForm.enctype='application/x-www-form-urlencoded';
-      postForm.acceptCharset='UTF-8';
-      postForm.autocomplete='off';
-      const fields={
-        flow_id:flowId,
-        tenant_key:String(DASTYAR_CONFIG.school.id),
-        username:username,
-        password:password,
-        role:loginRole,
-        r18_app_redirect:callbackUrl.href
-      };
-      Object.keys(fields).forEach(function(name){
-        const input=document.createElement('input');
-        input.type='hidden';
-        input.name=name;
-        input.value=fields[name];
-        postForm.appendChild(input);
-      });
-      document.body.appendChild(postForm);
-      const passwordInput=document.getElementById(loginRole==='admin'?'p-admin':'p-teacher');
-      if(passwordInput)passwordInput.value='';
-      postForm.submit();
-      return;
-    }catch(e){
-      if(err){err.textContent='ورود انجام نشد: '+(e.message||'خطای ارتباط با سرور');err.classList.remove('hidden');}
-      return;
-    }
-  }
-
   const expectedTenantId=String(DASTYAR_CONFIG.school.tenantId||'');
   const expectedTenantKey=String(DASTYAR_CONFIG.school.id||'');
   let session=null;
@@ -4179,45 +4076,76 @@ async function doLogin(){
     const sessionResult=await sb.auth.getSession();
     session=sessionResult&&sessionResult.data&&sessionResult.data.session||null;
   }catch(e){}
-  if(!session){
+
+  // Every new login, including a login after switching roles, uses the same
+  // credential endpoint and the account's already-linked Auth user.
+  if(username&&password){
     if(!navigator.onLine){
-      if(err){err.textContent='برای ورود اولیه اتصال اینترنت لازم است. پس از ورود موفق، اطلاعات ذخیره‌شده در حالت آفلاین در دسترس خواهد بود.';err.classList.remove('hidden');}
+      if(err){err.textContent='برای ورود دوباره اتصال اینترنت لازم است.';err.classList.remove('hidden');}
       return;
     }
+    const button=document.querySelector('#login-screen .btn.btn-p');
     try{
-      // Provider readiness is checked by the authoritative OIDC /authorize endpoint.
-      // Avoid a separate bootstrap request and CORS preflight on every first login.
-      const callbackUrl=new URL(APP_BASE_URL);
-      callbackUrl.searchParams.set('r18_auth_return','1');
-      callbackUrl.searchParams.set('r18_tenant_id',String(DASTYAR_CONFIG.school.tenantId||''));
-      callbackUrl.searchParams.set('r18_tenant_key',String(DASTYAR_CONFIG.school.id||''));
-      callbackUrl.searchParams.set('r18_tenant_name',String(DASTYAR_CONFIG.school.displayName||''));
-      callbackUrl.searchParams.set('r18_principal_name',String(DASTYAR_CONFIG.school.principalDisplayName||''));
-      callbackUrl.searchParams.set('r18_academic_year',String(DASTYAR_CONFIG.school.academicYear||''));
-      const redirectTo=callbackUrl.href;
-      const firstPasswordInput=document.getElementById(loginRole==='admin'?'p-admin':'p-teacher');
-      if(firstPasswordInput)firstPasswordInput.value='';
-      const result=await sb.auth.signInWithOAuth({
-        provider:'custom:r18-school',
-        options:{
-          redirectTo:redirectTo,
-          scopes:'openid profile',
-          queryParams:{
-            tenant_key:String(DASTYAR_CONFIG.school.id),
-            expected_role:loginRole,
-            app_redirect:redirectTo,
-            login_hint:username
-          }
-        }
+      if(button)button.disabled=true;
+      const schoolLinkToken=params.get('r18_school_link_token')||params.get('t')||'';
+      const response=await fetch(SB_URL+'/functions/v1/r18-username-auth/direct-login',{
+        method:'POST',mode:'cors',credentials:'omit',cache:'no-store',
+        headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json'},
+        body:JSON.stringify({
+          school_link_token:schoolLinkToken||undefined,
+          tenant_id:expectedTenantId,
+          tenant_key:expectedTenantKey,
+          username:username,
+          password:password,
+          role:loginRole
+        })
       });
-      if(result&&result.error)throw result.error;
+      const data=await response.json().catch(()=>null);
+      if(!response.ok||!data||data.ok!==true){
+        const messages={
+          invalid_credentials:'نام کاربری، رمز عبور یا پنل انتخاب‌شده اشتباه است.',
+          rate_limit_exceeded:'تعداد تلاش ناموفق زیاد شده است؛ کمی بعد دوباره تلاش کنید.',
+          school_context_required:'شناسه مدرسه در لینک ورود کامل نیست؛ لینک مدرسه را دوباره باز کنید.',
+          login_identity_unavailable:'حساب ورود مدرسه در دسترس نیست؛ دوباره تلاش کنید.'
+        };
+        throw new Error(messages[data&&data.error]||(data&&data.error)||'ورود انجام نشد. دوباره تلاش کنید.');
+      }
+      if(data.role!==loginRole||String(data.tenant_id||'')!==expectedTenantId||String(data.tenant_key||'')!==expectedTenantKey){
+        throw new Error('حساب کاربری به این مدرسه یا پنل انتخاب‌شده تعلق ندارد.');
+      }
+      const verified=await sb.auth.verifyOtp({token_hash:data.token_hash,type:'magiclink'});
+      if(verified.error||!verified.data||!verified.data.session)throw (verified.error||new Error('نشست ورود ایجاد نشد.'));
+      const metadata=verified.data.session.user&&verified.data.session.user.app_metadata||{};
+      if(String(metadata.tenant_id||'')!==expectedTenantId||
+         String(metadata.tenant_key||'')!==expectedTenantKey||
+         String(metadata.role||'')!==loginRole){
+        await sb.auth.signOut({scope:'local'}).catch(()=>undefined);
+        throw new Error('هویت حساب با مدرسه یا پنل انتخاب‌شده مطابقت ندارد.');
+      }
+      const passwordInput=document.getElementById(loginRole==='admin'?'p-admin':'p-teacher');
+      if(passwordInput)passwordInput.value='';
+      const cleanUrl=new URL(window.location.href);
+      cleanUrl.searchParams.delete('r18_school_link_token');
+      cleanUrl.searchParams.delete('t');
+      cleanUrl.searchParams.delete('flow_id');
+      cleanUrl.searchParams.delete('r18_oidc_flow');
+      cleanUrl.searchParams.delete('r18_oidc_role');
+      cleanUrl.searchParams.delete('r18_oidc_username');
+      cleanUrl.searchParams.delete('login_hint');
+      history.replaceState(null,'',cleanUrl.pathname+cleanUrl.search+cleanUrl.hash);
       return;
-    }catch(e){
-      if(err){err.textContent='شروع ورود امن ناموفق بود: '+(e.message||'خطای اتصال');err.classList.remove('hidden');}
+    }catch(error){
+      if(err){err.textContent=error&&error.message?error.message:'ورود ناموفق بود.';err.classList.remove('hidden');}
       return;
+    }finally{
+      if(button)button.disabled=false;
     }
   }
 
+  if(!session){
+    if(err){err.textContent='نام کاربری و رمز عبور را وارد کنید.';err.classList.remove('hidden');}
+    return;
+  }
   let networkFailed=!navigator.onLine;
   // getSession() has already restored the locally persisted Supabase session.
   // Its signed JWT is still checked by PostgREST when get_school_user_context runs
