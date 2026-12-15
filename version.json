@@ -1,9 +1,9 @@
 {
-  "version": "2026.12.15.60",
-  "build": "20261215-single-screen-login-bootstrap-1",
+  "version": "2026.12.15.61",
+  "build": "20261215-repeatable-local-logout-remember-1",
   "url": "https://reza-falahatkar55.github.io/r18-school-app/",
   "name": "دستیار مدرسه و معلم",
-  "updatedAt": "2026-12-15T20:10:00+03:30",
+  "updatedAt": "2026-12-15T21:05:00+03:30",
   "schoolId": "r18-master-shared",
   "deploymentMode": "shared"
 }
