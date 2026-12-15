@@ -1393,8 +1393,8 @@ body.app-ready #dastyar-update-check { display:inline-block !important; }
 <div class="err hidden" id="login-error"></div>
 <div class="okmsg hidden" id="login-ok"></div>
 <div class="tabs">
-<button class="tab on" id="tab-a" onclick="setRole('admin')">پنل مدیر</button>
-<button class="tab" id="tab-t" onclick="setRole('teacher')">پنل معلم</button>
+<button class="tab on" id="tab-a" onclick="chooseLoginRole('admin')">پنل مدیر</button>
+<button class="tab" id="tab-t" onclick="chooseLoginRole('teacher')">پنل معلم</button>
 </div>
 <div id="f-admin">
 <div class="fg"><label>نام کاربری</label><input dir="ltr" id="u-admin" value="admin"/></div>
@@ -3202,6 +3202,18 @@ async function init(){
   try{ jdateInitAll(); }catch(e){}
 
   if(typeof restoreRememberedLogin==='function')restoreRememberedLogin();
+  const initialLoginParams=new URLSearchParams(window.location.search||'');
+  const initialFlowRole=initialLoginParams.get('role')||initialLoginParams.get('r18_oidc_role')||'';
+  if(['admin','teacher'].includes(initialFlowRole))setRole(initialFlowRole);
+  const initialLoginHint=initialLoginParams.get('login_hint')||initialLoginParams.get('r18_oidc_username')||'';
+  if(initialLoginHint){
+    const target=document.getElementById(initialFlowRole==='teacher'?'sel-teacher':'u-admin');
+    if(target)target.value=initialLoginHint;
+  }
+  const initialFlowReady=!!(initialLoginParams.get('flow_id')||initialLoginParams.get('r18_oidc_flow'));
+  const directLoginToken=initialLoginParams.get('r18_school_link_token')||initialLoginParams.get('t')||'';
+  const loginSubmitButton=document.querySelector('#login-screen .btn.btn-p');
+  if(loginSubmitButton)loginSubmitButton.disabled=!!(!initialFlowReady&&!directLoginToken&&navigator.onLine);
   if(sb&&sb.auth){
     window.DASTYAR_AUTH_CLIENT=sb;
     // Both Supabase's SIGNED_IN event and the initial getSession check can
@@ -3226,6 +3238,13 @@ async function init(){
         const state=await sb.auth.getSession();
         if(state&&state.data&&state.data.session&&!window.__r18SessionHandled){
           completeR18SessionOnce();
+        }else{
+          const params=new URLSearchParams(window.location.search||'');
+          const hasFlow=!!(params.get('flow_id')||params.get('r18_oidc_flow'));
+          const hasDirectToken=!!(params.get('r18_school_link_token')||params.get('t'));
+          if(!hasFlow&&!hasDirectToken&&navigator.onLine){
+            startR18LoginFlow(['admin','teacher'].includes(params.get('role'))?params.get('role'):'admin');
+          }
         }
       }catch(e){
         console.warn('بررسی نشست ذخیره‌شده ناموفق بود.',e);
@@ -3859,6 +3878,56 @@ function setRole(r){
   document.getElementById('f-teacher').classList.toggle('hidden',r!=='teacher');
   if(r==='teacher')fillTeacherSelect();
 }
+function chooseLoginRole(r){
+  setRole(r);
+  const params=new URLSearchParams(window.location.search||'');
+  const currentRole=params.get('role')||params.get('r18_oidc_role')||'';
+  const directToken=params.get('r18_school_link_token')||params.get('t')||'';
+  if(!user&&sb&&navigator.onLine&&!directToken&&currentRole!==r&&!window.__r18LoginFlowStarting){
+    const button=document.querySelector('#login-screen .btn.btn-p');
+    if(button)button.disabled=true;
+    updateLoginConnStatus('در حال آماده‌سازی ورود به پنل انتخاب‌شده…',false);
+    startR18LoginFlow(r);
+  }
+}
+async function startR18LoginFlow(role){
+  if(window.__r18LoginFlowStarting||!sb||!sb.auth)return;
+  if(!navigator.onLine){updateLoginConnStatus('برای آماده‌سازی ورود اولیه، اتصال اینترنت لازم است.',false);return;}
+  window.__r18LoginFlowStarting=true;
+  const button=document.querySelector('#login-screen .btn.btn-p');
+  if(button)button.disabled=true;
+  updateLoginConnStatus('در حال آماده‌سازی ورود؛ این مرحله فقط یک‌بار انجام می‌شود…',false);
+  try{
+    const callbackUrl=new URL(APP_BASE_URL);
+    callbackUrl.searchParams.set('r18_auth_return','1');
+    callbackUrl.searchParams.set('r18_tenant_id',String(DASTYAR_CONFIG.school.tenantId||''));
+    callbackUrl.searchParams.set('r18_tenant_key',String(DASTYAR_CONFIG.school.id||''));
+    callbackUrl.searchParams.set('r18_tenant_name',String(DASTYAR_CONFIG.school.displayName||''));
+    callbackUrl.searchParams.set('r18_principal_name',String(DASTYAR_CONFIG.school.principalDisplayName||''));
+    callbackUrl.searchParams.set('r18_academic_year',String(DASTYAR_CONFIG.school.academicYear||''));
+    callbackUrl.searchParams.set('r18_login_page','school-link-v2');
+    const redirectTo=callbackUrl.href;
+    const result=await sb.auth.signInWithOAuth({
+      provider:'custom:r18-school',
+      options:{
+        redirectTo:redirectTo,
+        scopes:'openid profile',
+        queryParams:{
+          tenant_key:String(DASTYAR_CONFIG.school.id),
+          expected_role:role,
+          app_redirect:redirectTo
+        }
+      }
+    });
+    if(result&&result.error)throw result.error;
+  }catch(error){
+    window.__r18LoginFlowStarting=false;
+    if(button)button.disabled=false;
+    updateLoginConnStatus('آماده‌سازی ورود ناموفق بود؛ اتصال را بررسی و دوباره تلاش کنید.',false);
+    const err=document.getElementById('login-error');
+    if(err){err.textContent='آماده‌سازی ورود ناموفق بود: '+(error&&error.message||'خطای ارتباط');err.classList.remove('hidden');}
+  }
+}
 function fillTeacherSelect(){
   const input=document.getElementById('sel-teacher');
   const list=document.getElementById('teacher-usernames');
@@ -3987,9 +4056,9 @@ async function doLogin(){
   const err=document.getElementById('login-error');
   if(err){err.classList.add('hidden');err.textContent='';}
   const params=new URLSearchParams(window.location.search||'');
-  const flowId=params.get('r18_oidc_flow')||'';
-  const hintedRole=params.get('r18_oidc_role')||'';
-  const hintedUsername=params.get('r18_oidc_username')||'';
+  const flowId=params.get('r18_oidc_flow')||params.get('flow_id')||'';
+  const hintedRole=params.get('r18_oidc_role')||params.get('role')||'';
+  const hintedUsername=params.get('r18_oidc_username')||params.get('login_hint')||'';
   if(['admin','teacher'].includes(hintedRole)){
     loginRole=hintedRole;
     try{setRole(hintedRole);}catch(e){}
@@ -4061,6 +4130,7 @@ async function doLogin(){
       callbackUrl.searchParams.set('r18_tenant_name',String(DASTYAR_CONFIG.school.displayName||''));
       callbackUrl.searchParams.set('r18_principal_name',String(DASTYAR_CONFIG.school.principalDisplayName||''));
       callbackUrl.searchParams.set('r18_academic_year',String(DASTYAR_CONFIG.school.academicYear||''));
+      callbackUrl.searchParams.set('r18_login_page','school-link-v2');
       const postForm=document.createElement('form');
       postForm.method='POST';
       postForm.action=SB_URL+'/functions/v1/r18-username-auth/login';
