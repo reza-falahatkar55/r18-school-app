@@ -5815,6 +5815,61 @@ async function refreshTodayAttendanceFromServer(){
  try{return await task;}finally{if(__dastyarTodayAttendanceRefreshPromise===task)__dastyarTodayAttendanceRefreshPromise=null;}
 }
 
+// به‌روزرسانی هدفمند حضور و غیاب مدیر: فقط تاریخِ داشبورد یا تاریخ/کلاسِ باز را از سرور می‌خواند.
+var __dastyarManagerAttendanceRefreshPromise=null;
+async function refreshManagerAttendanceFromServer(){
+ if(!user||(user.role!=='admin'&&user.role!=='manager')||!sb||!navigator.onLine||window.isOffline)return false;
+ if(__dastyarManagerAttendanceRefreshPromise)return __dastyarManagerAttendanceRefreshPromise;
+ var task=(async function(){
+  var page=document.querySelector('.page.on');
+  var pageId=page?String(page.id||'').replace(/^page-/,''):'';
+  var isAttendancePage=pageId==='attendance'||pageId==='absentees';
+  var day=String(isAttendancePage?((document.getElementById('at-date')||{}).value||today()):today());
+  var classId=isAttendancePage?String((document.getElementById('at-class')||{}).value||''):'';
+  var tenantId=currentSchoolTenantId();
+  var query=sb.from('sa_attendance').select('*').eq('tenant_id',tenantId).eq('date',day);
+  if(classId)query=query.eq('class_id',classId);
+  var response=await query;
+  if(!response||response.error||!Array.isArray(response.data))throw new Error(response&&response.error&&response.error.message||'دریافت حضور و غیاب از سرور ناموفق بود');
+  var previous=Array.isArray(cache.attendance)?cache.attendance:[];
+  var next=previous.filter(function(row){
+   if(!row||String(row.date)!==day)return true;
+   return !!classId&&String(row.class_id)!==classId;
+  });
+  response.data.forEach(function(row){
+   if(row&&row.id!=null){
+    var ix=next.findIndex(function(old){return old&&String(old.id)===String(row.id);});
+    if(ix>=0)next[ix]=Object.assign({},next[ix],row);else next.push(row);
+   }
+  });
+  // تغییرات آفلاینِ همین کلاس/تاریخ را حفظ کن تا دریافت سرور آن‌ها را پنهان نکند.
+  try{
+   var pending=JSON.parse(localStorage.getItem('dastyar_pending_attendance_v1')||'[]')||[];
+   if(Array.isArray(pending))pending.forEach(function(item){
+    if(!item||String(item.date)!==day||(classId&&String(item.class_id)!==classId))return;
+    if(item.deleteAll)next=next.filter(function(row){return !row||String(row.date)!==day||String(row.class_id)!==String(item.class_id);});
+    var deleted=(item.deleteStudentIds||[]).map(String);
+    if(deleted.length)next=next.filter(function(row){return !row||String(row.date)!==day||String(row.class_id)!==String(item.class_id)||!deleted.includes(String(row.student_id));});
+    (item.rows||[]).forEach(function(row){
+     if(!row||row.id==null)return;
+     var ix=next.findIndex(function(old){return old&&String(old.id)===String(row.id);});
+     var local=Object.assign({},row,{_offline:true});
+     if(ix>=0)next[ix]=local;else next.push(local);
+    });
+   });
+  }catch(e){}
+  var changed=JSON.stringify(previous)!==JSON.stringify(next);
+  cache.attendance=next;
+  window.__dastyarAttendanceAuthoritative=true;
+  if(changed){try{persistLocalSchoolCache();}catch(e){}}
+  try{if(typeof refreshDash==='function')refreshDash();}catch(e){}
+  if(isAttendancePage&&typeof loadAttendance==='function')await loadAttendance(true);
+  return true;
+ })();
+ __dastyarManagerAttendanceRefreshPromise=task;
+ try{return await task;}finally{if(__dastyarManagerAttendanceRefreshPromise===task)__dastyarManagerAttendanceRefreshPromise=null;}
+}
+
 (function setupDashboardLiveRefresh(){
   if(window.__dastyarDashPollInstalled)return;
   window.__dastyarDashPollInstalled=true;
@@ -19612,12 +19667,24 @@ if(typeof window.refreshDashboardEvaluationDisciplineCache==='function')window.r
 };
 if(typeof window.refreshTodayAttendanceFromServer==='function')window.refreshTodayAttendanceFromServer=async function(){
  if(window.__dastyarDeltaBaselinePending)return true;
+ if(user&&(user.role==='admin'||user.role==='manager')){
+  if(window.__dastyarDeltaSyncReady)await syncDelta();
+  return refreshManagerAttendanceFromServer();
+ }
  if(window.__dastyarDeltaSyncReady){await syncDelta();try{if(typeof refreshDash==='function')refreshDash()}catch(e){}return true}
  if(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen())return true;
  return originalTodayAttendance.apply(this,arguments);
 };
 if(typeof window.refreshDastyarActiveSection==='function')window.refreshDastyarActiveSection=async function(){
  if(window.__dastyarDeltaBaselinePending)return false;
+ if(user&&(user.role==='admin'||user.role==='manager')){
+  var requested=arguments[1],page=document.querySelector('.page.on');
+  var pageId=page?String(page.id||'').replace(/^page-/,''):'';
+  var attendanceRequested=(Array.isArray(requested)&&requested.indexOf('sa_attendance')>=0)||pageId==='attendance'||pageId==='absentees';
+  if(window.__dastyarDeltaSyncReady)await syncDelta();
+  if(attendanceRequested)return refreshManagerAttendanceFromServer();
+  if(window.__dastyarDeltaSyncReady)return true;
+ }
  if(window.__dastyarDeltaSyncReady)return syncDelta();
  if(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen())return false;
  return originalActiveRefresh.apply(this,arguments);
