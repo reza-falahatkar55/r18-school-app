@@ -3231,7 +3231,10 @@ async function init(){
       if(event==='SIGNED_IN'&&session){
         setTimeout(completeR18SessionOnce,0);
       }
-      if(event==='SIGNED_OUT')window.__r18SessionHandled=false;
+      if(event==='SIGNED_OUT'){
+        window.__r18SessionHandled=false;
+        window.__r18SessionCompleting=false;
+      }
     });
     setTimeout(async function(){
       try{
@@ -4021,16 +4024,22 @@ function restoreRememberedLogin(){
     if(a){
       document.getElementById('u-admin').value=a.username||'admin';
       document.getElementById('remember-admin').checked=true;
-      localStorage.setItem('dastyar_remember_admin',JSON.stringify({username:a.username||'admin'}));
     }
     const t=JSON.parse(localStorage.getItem('dastyar_remember_teacher')||'null');
     if(t){
       const input=document.getElementById('sel-teacher');
       if(input)input.value=t.username||'';
       document.getElementById('remember-teacher').checked=true;
-      localStorage.setItem('dastyar_remember_teacher',JSON.stringify({username:t.username||''}));
     }
   }catch(e){}
+  ['admin','teacher'].forEach(function(role){
+    const checkbox=document.getElementById(role==='admin'?'remember-admin':'remember-teacher');
+    const input=document.getElementById(role==='admin'?'u-admin':'sel-teacher');
+    if(!checkbox||checkbox.dataset.rememberBound==='1')return;
+    checkbox.dataset.rememberBound='1';
+    checkbox.addEventListener('change',function(){saveRememberedLogin(role,input&&input.value||'');});
+    if(input)input.addEventListener('input',function(){if(checkbox.checked)saveRememberedLogin(role,input.value);});
+  });
 }
 function saveRememberedLogin(role, username){
   try{
@@ -4652,18 +4661,22 @@ function applyAdminInvitationAccess(){
 }
 
 async function doLogout(){
-  // Sign out the current Supabase session, then return to the canonical
-  // GitHub Pages school URL instead of leaving the user on a legacy Render host.
-  // Keep the validated tenant context in the URL so cross-origin logout is safe.
+  // Prevent overlapping logout requests and clear only this browser's session.
+  // A local sign-out avoids revoking other sessions and keeps repeated logins usable.
+  if(window.__r18LogoutRunning)return;
+  window.__r18LogoutRunning=true;
   try{
     if(sb&&sb.auth){
-      const signedOut=await sb.auth.signOut({scope:'global'});
-      if(signedOut&&signedOut.error)await sb.auth.signOut({scope:'local'});
+      const signedOut=await sb.auth.signOut({scope:'local'});
+      if(signedOut&&signedOut.error)throw signedOut.error;
     }
   }catch(e){
-    try{if(sb&&sb.auth)await sb.auth.signOut({scope:'local'});}catch(ignore){}
+    console.warn('خروج محلی Supabase با خطا روبه‌رو شد؛ پاک‌سازی محلی ادامه می‌یابد.',e);
+    try{if(sb&&sb.auth&&typeof sb.auth.storage==='object'&&sb.auth.storage.removeItem)await sb.auth.storage.removeItem(sb.auth.storageKey);}catch(ignore){}
   }
   window.__r18SessionHandled=false;
+  window.__r18SessionCompleting=false;
+  window.__r18LoginFlowStarting=false;
   user=null;try{window.user=null;}catch(e){}
   try{
     const school=(window.DASTYAR_CONFIG&&window.DASTYAR_CONFIG.school)||{};
