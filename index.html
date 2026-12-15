@@ -20120,7 +20120,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   ['الف','ب'].forEach(function(section){presets.push({id:'c'+(index+1)+section,grade:grade,section:section,label:grade+' '+section});});
  });
  function isManager(){return !!(user&&(user.role==='admin'||user.role==='manager'));}
- function managerTenantId(){return String(user&&user.tenant_id||((window.DASTYAR_CONFIG||{}).school||{}).tenantId||'');}
+ function managerTenantId(){var configured=String(((window.DASTYAR_CONFIG||{}).school||{}).tenantId||'').trim();var fromUser=String(user&&user.tenant_id||'').trim();var valid=function(value){return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);};if(valid(configured)){if(valid(fromUser)&&fromUser!==configured)return '';return configured;}return valid(fromUser)?fromUser:'';}
  function esc(value){return String(value==null?'':value).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
  function card(){
   var dashboard=document.getElementById('page-dashboard');
@@ -20244,6 +20244,8 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   var button=document.getElementById('r18-manager-class-selection-save');
   var selected=new Set(Array.from(document.querySelectorAll('#r18-manager-class-selection-list input.r18-manager-class-choice:checked')).map(function(x){return String(x.value);}));
   if(!selected.size){status('حداقل یک کلاس را انتخاب کنید. هیچ تغییری انجام نشد.',true);return;}
+  var tenantId=managerTenantId();
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tenantId)){status('شناسه امن مدرسه در نشست مدیر معتبر نیست؛ برای جلوگیری از ثبت در مدرسه دیگر، عملیات متوقف شد.',true);return;}
   if(button)button.disabled=true;
   try{
    status('در حال بررسی کلاس‌ها و سوابق همین مدرسه…',false);
@@ -20274,8 +20276,6 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
      is_active:selected.has(String(row.id))
     });
    });
-   var tenantId=String(user.tenant_id||((window.DASTYAR_CONFIG||{}).school||{}).tenantId||'');
-   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tenantId))throw new Error('شناسه امن مدرسه در نشست مدیر معتبر نیست؛ برای جلوگیری از ثبت در مدرسه دیگر، عملیات متوقف شد.');
    presets.forEach(function(p){
     if(selected.has(p.id)&&!byId.has(p.id))payload.push({tenant_id:tenantId,id:p.id,label:p.label,grade:p.grade,section:p.section,teacher_name:'',teacher_user:'',is_active:true});
    });
@@ -20303,7 +20303,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   var input=document.getElementById('r18-manager-custom-class-name');
   var label=String(input&&input.value||'').trim().replace(/\s+/g,' ');
   if(label.length<2||label.length>60){status('نام کلاس باید بین ۲ تا ۶۰ نویسه باشد.',true);return;}
-  var tenantId=String(user.tenant_id||((window.DASTYAR_CONFIG||{}).school||{}).tenantId||'');
+  var tenantId=managerTenantId();
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tenantId)){status('شناسه امن مدرسه معتبر نیست؛ کلاس جدید ثبت نشد.',true);return;}
   try{
    status('در حال بررسی نام و ثبت کلاس دلخواه…',false);
