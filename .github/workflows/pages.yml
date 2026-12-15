@@ -24,27 +24,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Import reviewed public build once
-        if: ${{ !hashFiles('index.html') }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          curl --fail --location --retry 3 --output /tmp/r18-school-app-pages.zip 'https://sdmntprdenmarkeast.oaiusercontent.com/files/00000000-9980-8210-b085-51354118841c/raw?se=2026-12-15T06%3A59%3A34Z&sp=r&sv=2026-06-06&sr=b&scid=225436c8-10ef-5b31-bced-977fcdad954c&skoid=a0b9f82a-c86e-4064-a822-2aa38890bb37&sktid=a48cca56-e6da-484e-a814-9c849652bcb3&skt=2026-12-15T04%3A31%3A10Z&ske=2026-12-16T04%3A31%3A10Z&sks=b&skv=2026-06-06&sig=AC16zSrjXL13N0ZCBYjRaU9tv2JzjC0RhcLopE2UYjg%3D'
-          mkdir -p /tmp/r18-public
-          unzip -q /tmp/r18-school-app-pages.zip -d /tmp/r18-public
-          test -s /tmp/r18-public/index.html
-          cp -a /tmp/r18-public/. .
-          touch .nojekyll
-          if find . -type d -name 'owner-console' -o -type f -iname '*service_role*' | grep -q .; then
-            echo 'Forbidden private owner console or service-role file found'
-            exit 1
-          fi
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -f index.html parents.html r18-fast-entry.html r18-subscription.html school-config.js school-link-v2.html r18-login.html school-link.html manifest.webmanifest sw.js version.json apple-touch-icon.png icon-192.png icon-512.png master-package/runtime vendor/SUPABASE-JS-LICENSE.txt vendor/supabase-js-2.120.0.js .nojekyll
-          git commit -m 'build: publish reviewed R18 public school app' || echo 'No content changes to commit'
-          git push
-
       - name: Verify public package
         shell: bash
         run: |
