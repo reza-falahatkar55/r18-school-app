@@ -8256,7 +8256,11 @@ async function saveAct(){
       }
       var res=await sb.from('sa_activities').update(row).eq('id',editingId);if(res.error){toast('خطا در ویرایش: '+res.error.message);return;}
       // معلم پس از baseline، reloadAll کامل را عمداً اجرا نمی‌کند؛ رکورد ویرایش‌شده را مستقیم در کش محلی ثبت کن.
-      upsertCacheRow('activities','id',Object.assign({id:editingId},row));cache.activities=applyQaTombstones(cache.activities);
+      if(!Array.isArray(cache.activities))cache.activities=[];
+      var editedCacheIndex=cache.activities.findIndex(function(a){return String(a.id)===editingId;});
+      if(editedCacheIndex>=0)cache.activities[editedCacheIndex]=Object.assign({},cache.activities[editedCacheIndex],row,{id:editingId});
+      else cache.activities.push(Object.assign({id:editingId},row));
+      cache.activities=applyQaTombstones(cache.activities);
       try{persistLocalSchoolCache();}catch(e){}
       if(!user||user.role!=='teacher')await reloadDastyarTables(['sa_activities']);if(syncQa){var editedQa=(cache.activities||[]).find(function(a){return String(a.id)===editingId;});if(editedQa&&editedQa.type==='qa'){try{await syncOneDailyQaEvaluation(editedQa,false,false);}catch(syncErr){console.warn('به‌روزرسانی ارزشیابی مرتبط با پرسش‌وپاسخ ناموفق بود',syncErr);}}await buildClosedMonthQaEvaluations();refreshQaEvaluationDashboard();}if(guidanceDrafts.length){guidanceDrafts[0].row.id=editingId;guidanceSaved=await saveActivityGuidanceDrafts(guidanceDrafts);}document.getElementById('ac-form').innerHTML='';window.editingActivityId='';await loadActivities(true);if(syncQa){try{await syncQaReportCardAverages([previousActivity&&previousActivity.student_id,row.student_id]);}catch(scoreSyncErr){console.warn('به‌روزرسانی میانگین کارنامه پس از ویرایش پرسش ناموفق بود',scoreSyncErr);}}try{refreshDash();}catch(e){}toast(guidanceSaved?'فقط همین پرسش و پاسخ ویرایش شد':'پرسش و پاسخ ویرایش شد، اما ذخیره راهکار/تکلیف ناموفق بود');return;}
     row.id=uid();rows.push(row);
@@ -8280,7 +8284,12 @@ async function saveAct(){
     return;
   }
   // ثبت آنلاین موفق است؛ برای معلم، فهرست و شمارنده از کش محلی ساخته می‌شود و reloadAll کامل عمداً مسدود است.
-  rows.forEach(function(row){upsertCacheRow('activities','id',row);});
+  if(!Array.isArray(cache.activities))cache.activities=[];
+  rows.forEach(function(row){
+    var activityIndex=cache.activities.findIndex(function(a){return String(a.id)===String(row.id);});
+    if(activityIndex>=0)cache.activities[activityIndex]=Object.assign({},cache.activities[activityIndex],row);
+    else cache.activities.push(row);
+  });
   cache.activities=applyQaTombstones(cache.activities);
   try{persistLocalSchoolCache();}catch(e){}
   if(!user||user.role!=='teacher')await reloadDastyarTables(['sa_activities']);
