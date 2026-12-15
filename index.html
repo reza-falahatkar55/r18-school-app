@@ -4584,6 +4584,7 @@ function applyAdminInvitationAccess(){
 async function doLogout(){
   // Sign out the current Supabase session, then return to the canonical
   // GitHub Pages school URL instead of leaving the user on a legacy Render host.
+  // Keep the validated tenant context in the URL so cross-origin logout is safe.
   try{
     if(sb&&sb.auth){
       const signedOut=await sb.auth.signOut({scope:'global'});
