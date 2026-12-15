@@ -2880,12 +2880,12 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 <div id="doc-upload-progress" role="status" aria-live="polite" style="display:none;margin:8px 0 12px;padding:10px;border:1px solid #bfdbfe;background:#eff6ff;border-radius:10px;direction:rtl"><div id="doc-upload-progress-text" style="font-size:13px;color:#1d4ed8;margin-bottom:7px">در حال آماده‌سازی فایل…</div><div style="height:9px;border-radius:99px;background:#dbeafe;overflow:hidden"><div id="doc-upload-progress-bar" style="height:100%;width:8%;background:#2563eb;border-radius:99px;animation:docUploadIndeterminate 1.25s ease-in-out infinite alternate"></div></div></div>
 <style>@keyframes docUploadIndeterminate{from{width:8%;margin-right:0}to{width:78%;margin-right:22%}}</style>
 <button class="btn primary" id="doc-send-btn" onclick="uploadSchoolDocument()" disabled style="opacity:.55;cursor:not-allowed">ارسال فایل</button>
-<button type="button" id="open-school-file-editor-btn" class="btn" onclick="openSchoolFileEditor()" style="display:none;margin-top:10px;width:100%;background:#0f766e;color:#fff;border-color:#0f766e">🛠️ ویرایشگر تخصصی عکس و PDF (مدیر؛ تنظیم مدت آزمون برای معلم)</button>
+<button type="button" id="open-school-file-editor-btn" class="btn" onclick="openSchoolFileEditor()" style="display:block;margin-top:10px;width:100%;background:#0f766e;color:#fff;border-color:#0f766e">🛠️ ویرایشگر حرفه‌ای اسناد و سربرگ (PDF، عکس و Word)</button>
 </div>
 <div class="card"><div class="ct">📂 فایل‌های ارسالی</div>
 <div id="doc-paper-stats" class="meta" style="margin-bottom:8px;line-height:1.8"></div>
 <div id="doc-list">برای نمایش فایل‌ها، بارگذاری را بزنید.</div>
-<button class="btn" onclick="loadSchoolDocuments()">به‌روزرسانی فهرست</button></div>
+<button class="btn" onclick="loadSchoolDocuments(true)">به‌روزرسانی فهرست</button></div>
 </div>
 
 </div>
@@ -7657,11 +7657,11 @@ async function saveAttendance(){
     const allowed=['present','absent','unexcused','excused','late'];
     const recorder=(user.full_name||user.username||'کاربر');
     const tenantId=currentSchoolTenantId();
-    // وضعیت انتخاب‌شده = ثبت/به‌روزرسانی؛ وضعیت خالی = حذف رکورد همان دانش‌آموز از سرور.
+    // وضعیت خالی یعنی بدون تغییر؛ حذف فقط از مسیر صریح حذف سوابق انجام می‌شود.
     const rows=[],deleteStudentIds=[];
     students.forEach(function(student){
       const sid=String(student.id),picked=String(attState[sid]||'').trim();
-      if(!picked){deleteStudentIds.push(sid);return;}
+      if(!picked){return;}
       if(!allowed.includes(picked))return;
       const status=picked==='absent'?'unexcused':picked;
       rows.push({tenant_id:tenantId,id:classId+'_'+date+'_'+sid,student_id:sid,class_id:classId,date:date,status:status,recorded_by:recorder+' | '+weekday+' '+date});
@@ -7671,6 +7671,7 @@ async function saveAttendance(){
       return picked&&!allowed.includes(picked);
     });
     if(invalid.length){toast('وضعیت انتخاب‌شده برای '+invalid.length+' دانش‌آموز معتبر نیست؛ دوباره انتخاب کنید.');return;}
+    if(!rows.length){toast('هیچ وضعیت جدیدی انتخاب نشده است؛ اطلاعات قبلی حذف نشد.');return;}
     let saved=[];
     if(navigator.onLine&&!window.isOffline){
       const base=String(SB_URL).replace(/\/$/,'')+'/rest/v1/sa_attendance';
@@ -7701,11 +7702,11 @@ async function saveAttendance(){
         localStorage.setItem(qKey,JSON.stringify(q));
       }catch(e){throw new Error('ذخیره تغییرات در صف آفلاین انجام نشد: '+(e.message||e));}
     }
-    cache.attendance=(cache.attendance||[]).filter(function(a){return !(String(a.class_id)===classId&&String(a.date)===date);}).concat(saved);
+    var savedStudentIds=new Set(rows.map(function(r){return String(r.student_id);}));
+    cache.attendance=(cache.attendance||[]).filter(function(a){return !(String(a.class_id)===classId&&String(a.date)===date&&savedStudentIds.has(String(a.student_id)));}).concat(saved);
     students.forEach(function(student){
       const sid=String(student.id),row=saved.find(function(r){return String(r.student_id)===sid;});
       if(row){var st=String(row.status||'').trim().toLowerCase();if(st==='absent')st='unexcused';attState[sid]=st||row.status;}
-      else attState[sid]='';
     });
     try{
       localStorage.setItem('dastyar_school_snapshot_v1',JSON.stringify({
@@ -7718,8 +7719,8 @@ async function saveAttendance(){
     try{if(window.DastyarOffline&&DastyarOffline.saveSnapshot)await DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache)));}catch(e){console.warn('ذخیره نسخه آفلاین حضور و غیاب ناموفق بود',e);}
     loadAttendanceUI();
     try{refreshAttendanceDashboardNow();}catch(e){}
-    if(navigator.onLine&&!window.isOffline)toast('ذخیره آنلاین انجام شد: '+rows.length+' وضعیت ثبت/به‌روزرسانی و '+deleteStudentIds.length+' وضعیت پاک شد. داشبورد مدیر و معلم به‌روز شد.');
-    else toast('تغییرات حضور و غیاب روی گوشی ذخیره و برای همگام‌سازی بعدی ثبت شد؛ وضعیت‌های خالی نیز در صف حذف قرار گرفتند.');
+    if(navigator.onLine&&!window.isOffline)toast('ذخیره آنلاین انجام شد: '+rows.length+' وضعیت ثبت/به‌روزرسانی شد. وضعیت‌های خالی بدون تغییر باقی ماندند.');
+    else toast('تغییرات حضور و غیاب روی گوشی ذخیره و برای همگام‌سازی بعدی ثبت شد. وضعیت‌های خالی بدون تغییر باقی ماندند.');
   }catch(error){
     console.error('saveAttendance failed',error);
     toast('ذخیره حضور و غیاب ناموفق بود: '+(error&&error.message||String(error)));
@@ -10332,11 +10333,39 @@ async function flushDastyarDashboardRealtimeChanges(){
     if(Object.keys(__dastyarDashboardRealtimeDirtyTables).length&&!__dastyarDocumentsRealtimeRefreshTimer)__dastyarDocumentsRealtimeRefreshTimer=setTimeout(flushDastyarDashboardRealtimeChanges,350);
   }
 }
+// پشتیبان سبک برای اعلان‌های ازدست‌رفته Realtime: فقط شمارندهٔ یک ردیف خوانده می‌شود.
+var __dastyarPulseSeqFallbackTimer=null;
+var __dastyarPulseSeqFallbackBusy=false;
+var __dastyarPulseSeqFallbackLast=null;
+function startDastyarPulseSeqFallback(){
+  if(__dastyarPulseSeqFallbackTimer)return;
+  var check=async function(){
+    if(__dastyarPulseSeqFallbackBusy||!window.user||!window.sb||!navigator.onLine||window.isOffline||document.visibilityState!=='visible')return;
+    __dastyarPulseSeqFallbackBusy=true;
+    try{
+      var tenantId=currentSchoolTenantId();
+      var result=await sb.from('sa_sync_pulse').select('seq').eq('tenant_id',tenantId).eq('id',1).limit(1);
+      if(!result||result.error||!Array.isArray(result.data)||!result.data.length)return;
+      var next=Number(result.data[0].seq)||0;
+      if(__dastyarPulseSeqFallbackLast===null){
+        __dastyarPulseSeqFallbackLast=next;
+        if(window.__dastyarDeltaSyncReady)queueDastyarMinimalRealtimeSync();
+      }else if(next!==__dastyarPulseSeqFallbackLast){
+        __dastyarPulseSeqFallbackLast=next;
+        queueDastyarMinimalRealtimeSync();
+      }
+    }catch(error){console.warn('بررسی پشتیبان همگام‌سازی انجام نشد؛ اتصال زنده همچنان فعال می‌ماند.',error);}
+    finally{__dastyarPulseSeqFallbackBusy=false;}
+  };
+  check();
+  __dastyarPulseSeqFallbackTimer=setInterval(check,60000);
+}
 // اتصال Realtime مستقل و تنبل بارگذاری می‌شود؛ کلاینت REST/آفلاین فعلی برنامه تغییر نمی‌کند.
 function ensureSchoolDocumentRealtimeSync(){
   __dastyarRealtimeWanted=true;
   if(document.visibilityState!=='visible'||!window.sb||!user||!navigator.onLine||window.isOffline)return;
   startDashboardDocumentCounterFallback();
+  startDastyarPulseSeqFallback();
   if(__dastyarDocumentsRealtimeChannel&&__dastyarDocumentsRealtimeClient===sb&&__dastyarRealtimeRole===user.role)return;
   if(__dastyarRealtimeClientPromise)return;
   var lifecycleVersion=__dastyarRealtimeLifecycleVersion;
@@ -10405,7 +10434,7 @@ function startDashboardDocumentCounterFallback(){
   },600000);
 }
 var __dastyarTeacherDocumentsHydratedFor='';
-async function loadSchoolDocuments(){
+async function loadSchoolDocuments(forceServerRefresh){
   if(!window.__dastyarLocalDocumentOnlyRefresh){try{ensureSchoolDocumentRealtimeSync();}catch(e){}}
   const box=document.getElementById('doc-list');
   if(!box)return;
@@ -10416,14 +10445,19 @@ async function loadSchoolDocuments(){
   var documentCacheScope='';try{documentCacheScope=localStorage.getItem('dastyar_documents_server_cache_scope_v1')||'';}catch(e){}
   var warmServerDocumentCache=!!(Array.isArray(cache.documents)&&localStorage.getItem('dastyar_delta_docs_hydrated_v1')==='1'&&documentCacheScope===String(user&&user.role||'')+'|'+String(user&&(user.username||user.full_name)||'')&&documentCacheAt>0&&Date.now()-documentCacheAt<300000);
   var teacherLocalOnly=!!(
-    window.__dastyarLocalDocumentOnlyRefresh || warmServerDocumentCache ||
-    (
-      (
-        window.__dastyarDeltaBaselinePending ||
-        (window.__dastyarDeltaSyncReady&&localStorage.getItem('dastyar_delta_docs_hydrated_v1')==='1') ||
-        (window.__dastyarLocalSnapshotHasDocuments&&localStorage.getItem('dastyar_sync_cursor_v1')!==null&&localStorage.getItem('dastyar_delta_docs_hydrated_v1')==='1') ||
-        (window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen())
-      ) && Array.isArray(cache.documents)
+    !forceServerRefresh && (
+      window.__dastyarLocalDocumentOnlyRefresh ||
+      (user&&user.role==='teacher'&&(
+        warmServerDocumentCache ||
+        (
+          (
+            window.__dastyarDeltaBaselinePending ||
+            (window.__dastyarDeltaSyncReady&&localStorage.getItem('dastyar_delta_docs_hydrated_v1')==='1') ||
+            (window.__dastyarLocalSnapshotHasDocuments&&localStorage.getItem('dastyar_sync_cursor_v1')!==null&&localStorage.getItem('dastyar_delta_docs_hydrated_v1')==='1') ||
+            (window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen())
+          ) && Array.isArray(cache.documents)
+        )
+      ))
     )
   );
   try{
