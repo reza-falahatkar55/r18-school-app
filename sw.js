@@ -2,7 +2,7 @@ importScripts('./school-config.js', './master-package/runtime/school-config-runt
 var DASTYAR_CONFIG = self.DASTYAR_SCHOOL_CONFIG_API.activate();
 var SCHOOL_ID = DASTYAR_CONFIG.school.id;
 var CACHE_PREFIX = 'dastyar-shell-' + SCHOOL_ID + '-';
-var CACHE = CACHE_PREFIX + 'v48';
+var CACHE = CACHE_PREFIX + 'v49';
 var BASE = DASTYAR_CONFIG.deployment.basePath;
 
 
@@ -229,6 +229,9 @@ self.addEventListener('fetch', function (event) {
   // Keep the tiny school-link bootstrap documents and public runtime config on the
   // browser's native network path. They must not wait for CacheStorage writes or
   // cache recovery before the redirect to the authenticated school endpoint.
+  // Version metadata must always come from the network, never from an old shell cache.
+  if (requestUrl.pathname === BASE + 'version.json') return;
+
   if (requestUrl.pathname === BASE + 'school-link.html' ||
       requestUrl.pathname === BASE + 'school-link-v2.html' ||
       requestUrl.pathname === BASE + 'school-config.js') return;
