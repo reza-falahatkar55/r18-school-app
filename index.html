@@ -4582,9 +4582,39 @@ function applyAdminInvitationAccess(){
 }
 
 async function doLogout(){
-  try{if(sb&&sb.auth)await sb.auth.signOut();}catch(e){}
+  // Sign out the current Supabase session, then return to the canonical
+  // GitHub Pages school URL instead of leaving the user on a legacy Render host.
+  try{
+    if(sb&&sb.auth){
+      const signedOut=await sb.auth.signOut({scope:'global'});
+      if(signedOut&&signedOut.error)await sb.auth.signOut({scope:'local'});
+    }
+  }catch(e){
+    try{if(sb&&sb.auth)await sb.auth.signOut({scope:'local'});}catch(ignore){}
+  }
   window.__r18SessionHandled=false;
   user=null;try{window.user=null;}catch(e){}
+  try{
+    const school=(window.DASTYAR_CONFIG&&window.DASTYAR_CONFIG.school)||{};
+    const appBase=String(window.DASTYAR_APP_BASE_URL||'');
+    if(!appBase)throw new Error('canonical school app URL is unavailable');
+    const target=new URL(appBase);
+    // Carry only the already-validated tenant identity across origins.
+    // The destination revalidates this context before activating school storage.
+    if(school.tenantId&&school.id&&school.displayName){
+      target.searchParams.set('r18_auth_return','1');
+      target.searchParams.set('r18_tenant_id',String(school.tenantId));
+      target.searchParams.set('r18_tenant_key',String(school.id));
+      target.searchParams.set('r18_tenant_name',String(school.displayName));
+      if(school.principalDisplayName)target.searchParams.set('r18_principal_name',String(school.principalDisplayName));
+      if(school.academicYear)target.searchParams.set('r18_academic_year',String(school.academicYear));
+    }
+    target.hash='';
+    window.location.replace(target.href);
+    return;
+  }catch(e){
+    console.warn('بازگشت به نشانی اصلی مدرسه انجام نشد؛ نمایش صفحه ورود محلی ادامه می‌یابد.',e);
+  }
   applyAdminInvitationAccess();
   document.getElementById('app').classList.add('hidden');
   document.getElementById('login-screen').classList.remove('hidden');

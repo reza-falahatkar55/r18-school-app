@@ -1,9 +1,9 @@
 {
-  "version": "2026.12.15.58",
-  "build": "20261215-manager-class-tenant-context-1",
+  "version": "2026.12.15.59",
+  "build": "20261215-logout-canonical-school-return-1",
   "url": "https://reza-falahatkar55.github.io/r18-school-app/",
   "name": "دستیار مدرسه و معلم",
-  "updatedAt": "2026-12-15T14:42:00+03:30",
+  "updatedAt": "2026-12-15T17:00:00+01:00",
   "schoolId": "r18-master-shared",
   "deploymentMode": "shared"
 }
