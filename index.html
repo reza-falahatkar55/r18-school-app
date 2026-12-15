@@ -3213,7 +3213,7 @@ async function init(){
   const initialFlowReady=!!(initialLoginParams.get('flow_id')||initialLoginParams.get('r18_oidc_flow'));
   const directLoginToken=initialLoginParams.get('r18_school_link_token')||initialLoginParams.get('t')||'';
   const loginSubmitButton=document.querySelector('#login-screen .btn.btn-p');
-  if(loginSubmitButton)loginSubmitButton.disabled=!!(!initialFlowReady&&!directLoginToken&&navigator.onLine);
+  if(loginSubmitButton)loginSubmitButton.disabled=!!(sb&&sb.auth&&!initialFlowReady&&!directLoginToken&&navigator.onLine);
   if(sb&&sb.auth){
     window.DASTYAR_AUTH_CLIENT=sb;
     // Both Supabase's SIGNED_IN event and the initial getSession check can
