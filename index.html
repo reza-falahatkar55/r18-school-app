@@ -43,7 +43,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.15.63</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.15.64</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -1348,6 +1348,8 @@ button[onclick*="search" i]:before{font-family:"Font Awesome 6 Free";font-weight
 #dastyar-update-box { display:none !important; }
 body.app-ready #dastyar-version-tag { display:block !important; }
 body.app-ready #dastyar-update-check { display:inline-block !important; }
+body.app-ready #dastyar-update-check.is-hidden { display:none !important; }
+body.app-ready #dastyar-update-box.is-open { display:block !important; }
 #boot.hidden { display:none !important; }
 </style>
 
@@ -5815,12 +5817,11 @@ async function refreshTodayAttendanceFromServer(){
   var changed=oldToday!==nextToday;
   cache.attendance=nextAttendance;
   window.__dastyarAttendanceAuthoritative=true;
-  if(changed){
-   try{persistLocalSchoolCache();}catch(e){}
-   try{refreshDash();}catch(e){}
-   try{var ab=document.getElementById('absent-dash-list');if(ab&&ab.style.display==='block')renderAbsentDashList();}catch(e){}
-   try{var cl=document.getElementById('attendance-class-list');if(cl&&cl.style.display==='block')renderAttendanceClassList();}catch(e){}
-  }
+  if(changed){try{persistLocalSchoolCache();}catch(e){}}
+  // حتی اگر داده در cache از قبل یکسان باشد، UI مدیر را پس از پاسخ سرور بازترسیم کن.
+  try{refreshDash();}catch(e){}
+  try{var ab=document.getElementById('absent-dash-list');if(ab&&ab.style.display==='block')renderAbsentDashList();}catch(e){}
+  try{var cl=document.getElementById('attendance-class-list');if(cl&&cl.style.display==='block')renderAttendanceClassList();}catch(e){}
   return true;
  })();
  __dastyarTodayAttendanceRefreshPromise=task;
@@ -5829,15 +5830,15 @@ async function refreshTodayAttendanceFromServer(){
 
 // به‌روزرسانی هدفمند حضور و غیاب مدیر: فقط تاریخِ داشبورد یا تاریخ/کلاسِ باز را از سرور می‌خواند.
 var __dastyarManagerAttendanceRefreshPromise=null;
-async function refreshManagerAttendanceFromServer(){
+async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId){
  if(!user||(user.role!=='admin'&&user.role!=='manager')||!sb||!navigator.onLine||window.isOffline)return false;
  if(__dastyarManagerAttendanceRefreshPromise)return __dastyarManagerAttendanceRefreshPromise;
  var task=(async function(){
   var page=document.querySelector('.page.on');
   var pageId=page?String(page.id||'').replace(/^page-/,''):'';
   var isAttendancePage=pageId==='attendance'||pageId==='absentees';
-  var day=String(isAttendancePage?((document.getElementById('at-date')||{}).value||today()):today());
-  var classId=isAttendancePage?String((document.getElementById('at-class')||{}).value||''):'';
+  var day=String(requestedDate!=null?requestedDate:(isAttendancePage?((document.getElementById('at-date')||{}).value||today()):today()));
+  var classId=String(requestedClassId!=null?requestedClassId:(isAttendancePage?((document.getElementById('at-class')||{}).value||''):''));
   var tenantId=currentSchoolTenantId();
   var query=sb.from('sa_attendance').select('*').eq('tenant_id',tenantId).eq('date',day);
   if(classId)query=query.eq('class_id',classId);
@@ -7648,8 +7649,8 @@ async function loadAttendance(skipServerReload){
   try{
     if(!skipServerReload){
       if(user&&(user.role==='admin'||user.role==='manager')&&navigator.onLine&&!window.isOffline&&typeof refreshManagerAttendanceFromServer==='function'){
-        var managerAttendanceRefreshed=await refreshManagerAttendanceFromServer();
-        if(managerAttendanceRefreshed)return;
+        var managerAttendanceRefreshed=await refreshManagerAttendanceFromServer(date,classId);
+        if(!managerAttendanceRefreshed)await reloadDastyarTables(['sa_attendance']);
       }else{
         await reloadDastyarTables(['sa_attendance']);
       }
@@ -12805,7 +12806,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 #dastyar-version-tag{position:fixed;z-index:99998;bottom:8px;right:8px;background:#f3f4f6;color:#4b5563;border:1px solid #e5e7eb;border-radius:8px;padding:3px 7px;font:10px Tahoma,Arial,sans-serif;opacity:.82}
 @media print{#dastyar-update-box,#dastyar-version-tag,#dastyar-update-check{display:none!important}}
 </style>
-<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.15.63</div>
+<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.15.64</div>
 <button aria-label="بررسی به‌روزرسانی" id="dastyar-update-check" type="button">↻ بررسی به‌روزرسانی</button>
 <div aria-live="polite" id="dastyar-update-box" role="status">
 <div class="du-row"><div><strong id="dastyar-update-title">بررسی نسخه برنامه</strong><div id="dastyar-update-message">در حال بررسی…</div><ul id="dastyar-update-changes"></ul></div>
@@ -12843,7 +12844,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
     if (changes) changes.replaceChildren();
     latestUrl = url || FALLBACK_APP_URL;
     openBtn.style.display = showOpen === false ? 'none' : 'inline-block';
-    box.style.display = 'block';
+    box.classList.add('is-open');
   }
 
   openBtn.addEventListener('click', function() {
@@ -12851,12 +12852,12 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
     try {
       const u = new URL(latestUrl, location.href);
       u.searchParams.set('v', Date.now().toString());
-      window.open(u.href, '_blank', 'noopener');
+      window.location.assign(u.href);
     } catch (e) {
-      window.open(latestUrl, '_blank', 'noopener');
+      window.location.assign(latestUrl);
     }
   });
-  laterBtn.addEventListener('click', function() { markUpdateSeen(); box.style.display = 'none'; });
+  laterBtn.addEventListener('click', function() { markUpdateSeen(); box.classList.remove('is-open'); });
 
   function checkForUpdate(manual) {
     if (manual) {
@@ -12877,7 +12878,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
         const remoteUrl = (typeof data.url === 'string' && data.url) ? data.url : FALLBACK_APP_URL;
         if (remoteVersion !== CURRENT_VERSION || (remoteBuild && remoteBuild !== CURRENT_BUILD)) {
           pendingSeenVersion=remoteVersion + '_' + remoteBuild;
-          try{if(localStorage.getItem(currentUpdateSeenKey(remoteVersion)))return;}catch(e){}
+          checkBtn.classList.remove('is-hidden');
+          try{if(localStorage.getItem(currentUpdateSeenKey(pendingSeenVersion)))return;}catch(e){}
           show(
             'نسخه جدید آماده است',
             'نسخه این فایل: ' + CURRENT_VERSION + ' (' + CURRENT_BUILD + ') | نسخه آنلاین: ' + remoteVersion + (remoteBuild ? ' (' + remoteBuild + ')' : '') + ' — برای دریافت نسخه جدید، دکمه «باز کردن نسخه آنلاین» را بزنید.',
@@ -12895,13 +12897,16 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
             li.textContent = 'شرح تغییرات برای این نسخه ثبت نشده است.';
             changes.appendChild(li);
           }
-        } else if (manual) {
-          show(
-            'برنامه به‌روز است',
-            'نسخه فعلی: ' + CURRENT_VERSION + (isLocal ? ' (فایل روی گوشی شما)' : ''),
-            remoteUrl,
-            false
-          );
+        } else {
+          checkBtn.classList.add('is-hidden');
+          if (manual) {
+            show(
+              'برنامه به‌روز است',
+              'نسخه فعلی: ' + CURRENT_VERSION + (isLocal ? ' (فایل روی گوشی شما)' : ''),
+              remoteUrl,
+              false
+            );
+          }
         }
       })
       .catch(function() {
