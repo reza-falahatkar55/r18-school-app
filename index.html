@@ -7672,6 +7672,16 @@ async function saveAttendance(){
     });
     if(invalid.length){toast('وضعیت انتخاب‌شده برای '+invalid.length+' دانش‌آموز معتبر نیست؛ دوباره انتخاب کنید.');return;}
     if(!rows.length){toast('هیچ وضعیت جدیدی انتخاب نشده است؛ اطلاعات قبلی حذف نشد.');return;}
+    // اگر حذف کامل آفلاین هنوز در صف است، ابتدا همان عملیات را تأیید کن تا ثبت تازه بعداً حذف نشود.
+    if(navigator.onLine&&!window.isOffline){
+      var pendingAttendanceQueue=[];try{pendingAttendanceQueue=JSON.parse(localStorage.getItem('dastyar_pending_attendance_v1')||'[]')||[];}catch(e){}
+      var hasPendingDeleteAll=Array.isArray(pendingAttendanceQueue)&&pendingAttendanceQueue.some(function(item){return item&&String(item.class_id)===classId&&String(item.date)===date&&item.deleteAll;});
+      if(hasPendingDeleteAll){
+        if(typeof flushPendingAttendanceToServer!=='function'){toast('صف حذف قبلی هنوز قابل بررسی نیست؛ ثبت جدید انجام نشد.');return;}
+        var pendingFlush=await flushPendingAttendanceToServer();
+        if(!pendingFlush||pendingFlush.ok!==true){toast('عملیات قبلی حضور و غیاب هنوز به سرور نرسیده است؛ ثبت جدید برای جلوگیری از تداخل انجام نشد.');return;}
+      }
+    }
     let saved=[];
     if(navigator.onLine&&!window.isOffline){
       const base=String(SB_URL).replace(/\/$/,'')+'/rest/v1/sa_attendance';
