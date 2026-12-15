@@ -7689,7 +7689,7 @@ async function saveAttendance(){
         const delRaw=await delResponse.text();
         if(!delResponse.ok)throw new Error(delRaw||('حذف وضعیت‌های خالی از سرور ناموفق بود؛ HTTP '+delResponse.status));
       }
-      removePendingAttendanceRows(classId,date,null);
+      rows.forEach(function(r){removePendingAttendanceRows(classId,date,String(r.student_id),true);});
     }else{
       // در حالت آفلاین، ثبت‌ها و حذف‌ها هر دو برای همگام‌سازی بعدی نگهداری می‌شوند.
       saved=rows.map(function(r){return Object.assign({},r,{_offline:true,_savedAt:Date.now()});});
@@ -7697,8 +7697,14 @@ async function saveAttendance(){
         var qKey='dastyar_pending_attendance_v1';
         var q=[];try{q=JSON.parse(localStorage.getItem(qKey)||'[]')||[];}catch(e){q=[];}
         if(!Array.isArray(q))q=[];
+        var previousQueueItem=q.find(function(x){return x&&String(x.class_id)===classId&&String(x.date)===date;});
+        var submittedIds=new Set(rows.map(function(r){return String(r.student_id);}));
+        var mergedRows=(previousQueueItem&&Array.isArray(previousQueueItem.rows)?previousQueueItem.rows:[]).filter(function(r){return !submittedIds.has(String(r&&r.student_id));}).concat(rows);
+        var mergedDeletes=(previousQueueItem&&Array.isArray(previousQueueItem.deleteStudentIds)?previousQueueItem.deleteStudentIds:[]).map(String).filter(function(id){return !submittedIds.has(id);}).concat(deleteStudentIds);
         q=q.filter(function(x){return !(x&&String(x.class_id)===classId&&String(x.date)===date);});
-        q.push({class_id:classId,date:date,rows:rows,deleteStudentIds:deleteStudentIds,savedAt:Date.now()});
+        var nextQueueItem={class_id:classId,date:date,rows:mergedRows,deleteStudentIds:Array.from(new Set(mergedDeletes)),savedAt:Date.now()};
+        if(previousQueueItem&&previousQueueItem.deleteAll)nextQueueItem.deleteAll=true;
+        q.push(nextQueueItem);
         localStorage.setItem(qKey,JSON.stringify(q));
       }catch(e){throw new Error('ذخیره تغییرات در صف آفلاین انجام نشد: '+(e.message||e));}
     }
