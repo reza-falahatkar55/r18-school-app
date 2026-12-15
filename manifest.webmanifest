@@ -1,0 +1,75 @@
+{
+  "id": "https://reza-falahatkar55.github.io/r18-school-app/",
+  "name": "دستیار مدرسه و معلم",
+  "short_name": "دستیار مدرسه",
+  "description": "سامانه آموزشی مدرسه",
+  "start_url": "https://reza-falahatkar55.github.io/r18-school-app/?source=pwa",
+  "scope": "https://reza-falahatkar55.github.io/r18-school-app/",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "any",
+  "background_color": "#1565C0",
+  "theme_color": "#1565C0",
+  "lang": "fa",
+  "dir": "rtl",
+  "prefer_related_applications": false,
+  "categories": [
+    "education",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "https://reza-falahatkar55.github.io/r18-school-app/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "https://reza-falahatkar55.github.io/r18-school-app/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "https://reza-falahatkar55.github.io/r18-school-app/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "launch_handler": {
+    "client_mode": "navigate-existing"
+  },
+  "share_target": {
+    "action": "https://reza-falahatkar55.github.io/r18-school-app/?share-target=1",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [
+        {
+          "name": "files",
+          "accept": [
+            "application/pdf",
+            "application/octet-stream",
+            "application/json",
+            ".json",
+            "text/plain",
+            ".txt",
+            ".pdf",
+            "application/msword",
+            ".doc",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ".docx",
+            "image/*"
+          ]
+        }
+      ]
+    }
+  }
+}

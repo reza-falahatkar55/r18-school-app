@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Cache-Control" content="no-store">
+<title>انتقال امن لینک مدرسه | دستیار مدرسه</title>
+<style>
+body{font-family:Tahoma,Arial,sans-serif;background:#f3f6fb;color:#17263c;min-height:100vh;display:grid;place-items:center;margin:0;padding:20px}
+main{max-width:520px;background:#fff;border:1px solid #e1e8f1;border-radius:14px;padding:24px;line-height:2}
+a{color:#1769aa}
+</style>
+</head>
+<body>
+<main>
+<h2>در حال انتقال به مسیر امن مدرسه</h2>
+<p>لینک مدرسه حفظ می‌شود و اعتبار آن در مسیر جدید بررسی خواهد شد.</p>
+<p><a id="continue" href="./school-link-v2.html">ادامه به صفحه امن مدرسه</a></p>
+</main>
+<script>
+(function(){
+ 'use strict';
+ var target=new URL('./school-link-v2.html',window.location.href);
+ target.search=window.location.search;
+ target.hash='';
+ var link=document.getElementById('continue');
+ link.href=target.href;
+ window.location.replace(target.href);
+})();
+</script>
+</body>
+</html>

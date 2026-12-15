@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Cache-Control" content="no-store">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<link rel="preconnect" href="https://svuvynvbvyerlnjbljbm.supabase.co" crossorigin/>
+<link rel="dns-prefetch" href="//svuvynvbvyerlnjbljbm.supabase.co"/>
+<title>ورود امن مدیر و معلم | دستیار مدرسه</title>
+<style>
+:root{font-family:Tahoma,Arial,sans-serif;color:#17263c;background:#f3f6fb}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:18px}
+main{width:min(460px,100%);background:#fff;border:1px solid #e1e8f1;border-radius:16px;padding:24px;box-shadow:0 8px 30px #1a355012}
+h1{font-size:20px;margin:0 0 8px}p{font-size:13px;line-height:2;color:#53657b}
+label{display:block;font-size:13px;font-weight:700;margin:14px 0 6px}
+input{display:block;width:100%;padding:12px;border:1px solid #d5deea;border-radius:9px;font:inherit;font-size:14px}
+button{width:100%;border:0;border-radius:9px;padding:13px;margin-top:18px;font:inherit;font-size:14px;background:#1769aa;color:#fff;cursor:pointer}
+button:disabled{opacity:.55;cursor:not-allowed}
+.notice{padding:11px;border-radius:9px;background:#f1f5fa;color:#40536a;font-size:12px;line-height:1.9;white-space:pre-wrap}
+.error{background:#fff0f0;color:#9a2929}.hidden{display:none!important}
+.school-name{margin:0 0 12px;padding:10px 12px;border-radius:9px;background:#eaf3fb;color:#174e78;font-size:15px;font-weight:700;line-height:1.8}
+a{display:block;text-align:center;margin-top:16px;color:#1769aa;font-size:13px;text-decoration:none}
+</style>
+</head>
+<body>
+<main>
+<p id="schoolName" class="school-name hidden" aria-live="polite"></p>
+<h1>ورود امن به مدرسه</h1>
+<p id="schoolRole">برای ورود، نام کاربری و رمز عبور حساب مدرسه را وارد کنید.</p>
+<div id="notice" class="notice">رمز عبور فقط برای بررسی ورود به سرور ارسال می‌شود و در این صفحه ذخیره نمی‌شود.</div>
+<form id="loginForm" method="post" enctype="application/x-www-form-urlencoded" action="https://svuvynvbvyerlnjbljbm.supabase.co/functions/v1/r18-username-auth/login" autocomplete="on">
+<input type="hidden" name="flow_id" id="flowId">
+<input type="hidden" name="tenant_key" id="tenantKey">
+<input type="hidden" name="role" id="role">
+<input type="hidden" name="r18_auth_return" id="r18AuthReturn">
+<input type="hidden" name="r18_tenant_id" id="r18TenantId">
+<input type="hidden" name="r18_tenant_key" id="r18TenantKey">
+<input type="hidden" name="r18_tenant_name" id="r18TenantName">
+<input type="hidden" name="r18_principal_name" id="r18PrincipalName">
+<input type="hidden" name="r18_academic_year" id="r18AcademicYear">
+<input type="hidden" name="r18_app_redirect" id="r18AppRedirect">
+<label for="username">نام کاربری</label>
+<input id="username" name="username" type="text" dir="ltr" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="80" required>
+<label for="password">رمز عبور</label>
+<input id="password" name="password" type="password" dir="ltr" autocomplete="current-password" maxlength="128" required>
+<button id="submitButton" type="submit">ورود امن</button>
+</form>
+<a href="./" id="backToSchool">بازگشت به صفحه مدرسه</a>
+<a href="#" id="switchRole" class="hidden">ورود با نقش دیگر</a>
+</main>
+<script>
+(function(){
+'use strict';
+const q=new URLSearchParams(location.search);
+const flow=q.get('flow_id')||'';
+const tenant=q.get('tenant_key')||'';
+const role=q.get('role')||'';
+const hint=q.get('login_hint')||'';
+const error=q.get('error')||'';
+const validFlow=/^[A-Za-z0-9_-]{43,128}$/.test(flow);
+const validTenant=/^[a-z0-9][a-z0-9-]{2,62}$/.test(tenant);
+const validRole=role==='admin'||role==='teacher';
+let validReturn=false;
+let returnUrl=null;
+try{
+ returnUrl=new URL(q.get('app_redirect')||'');
+ validReturn=returnUrl.protocol==='https:'&&returnUrl.searchParams.get('r18_auth_return')==='1'&&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(returnUrl.searchParams.get('r18_tenant_id')||'')&&
+  returnUrl.searchParams.get('r18_tenant_key')===tenant;
+}catch(error){validReturn=false;}
+const form=document.getElementById('loginForm');
+const backToSchool=document.getElementById('backToSchool');
+if(validReturn&&returnUrl)backToSchool.href=returnUrl.href;
+const schoolName=validReturn&&returnUrl?(returnUrl.searchParams.get('r18_tenant_name')||'').trim():'';
+if(schoolName){const schoolNameElement=document.getElementById('schoolName');schoolNameElement.textContent=schoolName;schoolNameElement.classList.remove('hidden');}
+const notice=document.getElementById('notice');
+const submit=document.getElementById('submitButton');
+document.getElementById('flowId').value=flow;
+document.getElementById('tenantKey').value=tenant;
+document.getElementById('role').value=role;
+document.getElementById('r18AppRedirect').value=q.get('app_redirect')||'';
+['r18_auth_return','r18_tenant_id','r18_tenant_key','r18_tenant_name','r18_principal_name','r18_academic_year'].forEach(function(key){
+ const field=document.querySelector('[name="'+key+'"]');
+ if(field)field.value=q.get(key)||'';
+});
+document.getElementById('username').value=hint;
+document.getElementById('schoolRole').textContent=role==='admin'?'ورود امن مدیر مدرسه':'ورود امن معلم مدرسه';
+const switchRole=document.getElementById('switchRole');
+if(validFlow&&validTenant&&validRole&&validReturn){
+ const fastEntry=new URL('r18-fast-entry.html',returnUrl);
+ fastEntry.search='';
+ fastEntry.searchParams.set('r18_tenant_id',returnUrl.searchParams.get('r18_tenant_id')||'');
+ fastEntry.searchParams.set('r18_tenant_key',tenant);
+ fastEntry.searchParams.set('r18_tenant_name',schoolName);
+ fastEntry.searchParams.set('r18_role',role==='admin'?'teacher':'admin');
+ switchRole.href=fastEntry.href;
+ switchRole.textContent=role==='admin'?'ورود به‌عنوان معلم':'ورود به‌عنوان مدیر';
+ switchRole.classList.remove('hidden');
+}
+if(error){notice.textContent=error;notice.classList.add('error');}
+if(!validFlow||!validTenant||!validRole||!validReturn){
+ notice.textContent='درخواست ورود معتبر نیست یا زمان آن تمام شده است. از صفحه مدرسه دوباره وارد شوید.';
+ notice.classList.add('error');form.classList.add('hidden');
+}
+form.addEventListener('submit',function(event){
+ if(!validFlow||!validTenant||!validRole||!validReturn){event.preventDefault();return;}
+ // Preserve the validated school context in this origin's tab session before
+ // the browser leaves for Supabase. The callback can restore it even if the
+ // hosting provider drops the query string during the OIDC round trip.
+ try{
+  const pendingContext={
+   tenantId:returnUrl.searchParams.get('r18_tenant_id')||'',
+   tenantKey:tenant,
+   tenantName:returnUrl.searchParams.get('r18_tenant_name')||'',
+   principalName:returnUrl.searchParams.get('r18_principal_name')||'',
+   academicYear:returnUrl.searchParams.get('r18_academic_year')||'',
+   expiresAt:Date.now()+12*60*60*1000
+  };
+  sessionStorage.setItem('r18_pending_tenant_context',JSON.stringify(pendingContext));
+ }catch(storageError){
+  console.warn('ذخیره موقت زمینه مدرسه در این مرورگر ممکن نشد؛ مسیر بازگشت امن همچنان از نشانی تأییدشده استفاده می‌کند.');
+ }
+
+ if(!validFlow||!validTenant||!validRole||!validReturn){event.preventDefault();return;}
+ submit.disabled=true;submit.textContent='در حال بررسی اطلاعات ورود...';
+ var timedOut=false;
+ var recovery=setTimeout(function(){
+   if(!document.hidden && document.getElementById('submitButton')===submit){
+     timedOut=true;
+     submit.disabled=false;
+     submit.textContent='تلاش دوباره برای ورود امن';
+     notice.textContent='پاسخ سرور دیر رسید. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید. رمز شما در این صفحه ذخیره نمی‌شود.';
+     notice.classList.add('error');
+   }
+ },20000);
+ window.addEventListener('pagehide',function(){clearTimeout(recovery);},{once:true});
+});
+})();
+</script>
+</body>
+</html>

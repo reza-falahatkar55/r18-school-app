@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10233f"><title>فعال‌سازی اشتراک مدرسه | R18</title>
+<style>
+:root{font-family:Tahoma,Arial,sans-serif;color:#17263c;background:#f3f6fb}*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:18px}
+main{width:min(100%,520px);background:white;border:1px solid #e1e8f1;border-radius:16px;padding:24px;box-shadow:0 8px 30px #1a35500d}
+h1{font-size:20px;margin:0 0 10px}p{font-size:13px;color:#64748b;line-height:2}
+label{display:block;font-size:13px;margin:18px 0 7px}
+input{width:100%;padding:14px;border:1px solid #cbd6e3;border-radius:9px;font:inherit;font-size:18px;letter-spacing:1px;text-align:center;direction:ltr}
+button{width:100%;border:0;border-radius:9px;padding:13px;margin-top:14px;background:#1769aa;color:white;font:inherit;cursor:pointer}
+button:disabled{opacity:.5}.status{padding:12px;border-radius:9px;background:#f1f5fa;color:#30445f;font-size:12px;line-height:1.9;margin-top:14px;white-space:pre-wrap}.error{background:#fff0f0;color:#9a2929}.success{background:#eaf7ef;color:#17643a}
+</style></head><body>
+<main>
+<h1>فعال‌سازی اشتراک مدرسه</h1>
+<p>کد اختصاصی صادرشده از طرف مالک محصول را وارد کنید. کد فقط برای همین مدرسه معتبر است و پس از مصرف دوباره قابل استفاده نیست.</p>
+<label for="code">کد اشتراک</label>
+<input id="code" autocomplete="off" autocapitalize="characters" maxlength="29" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX">
+<button id="redeem">بررسی و فعال‌سازی اشتراک</button>
+<div id="status" class="status">در حال بررسی نشست مدیر مدرسه...</div>
+</main>
+<script type="module">
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.57.0';
+const DATA_URL='https://svuvynvbvyerlnjbljbm.supabase.co';
+const DATA_KEY='sb_publishable_yUTzwbh5qAvsaMYLVUunYQ_8GBIHPIg';
+const CONTROL_URL='https://drxvglbpcfdyunowhkkw.supabase.co';
+const CONTROL_KEY='sb_publishable_rMAh-Cwf19kld4GYg8PIcQ_MyRC0v_4';
+const supabase=createClient(DATA_URL,DATA_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+const $=id=>document.getElementById(id);
+function status(text,kind=''){ $('status').textContent=text;$('status').className='status '+kind; }
+let session=null;
+const current=await supabase.auth.getSession();
+session=current.data.session;
+if(!session?.access_token){status('نشست مدیر مدرسه پیدا نشد. ابتدا از صفحه ورود مدرسه وارد شوید و سپس این صفحه را باز کنید.','error');}
+else{
+ const user=await supabase.auth.getUser();
+ const metadata=user.data.user?.app_metadata||{};
+ if(user.error||metadata.role!=='admin'||!metadata.tenant_id){session=null;status('این نشست متعلق به مدیر فعال مدرسه نیست.','error');}
+ else status('نشست مدیر مدرسه تأیید شد. کد را وارد کنید.');
+}
+$('code').addEventListener('input',()=>{$('code').value=$('code').value.toUpperCase().replace(/[^A-Z2-9]/g,'').match(/.{1,4}/g)?.join('-')||'';});
+$('redeem').addEventListener('click',async()=>{
+ const button=$('redeem');button.disabled=true;status('در حال بررسی کد و وضعیت اشتراک...');
+ try{
+  if(!session?.access_token)throw new Error('manager_session_required');
+  const code=$('code').value.trim();
+  const response=await fetch(CONTROL_URL+'/functions/v1/r18-subscription-codes/redeem',{
+   method:'POST',headers:{apikey:CONTROL_KEY,authorization:'Bearer '+session.access_token,'content-type':'application/json'},
+   body:JSON.stringify({code})
+  });
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(result.error||'subscription_code_redemption_failed');
+  const start=new Date(result.starts_at).toLocaleDateString('fa-IR');
+  const end=new Date(result.ends_at).toLocaleDateString('fa-IR');
+  $('code').value='';
+  status('اشتراک با موفقیت فعال شد.\nشروع اعتبار: '+start+'\nپایان اعتبار: '+end+'\nمدت: '+result.period_days+' روز','success');
+ }catch(e){
+  const messages={
+   code_not_valid_for_this_school:'این کد برای مدرسه شما صادر نشده است.',
+   code_already_used:'این کد قبلاً مصرف شده است.',
+   code_expired:'مهلت استفاده از این کد تمام شده است.',
+   school_not_active:'وضعیت مدرسه فعال نیست.',
+   active_school_manager_required:'فقط مدیر فعال مدرسه می‌تواند کد را ثبت کند.',
+   manager_session_required:'ابتدا وارد حساب مدیر مدرسه شوید.'
+  };
+  status(messages[e.message]||'فعال‌سازی انجام نشد. کد و اتصال را بررسی کنید. ('+e.message+')','error');
+ }finally{button.disabled=false}
+});
+</script></body></html>
