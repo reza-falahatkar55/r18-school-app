@@ -43,7 +43,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.15.64</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.15.65</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -10408,10 +10408,15 @@ async function flushDastyarDashboardRealtimeChanges(){
         if(requiresFullReferenceRefresh){await reloadAll();}
         else{
           if(dirty.sa_users){if(window.__dastyarDeltaSyncReady&&typeof window.__dastyarDeltaSyncNow==='function')await window.__dastyarDeltaSyncNow();else if(typeof ensureUsersFromServer==='function')await ensureUsersFromServer(true);}
-          var managerTables=dirtyTables.filter(function(k){return k!=='sa_users'&&k!=='sa_weekly_schedules'&&!(pageId==='dashboard'&&k==='sa_attendance');});
+          // حضور و غیاب مدیر را مستقل از صفحهٔ باز، بلافاصله پس از اعلان تغییر تازه کن.
+          // اگر خود صفحهٔ حضور و غیاب باز باشد، تابع با تاریخ و کلاس انتخاب‌شده همان فهرست را هم بازترسیم می‌کند.
+          if(dirty.sa_attendance&&typeof refreshManagerAttendanceFromServer==='function'){
+            await refreshManagerAttendanceFromServer();
+          }
+          // حضور و غیاب در بالا به‌صورت هدفمند تازه شد؛ از دریافت تکراری همان جدول جلوگیری کن.
+          var managerTables=dirtyTables.filter(function(k){return k!=='sa_users'&&k!=='sa_weekly_schedules'&&k!=='sa_attendance';});
           if(managerTables.length&&typeof refreshDastyarActiveSection==='function')await refreshDastyarActiveSection(true,managerTables);
           if(dirty.sa_weekly_schedules&&typeof loadWeeklySchedules==='function')await loadWeeklySchedules(true);
-          if(pageId==='dashboard'&&dirty.sa_attendance&&typeof refreshTodayAttendanceFromServer==='function')await refreshTodayAttendanceFromServer();
         }
         if((dirty.sa_users||dirty.sa_classes)&&typeof renderTeacherAdminList==='function')renderTeacherAdminList();
         if((dirty.sa_users||dirty.sa_classes)&&typeof fillTeacherSelect==='function')fillTeacherSelect();
@@ -12806,7 +12811,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 #dastyar-version-tag{position:fixed;z-index:99998;bottom:8px;right:8px;background:#f3f4f6;color:#4b5563;border:1px solid #e5e7eb;border-radius:8px;padding:3px 7px;font:10px Tahoma,Arial,sans-serif;opacity:.82}
 @media print{#dastyar-update-box,#dastyar-version-tag,#dastyar-update-check{display:none!important}}
 </style>
-<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.15.64</div>
+<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.15.65</div>
 <button aria-label="بررسی به‌روزرسانی" id="dastyar-update-check" type="button">↻ بررسی به‌روزرسانی</button>
 <div aria-live="polite" id="dastyar-update-box" role="status">
 <div class="du-row"><div><strong id="dastyar-update-title">بررسی نسخه برنامه</strong><div id="dastyar-update-message">در حال بررسی…</div><ul id="dastyar-update-changes"></ul></div>
@@ -12815,8 +12820,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.15.64';
-    const CURRENT_BUILD = '20261215-attendance-ui-updatechecker-v2';
+    const CURRENT_VERSION = '2026.12.15.65';
+    const CURRENT_BUILD = '20261215-manager-attendance-live-v1';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
