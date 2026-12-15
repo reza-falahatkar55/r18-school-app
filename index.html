@@ -43,7 +43,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.15.65</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.15.66</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -4662,7 +4662,8 @@ function go(p){
   if(p==='parentcontact'){try{if(typeof initParentContactPage==='function')initParentContactPage();}catch(e){}}
   if(p==='monthlyreport'){try{if(typeof initMonthlyReportPage==='function')initMonthlyReportPage();}catch(e){}}
   window.__dastyarFastNavigation=true;
-  if(p==='dashboard'){if(user){try{ensureSchoolDocumentRealtimeSync();}catch(e){}if(user.role!=='teacher'){try{if(typeof refreshDashboardDocumentCache==='function'){if(!__dastyarDashboardDocsRefreshPromise)__dastyarDashboardDocsRefreshAt=0;refreshDashboardDocumentCache();}}catch(e){}}}try{if(typeof refreshSyncStatusPanel==='function')refreshSyncStatusPanel();}catch(e){}refreshDash();if(user&&(user.role==='admin'||user.role==='manager')&&typeof window.r18RefreshManagerClasses==='function'){window.r18RefreshManagerClasses().then(function(ok){if(ok)refreshDash();}).catch(function(e){console.warn('به‌روزرسانی فهرست کلاس‌های داشبورد ناموفق بود.',e);});}if(user&&user.role==='teacher'){renderTeacherNotices();renderTeacherTodaySchedule();loadWeeklySchedules();if(typeof loadTeacherBirthdayReminders==='function')loadTeacherBirthdayReminders();/* Preserve the teacher's current scroll position when opening the dashboard. */}else{var ts=document.getElementById('teacher-today-schedule');if(ts)ts.style.display='none';}}
+  if(user&&(user.role==='admin'||user.role==='manager')){try{ensureSchoolDocumentRealtimeSync();}catch(e){}}
+  if(p==='dashboard'){if(user){if(user.role!=='teacher'){try{if(typeof refreshDashboardDocumentCache==='function'){if(!__dastyarDashboardDocsRefreshPromise)__dastyarDashboardDocsRefreshAt=0;refreshDashboardDocumentCache();}}catch(e){}}}try{if(typeof refreshSyncStatusPanel==='function')refreshSyncStatusPanel();}catch(e){}refreshDash();if(user&&(user.role==='admin'||user.role==='manager')&&typeof window.r18RefreshManagerClasses==='function'){window.r18RefreshManagerClasses().then(function(ok){if(ok)refreshDash();}).catch(function(e){console.warn('به‌روزرسانی فهرست کلاس‌های داشبورد ناموفق بود.',e);});}if(user&&user.role==='teacher'){renderTeacherNotices();renderTeacherTodaySchedule();loadWeeklySchedules();if(typeof loadTeacherBirthdayReminders==='function')loadTeacherBirthdayReminders();/* Preserve the teacher's current scroll position when opening the dashboard. */}else{var ts=document.getElementById('teacher-today-schedule');if(ts)ts.style.display='none';}}
   if(p==='teacheraccounts'){if(!user||user.role!=='admin'){go('dashboard');toast('این بخش فقط برای مدیر است');return;}renderTeacherAdminList();loadTeacherCreateClassOptions();}
   if(p==='teacherperformance'){if(!user||user.role!=='admin'){go('dashboard');toast('این بخش فقط برای مدیر است');return;}fillTeacherPerformanceSelects();renderTeacherPerformance();}
   if(p==='studentdata'){if(!user||user.role!=='admin'){go('dashboard');toast('این بخش فقط برای مدیر است');return;}try{initExportPrincipalName();}catch(e){}document.getElementById('student-import-preview').innerHTML='';document.getElementById('student-import-status').textContent='';document.getElementById('student-import-commit').classList.add('hidden');if(!navigator.onLine||window.isOffline){restoreOfflineSnapshot().then(()=>{renderStudents();refreshDash();}).catch(()=>{});}else{Promise.race([reloadDastyarTables(['sa_students','sa_classes']),new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),2500))]).catch(async()=>{globalStatus(true);await restoreOfflineSnapshot();renderStudents();refreshDash();});}}
@@ -10478,6 +10479,10 @@ function startDastyarPulseSeqFallback(){
   if(__dastyarPulseSeqFallbackTimer)return;
   var check=async function(){
     if(__dastyarPulseSeqFallbackBusy||!window.user||!window.sb||!navigator.onLine||window.isOffline||document.visibilityState!=='visible')return;
+    if(window.user.role==='admin'||window.user.role==='manager'){
+      var activePage=document.querySelector('.page.on');
+      if(!activePage||['page-dashboard','page-attendance'].indexOf(activePage.id)<0)return;
+    }
     __dastyarPulseSeqFallbackBusy=true;
     try{
       var tenantId=currentSchoolTenantId();
@@ -10495,7 +10500,10 @@ function startDastyarPulseSeqFallback(){
     finally{__dastyarPulseSeqFallbackBusy=false;}
   };
   check();
-  __dastyarPulseSeqFallbackTimer=setInterval(check,60000);
+  // مدیر هنگام مشاهده داشبورد/حضور و غیاب، شمارنده سبک را هر ۲۰ ثانیه بررسی می‌کند؛
+  // معلم و سایر حالت‌ها همان فاصله کم‌مصرف ۶۰ ثانیه را حفظ می‌کنند.
+  var pulseInterval=(window.user&&(window.user.role==='admin'||window.user.role==='manager'))?20000:60000;
+  __dastyarPulseSeqFallbackTimer=setInterval(check,pulseInterval);
 }
 // اتصال Realtime مستقل و تنبل بارگذاری می‌شود؛ کلاینت REST/آفلاین فعلی برنامه تغییر نمی‌کند.
 function ensureSchoolDocumentRealtimeSync(){
@@ -12811,7 +12819,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 #dastyar-version-tag{position:fixed;z-index:99998;bottom:8px;right:8px;background:#f3f4f6;color:#4b5563;border:1px solid #e5e7eb;border-radius:8px;padding:3px 7px;font:10px Tahoma,Arial,sans-serif;opacity:.82}
 @media print{#dastyar-update-box,#dastyar-version-tag,#dastyar-update-check{display:none!important}}
 </style>
-<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.15.65</div>
+<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.15.66</div>
 <button aria-label="بررسی به‌روزرسانی" id="dastyar-update-check" type="button">↻ بررسی به‌روزرسانی</button>
 <div aria-live="polite" id="dastyar-update-box" role="status">
 <div class="du-row"><div><strong id="dastyar-update-title">بررسی نسخه برنامه</strong><div id="dastyar-update-message">در حال بررسی…</div><ul id="dastyar-update-changes"></ul></div>
@@ -12820,8 +12828,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.15.65';
-    const CURRENT_BUILD = '20261215-manager-attendance-live-v1';
+    const CURRENT_VERSION = '2026.12.15.66';
+    const CURRENT_BUILD = '20261215-manager-attendance-live-v2';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -19560,13 +19568,18 @@ async function refreshDeltaUi(result){
  }
  if(result.changed){
   var changedTables=result.tables||[];
+  var managerAttendanceRefreshed=false;
+  if(user&&(user.role==='admin'||user.role==='manager')&&changedTables.indexOf('sa_attendance')>=0&&(pageId==='dashboard'||pageId==='attendance')&&typeof refreshManagerAttendanceFromServer==='function'){
+   try{managerAttendanceRefreshed=await refreshManagerAttendanceFromServer();}
+   catch(attendanceRefreshError){console.warn('تازه‌سازی مستقیم حضور و غیاب مدیر ناموفق بود؛ نمایش از کش Delta ادامه می‌یابد.',attendanceRefreshError);}
+  }
   if(user&&(user.role==='admin'||user.role==='manager')&&(changedTables.indexOf('sa_users')>=0||changedTables.indexOf('sa_classes')>=0)){
    try{if(typeof renderTeacherAdminList==='function')renderTeacherAdminList()}catch(e){}
    try{if(typeof fillTeacherSelect==='function')fillTeacherSelect()}catch(e){}
   }
   try{if(typeof persistLocalSchoolCache==='function')persistLocalSchoolCache()}catch(e){}
   try{if(window.DastyarOffline&&typeof DastyarOffline.saveSnapshot==='function')await DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache)))}catch(e){}
-  try{if(typeof refreshDash==='function')refreshDash()}catch(e){}
+  try{if(!managerAttendanceRefreshed&&typeof refreshDash==='function')refreshDash()}catch(e){}
   // اگر فعالیت آموزشی از دستگاه دیگری رسیده باشد، مشتقات ارزشیابی را از همان کش محلی بازسازی کن.
   // توابع مشتق‌ساز فقط ردیف‌های واقعاً تغییرکرده را upsert/delete می‌کنند؛ هیچ reloadAll یا خواندن کامل جدول انجام نمی‌شود.
   if(user&&(user.role==='admin'||user.role==='manager')&&changedTables.indexOf('sa_activities')>=0){
@@ -19577,7 +19590,7 @@ async function refreshDeltaUi(result){
    }catch(assessmentDeltaError){console.warn('بازسازی مشتقات ارزشیابی پس از دریافت فعالیت آموزشی ناموفق بود؛ داده‌های اصلی محلی محفوظ ماندند.',assessmentDeltaError)}
   }
   try{
-   if(pageId==='attendance'&&typeof loadAttendance==='function')await loadAttendance(true);
+   if(pageId==='attendance'&&!managerAttendanceRefreshed&&typeof loadAttendance==='function')await loadAttendance(true);
    else if(pageId==='activity'&&typeof loadActivities==='function')await loadActivities(true);
    else if(pageId==='evaluation'&&typeof loadEvals==='function')await loadEvals(true);
    else if(pageId==='discipline'){if(typeof fillDisciplineStudents==='function')fillDisciplineStudents();if(typeof renderDisciplineList==='function')renderDisciplineList()}
