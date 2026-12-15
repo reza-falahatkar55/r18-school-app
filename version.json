@@ -1,9 +1,9 @@
 {
-  "version": "2026.12.12.57",
-  "build": "20261212-attendance-upsert-1",
+  "version": "2026.12.15.58",
+  "build": "20261215-manager-class-tenant-context-1",
   "url": "https://reza-falahatkar55.github.io/r18-school-app/",
   "name": "دستیار مدرسه و معلم",
-  "updatedAt": "2026-12-12T22:30:00+03:30",
+  "updatedAt": "2026-12-15T14:42:00+03:30",
   "schoolId": "r18-master-shared",
   "deploymentMode": "shared"
 }
