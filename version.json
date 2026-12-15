@@ -1,9 +1,14 @@
 {
-  "version": "2026.12.15.62",
-  "build": "20261215-single-path-repeatable-login-remember-2",
+  "version": "2026.12.15.63",
+  "build": "20261215-attendance-confirm-update-ui-1",
   "url": "https://reza-falahatkar55.github.io/r18-school-app/",
   "name": "دستیار مدرسه و معلم",
   "updatedAt": "2026-12-15T22:15:00+03:30",
   "schoolId": "r18-master-shared",
-  "deploymentMode": "shared"
+  "deploymentMode": "shared",
+  "changes": [
+    "تأیید واقعی ثبت آنلاین حضور و غیاب؛ جلوگیری از نمایش موفقیت در صورت ثبت‌نشدن اطلاعات.",
+    "به‌روزرسانی فوری و هدفمند حضور و غیاب در پنل مدیر و داشبورد پس از ورود.",
+    "فعال‌ماندن دکمه بررسی نسخه و پنجره نتیجه در حالت مدارس مشترک."
+  ]
 }
