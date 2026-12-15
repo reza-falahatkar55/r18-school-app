@@ -2,7 +2,7 @@ importScripts('./school-config.js', './master-package/runtime/school-config-runt
 var DASTYAR_CONFIG = self.DASTYAR_SCHOOL_CONFIG_API.activate();
 var SCHOOL_ID = DASTYAR_CONFIG.school.id;
 var CACHE_PREFIX = 'dastyar-shell-' + SCHOOL_ID + '-';
-var CACHE = CACHE_PREFIX + 'v43';
+var CACHE = CACHE_PREFIX + 'v44';
 var BASE = DASTYAR_CONFIG.deployment.basePath;
 
 
