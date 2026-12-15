@@ -10303,12 +10303,27 @@ function scheduleDastyarMinimalRealtimeSync(){
     if(!window.user||!window.sb||!navigator.onLine||window.isOffline||document.visibilityState!=='visible')return;
     if(!window.__dastyarDeltaSyncReady||typeof window.__dastyarDeltaSyncNow!=='function')return;
     if(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen()){
-      if(!__dastyarPulseRetryTimer){
-        __dastyarPulseRetryTimer=setTimeout(function(){
-          __dastyarPulseRetryTimer=null;
-          scheduleDastyarMinimalRealtimeSync();
-        },300500);
+      // Delta circuit breaker must not block the manager's small, scoped attendance recovery.
+      var pulseTargetVersion=__dastyarPulseSyncVersion;
+      var pulsePage=document.querySelector('.page.on');
+      var pulsePageId=pulsePage?String(pulsePage.id||'').replace(/^page-/,''):'';
+      var pulseIsManager=!!(window.user&&(user.role==='admin'||user.role==='manager'));
+      if(pulseIsManager&&(pulsePageId==='attendance'||pulsePageId==='absentees'||pulsePageId==='dashboard')){
+        var lastRecovery=Number(window.__dastyarManagerAttendanceCircuitRecoveryAt)||0;
+        if(Date.now()-lastRecovery>=12000){
+          window.__dastyarManagerAttendanceCircuitRecoveryAt=Date.now();
+          try{
+            if(pulsePageId==='attendance'||pulsePageId==='absentees'){
+              var pulseDate=String((document.getElementById('at-date')||{}).value||today());
+              var pulseClass=String((document.getElementById('at-class')||{}).value||'');
+              if(pulseClass)await refreshManagerAttendanceFromServer(pulseDate,pulseClass);
+            }else if(typeof refreshTodayAttendanceFromServer==='function'){
+              await refreshTodayAttendanceFromServer();
+            }
+          }catch(recoveryError){console.warn('بازیابی هدفمند حضور و غیاب مدیر در زمان توقف Delta ناموفق بود؛ اعلان برای تلاش بعدی حفظ شد.',recoveryError);}
+        }
       }
+      __dastyarPulseSyncHandledVersion=Math.max(__dastyarPulseSyncHandledVersion,pulseTargetVersion);
       return;
     }
     if(window.__dastyarPulseSyncActive)return;
@@ -10342,8 +10357,16 @@ async function flushDastyarDashboardRealtimeChanges(){
   __dastyarRealtimeFlushBusy=true;
   try{
   __dastyarDocumentsRealtimeRefreshTimer=null;
-  if(!window.user||!window.sb||!navigator.onLine||window.isOffline||((user.role==='admin'||user.role==='manager')&&(window.__dastyarDeltaBaselinePending||(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen())))){__dastyarDashboardRealtimeDirtyTables={};return;}
+  if(!window.user||!window.sb||!navigator.onLine||window.isOffline)return;
+  if((user.role==='admin'||user.role==='manager')&&window.__dastyarDeltaBaselinePending)return;
   var dirty=__dastyarDashboardRealtimeDirtyTables;__dastyarDashboardRealtimeDirtyTables={};
+  var managerDeltaCircuitOpen=!!((user.role==='admin'||user.role==='manager')&&window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen());
+  if(managerDeltaCircuitOpen){
+    Object.keys(dirty).forEach(function(k){
+      if(k!=='sa_attendance'&&dirty[k])__dastyarDashboardRealtimeDirtyTables[k]=true;
+    });
+    dirty=dirty.sa_attendance?{sa_attendance:true}:{};
+  }
   var activePage=document.querySelector('.page.on');
   if(dirty.sa_documents){
     try{
