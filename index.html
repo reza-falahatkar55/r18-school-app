@@ -43,7 +43,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.10.28.54</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.15.63</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -2074,7 +2074,7 @@ try {
 if ('serviceWorker' in navigator && window.DASTYAR_CONFIG && window.DASTYAR_CONFIG.school && window.DASTYAR_CONFIG.school.tenantId) {
   document.documentElement.classList.add('dastyar-shared-tenant-mode');
   var tenantModeStyle = document.createElement('style');
-  tenantModeStyle.textContent = '#dastyar-install-bar,#dastyar-install-bar.show,#dastyar-update-box,#dastyar-update-check{display:none!important}';
+  tenantModeStyle.textContent = '#dastyar-install-bar,#dastyar-install-bar.show{display:none!important}';
   document.head.appendChild(tenantModeStyle);
   var appManifest = document.querySelector('link[rel="manifest"]');
   if (appManifest) appManifest.remove();
@@ -5651,6 +5651,18 @@ function scheduleDastyarDashboardBackgroundRefresh(){
 function refreshDash(){
   var dashboardPage=document.getElementById('page-dashboard');
   if(dashboardPage&&!dashboardPage.classList.contains('on'))return;
+  // پس از ورود مدیر، حضور و غیاب امروز را یک‌بار فوری از سرور می‌خوانیم.
+  // محدودیت زمانی مانع درخواست‌های تکراری هنگام بازترسیم داشبورد می‌شود.
+  try{
+    if(user&&(user.role==='admin'||user.role==='manager')&&navigator.onLine&&!window.isOffline&&typeof refreshTodayAttendanceFromServer==='function'){
+      var now=Date.now();
+      if(now-Number(window.__dastyarManagerDashAttendanceRefreshAt||0)>30000){
+        window.__dastyarManagerDashAttendanceRefreshAt=now;
+        Promise.resolve().then(function(){return refreshTodayAttendanceFromServer();})
+          .catch(function(error){console.warn('تازه‌سازی حضور و غیاب داشبورد مدیر ناموفق بود',error);});
+      }
+    }
+  }catch(e){}
 
   // Keep the dashboard refresh synchronous and data-authoritative, but walk each
   // large cache collection once and reuse role-scoped indexes throughout.
@@ -7634,7 +7646,14 @@ async function loadAttendance(skipServerReload){
   const box=document.getElementById('alist');
   if(!classId){if(box)box.innerHTML='<div class="empty">ابتدا کلاس را انتخاب کنید</div>';return;}
   try{
-    if(!skipServerReload)await reloadDastyarTables(['sa_attendance']);
+    if(!skipServerReload){
+      if(user&&(user.role==='admin'||user.role==='manager')&&navigator.onLine&&!window.isOffline&&typeof refreshManagerAttendanceFromServer==='function'){
+        var managerAttendanceRefreshed=await refreshManagerAttendanceFromServer();
+        if(managerAttendanceRefreshed)return;
+      }else{
+        await reloadDastyarTables(['sa_attendance']);
+      }
+    }
     const students=(cache.students||[]).filter(s=>String(s.class_id)===classId);
     attState={};
     // خانه‌ها خالی می‌مانند تا معلم «همه حاضر» بزند یا وضعیت را تک‌به‌تک انتخاب کند.
@@ -7745,7 +7764,30 @@ async function saveAttendance(){
         const response=await fetch(base+'?on_conflict=tenant_id,id',{method:'POST',headers:headers,body:JSON.stringify(rows)});
         const raw=await response.text();let body=null;try{body=raw?JSON.parse(raw):null;}catch(e){}
         if(!response.ok)throw new Error((body&&(body.message||body.details||body.hint))||raw||('HTTP '+response.status));
-        saved=Array.isArray(body)?body:rows.map(function(r){return Object.assign({},r,{_serverSynced:true});});
+        saved=Array.isArray(body)?body:[];
+        function attendanceRowsConfirmed(list){
+          if(!Array.isArray(list))return false;
+          var byId=new Map(list.filter(Boolean).map(function(item){return [String(item.id),item];}));
+          return rows.every(function(expected){
+            var actual=byId.get(String(expected.id));
+            return !!actual&&String(actual.tenant_id)===tenantId&&
+              String(actual.student_id)===String(expected.student_id)&&
+              String(actual.class_id)===classId&&String(actual.date)===date&&
+              String(actual.status)===String(expected.status);
+          });
+        }
+        if(!attendanceRowsConfirmed(saved)){
+          // فقط در پاسخ ناقص، یک خواندن هدفمند برای تأیید ثبت واقعی انجام می‌شود.
+          var verifyResult=await sb.from('sa_attendance')
+            .select('tenant_id,id,student_id,class_id,date,status')
+            .eq('tenant_id',tenantId).eq('class_id',classId).eq('date',date)
+            .in('student_id',rows.map(function(r){return String(r.student_id);}));
+          if(verifyResult&&verifyResult.error)throw new Error('ثبت ارسال شد اما تأیید سرور ناموفق بود: '+verifyResult.error.message);
+          saved=verifyResult&&Array.isArray(verifyResult.data)?verifyResult.data:[];
+        }
+        if(!attendanceRowsConfirmed(saved)){
+          throw new Error('سرور ثبت همه وضعیت‌ها را تأیید نکرد؛ هیچ پیام موفقیتی نمایش داده نشد. پاسخ تأییدشده: '+saved.length+' از '+rows.length+' ردیف.');
+        }
       }
       if(deleteStudentIds.length){
         const filter='in.('+deleteStudentIds.map(function(id){return '"'+String(id).replace(/"/g,'\\"')+'"';}).join(',')+')';
@@ -12763,7 +12805,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 #dastyar-version-tag{position:fixed;z-index:99998;bottom:8px;right:8px;background:#f3f4f6;color:#4b5563;border:1px solid #e5e7eb;border-radius:8px;padding:3px 7px;font:10px Tahoma,Arial,sans-serif;opacity:.82}
 @media print{#dastyar-update-box,#dastyar-version-tag,#dastyar-update-check{display:none!important}}
 </style>
-<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.10.28.54</div>
+<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.15.63</div>
 <button aria-label="بررسی به‌روزرسانی" id="dastyar-update-check" type="button">↻ بررسی به‌روزرسانی</button>
 <div aria-live="polite" id="dastyar-update-box" role="status">
 <div class="du-row"><div><strong id="dastyar-update-title">بررسی نسخه برنامه</strong><div id="dastyar-update-message">در حال بررسی…</div><ul id="dastyar-update-changes"></ul></div>
@@ -12772,8 +12814,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.12.57';
-    const CURRENT_BUILD = '20261212-attendance-upsert-1';
+    const CURRENT_VERSION = '2026.12.15.63';
+    const CURRENT_BUILD = '20261215-attendance-confirm-update-ui-1';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
