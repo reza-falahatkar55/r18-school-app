@@ -106,6 +106,19 @@ await context.r18SaveOfflineCredential('manager-one', 'correct horse battery', m
 const valid = await context.r18VerifyOfflineCredential('manager-one', 'correct horse battery', 'tenant-a', 'school-a', 'admin');
 if (!valid) throw new Error('Correct offline password was rejected');
 if (await context.r18VerifyOfflineCredential('manager-one', 'wrong password', 'tenant-a', 'school-a', 'admin')) throw new Error('Wrong offline password was accepted');
+const tenantBMetadata = {
+  r18_account_id: 'account-b', tenant_id: 'tenant-b', tenant_key: 'school-b',
+  role: 'admin', legacy_user_id: 'user-b', username: 'manager-one',
+  full_name: 'School Manager B', class_ids: []
+};
+await context.r18SaveOfflineCredential('manager-one', 'school b password', tenantBMetadata, 'tenant-b', 'school-b', 'admin');
+if (await context.r18VerifyOfflineCredential('manager-one', 'correct horse battery', 'tenant-a', 'school-a', 'admin') === null) throw new Error('Saving the same username in another school removed the first school credential');
+if (await context.r18VerifyOfflineCredential('manager-one', 'school b password', 'tenant-b', 'school-b', 'admin') === null) throw new Error('Second school credential was not retained');
+if (await context.r18VerifyOfflineCredential('manager-one', 'correct horse battery', 'tenant-b', 'school-b', 'admin')) throw new Error('First school password was accepted in the second school');
+context.r18RemoveOfflineCredential('manager-one', 'admin', 'tenant-a', 'school-a');
+if (await context.r18VerifyOfflineCredential('manager-one', 'correct horse battery', 'tenant-a', 'school-a', 'admin')) throw new Error('School A credential removal did not work');
+if (await context.r18VerifyOfflineCredential('manager-one', 'school b password', 'tenant-b', 'school-b', 'admin') === null) throw new Error('Removing School A credential also removed School B credential');
+await context.r18SaveOfflineCredential('manager-one', 'correct horse battery', metadata, 'tenant-a', 'school-a', 'admin');
 if (await context.r18VerifyOfflineCredential('manager-one', 'correct horse battery', 'tenant-b', 'school-b', 'admin')) throw new Error('Credential crossed a tenant boundary');
 if (await context.r18VerifyOfflineCredential('manager-one', 'correct horse battery', 'tenant-a', 'school-a', 'teacher')) throw new Error('Credential crossed a role boundary');
 const completeSnapshot = snapshot;
@@ -131,10 +144,14 @@ context.sb.rpc = async function() { throw new Error('Failed to fetch'); };
 if (await context.r18ValidateOfflineSessionOnReconnect()) throw new Error('Transient server outage was treated as successful validation');
 if (!context.window.__r18OfflineSessionActive || context.window.__r18OfflineReconnectValidated) throw new Error('Transient server outage incorrectly released the offline sync gate');
 await context.r18SaveOfflineCredential('manager-one', 'correct horse battery', metadata, 'tenant-a', 'school-a', 'admin');
+context.window.__r18OfflineTenantId = 'tenant-a';
+context.window.__r18OfflineTenantKey = 'school-a';
 context.window.__r18OfflineSessionActive = true;
 context.window.__r18OfflineReconnectValidated = false;
 context.sb.rpc = async function() { return { data: null, error: { code: '42501', message: 'permission denied' } }; };
 if (await context.r18ValidateOfflineSessionOnReconnect()) throw new Error('Revoked membership was accepted');
 if (context.window.__r18OfflineSessionActive) throw new Error('Revoked membership left offline access active');
-if (storage.has('r18_offline_auth_v1')) throw new Error('Revoked membership left the offline credential stored');
+const afterRevocation = JSON.parse(storage.get('r18_offline_auth_v1') || 'null');
+if (!afterRevocation || !afterRevocation.records.some(row => row.tenantId === 'tenant-b' && row.tenantKey === 'school-b')) throw new Error('Revoking School A also removed School B offline credential');
+if (afterRevocation.records.some(row => row.tenantId === 'tenant-a' && row.tenantKey === 'school-a')) throw new Error('Revoked membership left School A offline credential stored');
 console.log('Offline password verifier, tenant/role binding, device-profile marker, bounded lease, complete snapshot requirement, reconnect validation, sync-gate behavior, and revoked-membership cleanup verified.');
