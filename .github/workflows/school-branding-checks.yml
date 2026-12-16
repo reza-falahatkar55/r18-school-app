@@ -51,8 +51,8 @@ jobs:
             if (!html.includes(token)) throw new Error('Missing update-flow token: ' + token);
           }
           const editor = fs.readFileSync('master-package/runtime/school-file-editor.js', 'utf8');
-          if (!editor.includes('assets/school-crest-approved.webp') || !editor.includes('schoolNameArc') || !editor.includes('سال تحصیلی')) throw new Error('Approved dynamic school crest renderer is missing');
-          const crest = fs.readFileSync('assets/school-crest-approved.webp');
+          if (!editor.includes('assets/school-crest-approved (1).webp') || !editor.includes('schoolNameArc') || !editor.includes('سال تحصیلی')) throw new Error('Approved dynamic school crest renderer is missing');
+          const crest = fs.readFileSync('assets/school-crest-approved (1).webp');
           if (crest.length < 5000) throw new Error('Approved school crest image is missing or too small');
           console.log('School-specific PWA boot, dynamic school crest, manifest fallback, release version, and update flow verified.');
           NODE
