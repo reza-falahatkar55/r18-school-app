@@ -157,3 +157,82 @@ const afterRevocation = JSON.parse(storage.get('r18_offline_auth_v1') || 'null')
 if (!afterRevocation || !afterRevocation.records.some(row => row.tenantId === 'tenant-b' && row.tenantKey === 'school-b')) throw new Error('Revoking School A also removed School B offline credential');
 if (afterRevocation.records.some(row => row.tenantId === 'tenant-a' && row.tenantKey === 'school-a')) throw new Error('Revoked membership left School A offline credential stored');
 console.log('Offline password verifier, tenant/role binding, device-profile marker, bounded lease, complete snapshot requirement, reconnect validation, sync-gate behavior, and revoked-membership cleanup verified.');
+
+
+{
+  const cacheMarker = 'async function getSchoolDocumentLocalSource';
+  const cacheStart = html.indexOf(cacheMarker);
+  const cacheEnd = html.indexOf('var originalUpload=window.uploadSchoolDocument;', cacheStart);
+  if (cacheStart < 0 || cacheEnd < 0) throw new Error('Offline school-document cache helper is missing');
+  const cacheSource = html.slice(cacheStart, cacheEnd);
+  new vm.Script(cacheSource, { filename: 'offline-school-document-cache.js' });
+  for (const token of [
+    'window.openSchoolDocumentOffline',
+    'window.downloadSchoolDocumentOffline',
+    'window.printSchoolDocumentOffline',
+    'window.sfeOpenSchoolDocumentOffline',
+    'local_archive_data_url',
+    '15*1024*1024',
+    'این فایل قبلاً روی این گوشی ذخیره نشده است'
+  ]) {
+    if (!cacheSource.includes(token)) throw new Error('Missing offline document-cache contract: ' + token);
+  }
+
+  const archive = new Map();
+  const schoolCache = { documents: [{
+    id: 'doc-1', file_name: 'exam.pdf', file_url: 'https://storage.example/signed/exam.pdf',
+    mime_type: 'application/pdf', file_size: 12
+  }, {
+    id: 'doc-2', file_name: 'never-downloaded.pdf', file_url: 'https://storage.example/signed/other.pdf',
+    mime_type: 'application/pdf', file_size: 12
+  }] };
+  let onlineFetches = 0, downloads = 0, lastToast = '';
+  const fileBlob = new Blob(['school-document-content'], { type: 'application/pdf' });
+  class FakeFileReader {
+    readAsDataURL(blob) {
+      blob.arrayBuffer().then(bytes => {
+        this.result = 'data:' + (blob.type || 'application/octet-stream') + ';base64,' + Buffer.from(bytes).toString('base64');
+        if (this.onload) this.onload();
+      }).catch(error => { if (this.onerror) this.onerror(error); });
+    }
+  }
+  const fakeWindow = {
+    cache: schoolCache,
+    isOffline: false,
+    DastyarOffline: { async saveSnapshot() {} },
+    printSchoolDocument(url) { this.lastPrintedUrl = url; },
+    openTeacherFileAsWord(id, url) { this.lastEditedUrl = url; },
+    sfeOpenFromUrl(url) { this.lastOpenedInEditor = url; }
+  };
+  const fakeDocument = {
+    body: { appendChild() {} },
+    createElement() {
+      return { click() { downloads++; }, remove() {}, href: '', download: '' };
+    }
+  };
+  const context = {
+    window: fakeWindow, cache: schoolCache, navigator: { onLine: true },
+    document: fakeDocument, FileReader: FakeFileReader, Blob, Buffer, URL,
+    Date, Object, String, Number, Array, Promise, Error, JSON, console,
+    setTimeout() {}, toast(message) { lastToast = String(message); },
+    put: async row => { archive.set(String(row.id), row); },
+    fetch: async url => {
+      if (String(url).startsWith('https://')) onlineFetches++;
+      return { ok: true, status: 200, async blob() { return fileBlob; } };
+    }
+  };
+  vm.createContext(context);
+  vm.runInContext(cacheSource, context, { filename: 'offline-school-document-cache.js' });
+  await context.window.downloadSchoolDocumentOffline('doc-1');
+  if (onlineFetches !== 1) throw new Error('First document download did not use one remote fetch');
+  if (!archive.get('doc-1') || !archive.get('doc-1').local_archive_data_url) throw new Error('Downloaded school document was not saved to the local archive');
+  if (!schoolCache.documents[0].local_archive_data_url) throw new Error('Downloaded school document was not added to the active local cache');
+  context.navigator.onLine = false;
+  context.window.isOffline = true;
+  await context.window.downloadSchoolDocumentOffline('doc-1');
+  if (onlineFetches !== 1) throw new Error('Cached document attempted a remote fetch while offline');
+  if (downloads !== 2) throw new Error('Cached document could not be downloaded again while offline');
+  await context.window.downloadSchoolDocumentOffline('doc-2');
+  if (!lastToast.includes('این فایل قبلاً روی این گوشی ذخیره نشده است')) throw new Error('Uncached remote document did not show the correct offline limitation');
+  if (onlineFetches !== 1) throw new Error('Uncached document attempted a remote fetch while offline');
+}
