@@ -63,6 +63,17 @@ test('manager attendance class/date changes check Delta before fallback reads', 
   assert.match(html.slice(manager, read), /__dastyarDeltaSyncReady/);
 });
 
+test('manager class panel reuses tenant baseline and Delta cache', () => {
+  const start = html.indexOf('async function refreshManagerClasses(force)');
+  const fast = html.indexOf('if(!force&&window.__dastyarDeltaSyncReady&&!(window.__dastyarIsDeltaCircuitOpen', start);
+  const network = html.indexOf("var result=await sb.from('sa_classes')", start);
+  assert.ok(start !== -1 && fast > start && network > fast);
+  const fastPath = html.slice(fast, network);
+  assert.match(fastPath, /Array\.isArray\(cache\.classes\)/);
+  assert.match(fastPath, /managerRows=cache\.classes\.slice\(\)/);
+  assert.match(fastPath, /return true;/);
+});
+
 test('Delta keeps its cursor safe when a changed row cannot be read', () => {
   const start = html.indexOf('async function applyDeltaPage(events)');
   const end = html.indexOf('async function fetchAuthorizedDeltaPage(after)', start);
