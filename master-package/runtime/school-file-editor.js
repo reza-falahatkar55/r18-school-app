@@ -10,19 +10,21 @@ function ensureLogoImage(cb){
  var config=window.DASTYAR_CONFIG||window.DASTYAR_SCHOOL_CONFIG||{};
  var basePath=String((config.deployment||{}).basePath||'/');
  if(basePath.charAt(basePath.length-1)!=='/')basePath+='/';
- var assetUrl=basePath+'assets/school-crest-base.svg';
- fetch(assetUrl,{cache:'force-cache'}).then(function(response){if(!response.ok)throw new Error('قالب پایه لوگو دریافت نشد.');return response.text();}).then(function(baseSvg){
-  var safeName=String(name).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c];});
-  var safeYear=String(year).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c];});
-  var dynamic='<defs><path id="schoolNameArc" d="M180 248 Q500 38 820 248"/></defs>'+
-   '<text font-family="Tahoma,Arial,sans-serif" font-size="46" font-weight="700" fill="#082f63" stroke="#fff" stroke-width="2" paint-order="stroke" text-anchor="middle"><textPath href="#schoolNameArc" startOffset="50%" text-anchor="middle" direction="rtl" unicode-bidi="plaintext">'+safeName+'</textPath></text>'+
-   '<text x="500" y="1065" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Tahoma,Arial,sans-serif" font-size="46" font-weight="700" fill="#082f63">'+safeYear+'</text>';
-  var composed=baseSvg.replace('</svg>',dynamic+'</svg>');
-  var blob=new Blob([composed],{type:'image/svg+xml;charset=utf-8'}),objectUrl=URL.createObjectURL(blob),im=new Image();
-  im.onload=function(){URL.revokeObjectURL(objectUrl);im.dataset.schoolLogoKey=key;logoImage=im;cb&&cb(im);};
-  im.onerror=function(){URL.revokeObjectURL(objectUrl);say('ساخت لوگوی مدرسه ناموفق بود.');};
-  im.src=objectUrl;
- }).catch(function(error){say(error&&error.message||'بارگذاری لوگو ناموفق بود.');});
+ var assetUrl=basePath+'assets/school-crest-approved.webp?v=20261216-original-art-v1';
+ var safeName=String(name).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c];});
+ var safeYear=String(year).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c];});
+ var safeAsset=assetUrl.replace(/&/g,'&amp;').replace(/"/g,'&quot;');
+ var nameSize=name.length>28?30:(name.length>20?36:42);
+ var dynamic='<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1254" height="1254" viewBox="0 0 1254 1254">'+
+  '<image href="'+safeAsset+'" xlink:href="'+safeAsset+'" x="0" y="0" width="1254" height="1254" preserveAspectRatio="none"/>'+
+  '<defs><path id="schoolNameArc" d="M285 205 Q627 -18 970 205"/></defs>'+
+  (safeName?'<text font-family="Vazirmatn,Tahoma,sans-serif" font-size="'+nameSize+'" font-weight="800" letter-spacing="1" fill="#fffdf0" stroke="#173d20" stroke-width="5" paint-order="stroke" text-anchor="middle"><textPath href="#schoolNameArc" xlink:href="#schoolNameArc" startOffset="50%" text-anchor="middle" direction="rtl" unicode-bidi="plaintext">مدرسه '+safeName+'</textPath></text>':'')+
+  '<text x="627" y="1082" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Vazirmatn,Tahoma,sans-serif" font-size="43" font-weight="800" fill="#092f62" stroke="#fff1bd" stroke-width="1.5" paint-order="stroke">سال تحصیلی'+(safeYear?' '+safeYear:'')+'</text>'+
+  '</svg>';
+ var blob=new Blob([dynamic],{type:'image/svg+xml;charset=utf-8'}),objectUrl=URL.createObjectURL(blob),im=new Image();
+ im.onload=function(){URL.revokeObjectURL(objectUrl);im.dataset.schoolLogoKey=key;logoImage=im;cb&&cb(im);};
+ im.onerror=function(){URL.revokeObjectURL(objectUrl);say('ساخت لوگوی مدرسه ناموفق بود.');};
+ im.src=objectUrl;
 }
 function say(t){status.textContent=t;}
 function loadScript(url, test){return new Promise(function(resolve,reject){if(test()){resolve();return;}var old=document.querySelector('script[data-sfe-src="'+url+'"]');if(old){old.addEventListener('load',resolve,{once:true});old.addEventListener('error',reject,{once:true});return;}var s=document.createElement('script');s.src=url;s.async=true;s.dataset.sfeSrc=url;s.onload=resolve;s.onerror=function(){reject(new Error('کتابخانه از اینترنت بارگذاری نشد. اتصال اینترنت را بررسی کنید.'));};document.head.appendChild(s);});}
