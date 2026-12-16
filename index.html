@@ -2076,7 +2076,7 @@ window.DASTYAR_CONFIG = window.DASTYAR_SCHOOL_CONFIG_API.activate();
     var endpoint=new URL('/functions/v1/r18-school-pwa-manifest',config.backend.supabaseUrl);
     endpoint.searchParams.set('school',key);
     manifest.crossOrigin='anonymous';
-    manifest.addEventListener('error',function(){manifest.href=fallback;},{once:true});
+    manifest.addEventListener('error',function(){manifest.removeAttribute('href');},{once:true});
     manifest.href=endpoint.href;
    }else manifest.href=fallback;
   }
