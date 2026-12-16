@@ -13,6 +13,35 @@ if (open < 0 || tagEnd < 0 || close < 0) throw new Error('Could not isolate offl
 const script = html.slice(tagEnd + 1, close);
 new vm.Script(script, { filename: 'index-offline-auth.js' });
 
+// A successful password verification must complete the dashboard transition
+// in the same login flow, not wait solely for SIGNED_IN.
+{
+  const verifiedAt = html.indexOf("const verified=await sb.auth.verifyOtp({token_hash:data.token_hash,type:'magiclink'});");
+  const blockEnd = html.indexOf("}catch(error){", verifiedAt);
+  if (verifiedAt < 0 || blockEnd < 0) throw new Error('Could not isolate direct-login completion flow');
+  const flow = html.slice(verifiedAt, blockEnd);
+  const required = [
+    "window.__r18SessionHandled=false;",
+    "window.__r18SessionCompleting=true;",
+    "await doLogin();",
+    "window.__r18SessionCompleting=false;",
+    "if(!window.__r18SessionHandled)",
+    "history.replaceState(null,'',cleanUrl.pathname+cleanUrl.search+cleanUrl.hash);"
+  ];
+  for (const token of required) {
+    if (!flow.includes(token)) throw new Error('Missing first-attempt login completion contract: ' + token);
+  }
+  if (flow.indexOf("await doLogin();") < flow.indexOf("if(passwordInput)passwordInput.value='';")) {
+    throw new Error('Password field must be cleared before the verified session is completed');
+  }
+  if (flow.indexOf("await doLogin();") > flow.indexOf("history.replaceState")) {
+    throw new Error('Login URL context must be retained until dashboard completion succeeds');
+  }
+  if (!html.includes("if(window.__r18SessionHandled||window.__r18SessionCompleting)return;")) {
+    throw new Error('SIGNED_IN event must respect the explicit completion lock');
+  }
+}
+
 for (const token of [
   'async function r18SaveOfflineCredential',
   'async function r18VerifyOfflineCredential',
