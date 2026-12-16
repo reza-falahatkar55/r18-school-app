@@ -24,28 +24,33 @@ function ensureLogoImage(cb){
    x.save();
    x.direction='rtl';x.textAlign='center';x.textBaseline='middle';
    var schoolTitle='مدرسه '+name;
-   var nameSize=68*scale;
+   var nameSize=82*scale;
    x.font='900 '+nameSize+'px Vazirmatn, Tahoma, sans-serif';
-   var maxNameWidth=1050*scale, measured=x.measureText(schoolTitle).width;
+   var maxNameWidth=1080*scale, measured=x.measureText(schoolTitle).width;
    if(measured>maxNameWidth){nameSize=nameSize*(maxNameWidth/measured);x.font='900 '+nameSize+'px Vazirmatn, Tahoma, sans-serif';}
    x.lineJoin='round';x.miterLimit=2;
-   x.shadowColor='rgba(0,0,0,.62)';x.shadowBlur=3*scale;x.shadowOffsetX=2*scale;x.shadowOffsetY=5*scale;
-   x.lineWidth=5*scale;x.strokeStyle='#e6bd58';x.fillStyle='#17120d';
-   x.strokeText(schoolTitle,627*scale,55*scale);
-   x.fillText(schoolTitle,627*scale,55*scale);
+   x.shadowColor='rgba(0,0,0,.58)';x.shadowBlur=4*scale;x.shadowOffsetX=2*scale;x.shadowOffsetY=5*scale;
+   x.lineWidth=4*scale;x.strokeStyle='#d5ad50';x.fillStyle='#080808';
+   // A restrained dark lower edge gives the title depth without splitting Persian glyphs.
+   x.shadowOffsetX=0;x.shadowOffsetY=4*scale;x.fillStyle='#33240d';
+   x.fillText(schoolTitle,627*scale,68*scale);
+   x.shadowOffsetY=0;x.shadowBlur=0;x.fillStyle='#080808';
+   x.strokeText(schoolTitle,627*scale,64*scale);
+   x.fillText(schoolTitle,627*scale,64*scale);
    x.restore();
    // Center a larger academic-year label within the original lower ribbon.
    x.save();x.direction='rtl';x.textAlign='center';x.textBaseline='middle';
    var ribbonText='سال تحصیلی'+(year?' '+year:'');
-   var ribbonSize=61*scale;
+   var ribbonSize=70*scale;
    x.font='900 '+ribbonSize+'px Vazirmatn, Tahoma, sans-serif';
    var maxRibbonWidth=850*scale, ribbonWidth=x.measureText(ribbonText).width;
    if(ribbonWidth>maxRibbonWidth){ribbonSize=ribbonSize*(maxRibbonWidth/ribbonWidth);x.font='900 '+ribbonSize+'px Vazirmatn, Tahoma, sans-serif';}
    x.lineJoin='round';x.lineWidth=4*scale;x.strokeStyle='#a96d12';
-   x.shadowColor='rgba(65,35,0,.45)';x.shadowBlur=2*scale;x.shadowOffsetY=3*scale;
+   x.shadowColor='rgba(65,35,0,.42)';x.shadowBlur=2*scale;x.shadowOffsetY=2*scale;
    x.fillStyle='#092f62';
-   x.strokeText(ribbonText,627*scale,1082*scale);
-   x.fillText(ribbonText,627*scale,1082*scale);
+   // Raise the label slightly while keeping its visual centre on the ribbon.
+   x.strokeText(ribbonText,627*scale,1066*scale);
+   x.fillText(ribbonText,627*scale,1066*scale);
    x.restore();
    var result=new Image();
    result.onload=function(){result.dataset.schoolLogoKey=key;logoImage=result;cb&&cb(result);};
