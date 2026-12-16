@@ -37,10 +37,10 @@ const window = {
     return { ok: true, count: 1, left: 0 };
   },
   flushCalls: 0,
-  syncPendingSchoolDocuments: async function() { return 0; },
-  syncPendingSchoolDocumentDeletes: async function() { return 0; },
-  __dastyarDeltaSyncNow: async function() { return true; },
-  refreshDastyarAfterReconnect: async function() { return true; }
+  syncPendingSchoolDocuments: async function() { reconnectCalls.documents++; return 0; },
+  syncPendingSchoolDocumentDeletes: async function() { reconnectCalls.deletes++; return 0; },
+  __dastyarDeltaSyncNow: async function() { reconnectCalls.delta++; return true; },
+  refreshDastyarAfterReconnect: async function() { reconnectCalls.refresh++; return true; }
 };
 let validationCalls = 0;
 const document = {
