@@ -15523,38 +15523,7 @@ window.printSchoolDocument=function(url,kind,name){
       var imageWindow=window.open('','_blank');
       if(!imageWindow){ if(typeof toast==='function')toast('اجازه باز شدن پنجره چاپ را بدهید'); return; }
       imageWindow.document.open();
-      imageWindow.document.write('<!doctype html><html><head><meta charset="utf-8"><title>چاپ تصویر</title><style>@page{size:A4;margin:10mm}body{margin:0;text-align:center}img{max-width:100%;max-height:277mm;object-fit:contain}</style></head><body><img src="'+String(url).replace(/"/g,'%22')+'" onload="setTimeout(function(){window.focus();window.print()},350)" onerror="document.body.textContent=\'بازکردن تصویر ناموفق بود\'"/><script id="r18-reloadall-singleflight-v1">
-(function(){
- 'use strict';
- if(window.__r18ReloadAllSingleFlightInstalled)return;
- window.__r18ReloadAllSingleFlightInstalled=true;
- var original=window.reloadAll;
- if(typeof original!=='function')return;
- var inFlight=Object.create(null);
- function scopeKey(){
-  var active=null,backend=null,tenant='';
-  try{active=typeof user!=='undefined'?user:null;}catch(e){}
-  try{backend=typeof sb!=='undefined'?sb:null;}catch(e){}
-  try{tenant=typeof currentSchoolTenantId==='function'?String(currentSchoolTenantId()||''):'';}catch(e){}
-  if(!active||!backend||!tenant)return '';
-  var identity=String(active.id||active.username||'');
-  if(!identity)return '';
-  var classes=Array.isArray(active.class_ids)?active.class_ids.map(function(id){return String(id)}).sort().join(','):'';
-  return [tenant,identity,String(active.role||''),classes].join('|');
- }
- window.reloadAll=async function(){
-  var key=scopeKey();
-  if(!key)return original.apply(this,arguments);
-  if(inFlight[key])return inFlight[key];
-  var context=this,args=arguments;
-  var request=Promise.resolve().then(function(){return original.apply(context,args);});
-  inFlight[key]=request;
-  try{return await request;}
-  finally{if(inFlight[key]===request)delete inFlight[key];}
- };
-})();
-</script>
-</body></html>');
+      imageWindow.document.write('<!doctype html><html><head><meta charset="utf-8"><title>چاپ تصویر</title><style>@page{size:A4;margin:10mm}body{margin:0;text-align:center}img{max-width:100%;max-height:277mm;object-fit:contain}</style></head><body><img src="'+String(url).replace(/"/g,'%22')+'" onload="setTimeout(function(){window.focus();window.print()},350)" onerror="document.body.textContent=\\'بازکردن تصویر ناموفق بود\\'"/></body></html>');
       imageWindow.document.close();
       return;
     }
@@ -21279,6 +21248,37 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   },250);
  });
 })();
+</script><script id="r18-reloadall-singleflight-v1">
+(function(){
+ 'use strict';
+ if(window.__r18ReloadAllSingleFlightInstalled)return;
+ window.__r18ReloadAllSingleFlightInstalled=true;
+ var original=window.reloadAll;
+ if(typeof original!=='function')return;
+ var inFlight=Object.create(null);
+ function scopeKey(){
+  var active=null,backend=null,tenant='';
+  try{active=typeof user!=='undefined'?user:null;}catch(e){}
+  try{backend=typeof sb!=='undefined'?sb:null;}catch(e){}
+  try{tenant=typeof currentSchoolTenantId==='function'?String(currentSchoolTenantId()||''):'';}catch(e){}
+  if(!active||!backend||!tenant)return '';
+  var identity=String(active.id||active.username||'');
+  if(!identity)return '';
+  var classes=Array.isArray(active.class_ids)?active.class_ids.map(function(id){return String(id)}).sort().join(','):'';
+  return [tenant,identity,String(active.role||''),classes].join('|');
+ }
+ window.reloadAll=async function(){
+  var key=scopeKey();
+  if(!key)return original.apply(this,arguments);
+  if(inFlight[key])return inFlight[key];
+  var context=this,args=arguments;
+  var request=Promise.resolve().then(function(){return original.apply(context,args);});
+  inFlight[key]=request;
+  try{return await request;}
+  finally{if(inFlight[key]===request)delete inFlight[key];}
+ };
+})();
 </script>
+
 </body>
 </html>
