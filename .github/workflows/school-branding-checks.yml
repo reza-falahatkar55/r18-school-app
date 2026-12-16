@@ -6,6 +6,7 @@ on:
       - fix/dynamic-school-crest-20261216
       - feat/offline-first-from-v79-20261216
       - fix/offline-pwa-launch-v82-20261216
+      - fix/pwa-offline-shell-precache-v83-20261216
   pull_request:
     branches:
       - main
@@ -27,6 +28,8 @@ jobs:
         run: node --check sw.js
       - name: Validate offline login verifier contract and inline script syntax
         run: node tests/offline-auth-contract.test.mjs
+      - name: Validate PWA offline app-shell installation and launch
+        run: node tests/offline-shell-cache-contract.test.mjs
       - name: Validate school-specific PWA boot logic and release metadata
         run: |
           node --input-type=module <<'NODE'
@@ -45,14 +48,14 @@ jobs:
             if (!html.includes(token)) throw new Error('Missing PWA feature token: ' + token);
           }
           const version = JSON.parse(fs.readFileSync('version.json', 'utf8'));
-          if (!html.includes('<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.16.82</title>')) throw new Error('Browser title version mismatch');
-          if (version.version !== '2026.12.16.82') throw new Error('Unexpected release version: ' + version.version);
+          if (!html.includes('<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.16.83</title>')) throw new Error('Browser title version mismatch');
+          if (version.version !== '2026.12.16.83') throw new Error('Unexpected release version: ' + version.version);
           const manifest = JSON.parse(fs.readFileSync('manifest.webmanifest', 'utf8'));
           if (!manifest.start_url || !manifest.scope) throw new Error('Fallback manifest is incomplete');
           const sw = fs.readFileSync('sw.js', 'utf8');
-          if (!sw.includes("var CACHE = CACHE_PREFIX + 'v66';")) throw new Error('Service worker cache version mismatch');
+          if (!sw.includes("var CACHE = CACHE_PREFIX + 'v67';")) throw new Error('Service worker cache version mismatch');
           if (!sw.includes("redirectUrl.searchParams.set('school', tenantKey)")) throw new Error('Share target does not preserve the selected school');
-          for (const token of ["const CURRENT_VERSION = '2026.12.16.82'", "r18_update", "dastyar_update_seen_v2_", "دریافت و اعمال نسخه جدید"]) {
+          for (const token of ["const CURRENT_VERSION = '2026.12.16.83'", "r18_update", "dastyar_update_seen_v2_", "دریافت و اعمال نسخه جدید"]) {
             if (!html.includes(token)) throw new Error('Missing update-flow token: ' + token);
           }
           const editor = fs.readFileSync('master-package/runtime/school-file-editor.js', 'utf8');
