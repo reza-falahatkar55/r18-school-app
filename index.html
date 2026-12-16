@@ -6253,17 +6253,18 @@ async function refreshStudentPhotosFromServer(migrateLocal,forceRefresh,studentI
  var targetIds=targeted?Array.from(new Set(studentIds.map(function(id){return String(id||'').trim();}).filter(Boolean))):[];
  if(targeted&&!targetIds.length)return false;
  var targetSet=targeted?new Set(targetIds):null;
- var photoNow=Date.now(),photoAttempt=0;
- var photoScope=String(currentSchoolTenantId()||'')+'|'+String(user.role||'')+'|'+String(user.username||user.full_name||''),savedPhotoScope='';
+ var photoNow=Date.now(),photoAttempt=0,photoCacheAt=0;
+ var photoScope=String(currentSchoolTenantId()||'')+'|'+String(user.role||'')+'|'+String(user.username||user.full_name||''),savedPhotoScope='',savedPhotoCacheScope='';
  try{
   photoAttempt=Number(localStorage.getItem('dastyar_student_photo_list_attempt_at_v1')||0);
   savedPhotoScope=localStorage.getItem('dastyar_student_photo_list_scope_v1')||'';
+  photoCacheAt=Number(localStorage.getItem('dastyar_student_photo_list_cache_at_v1')||0);
+  savedPhotoCacheScope=localStorage.getItem('dastyar_student_photo_list_cache_scope_v1')||'';
  }catch(e){}
- // A targeted delta refresh must never be blocked by the cooldown for a previous, unrelated photo.
- if(!targeted&&savedPhotoScope===photoScope){
-  var photoCooldown=(forceRefresh||migrateLocal)?60000:300000;
-  if(photoNow-photoAttempt<photoCooldown)return false;
- }
+ // Targeted Delta photo changes always bypass the list cache. A successful full list is reusable for 30 minutes.
+ if(!targeted&&!forceRefresh&&!migrateLocal&&savedPhotoCacheScope===photoScope&&photoCacheAt>0&&photoNow-photoCacheAt<1800000)return false;
+ // Failed list requests are throttled separately; they must not be mistaken for a successful cache.
+ if(!targeted&&savedPhotoScope===photoScope&&photoAttempt>0&&photoNow-photoAttempt<300000)return false;
  if(!targeted){
   try{
    localStorage.setItem('dastyar_student_photo_list_attempt_at_v1',String(photoNow));
@@ -6310,6 +6311,7 @@ async function refreshStudentPhotosFromServer(migrateLocal,forceRefresh,studentI
   if(!targeted){
    try{
     localStorage.setItem('dastyar_student_photo_list_cache_at_v1',String(Date.now()));
+    localStorage.setItem('dastyar_student_photo_list_cache_scope_v1',photoScope);
     localStorage.setItem('dastyar_student_photo_list_scope_v1',photoScope);
    }catch(e){}
   }
@@ -20230,7 +20232,12 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
   }
   return {ok:true,local:true,baselinePending:true};
  }
- var full=await originalReload.apply(this,arguments);
+ // Gate secondary startup refreshes while the first full baseline is being assembled.
+ // This prevents the dashboard class loader from racing the baseline and reading sa_classes twice.
+ window.__dastyarDeltaBaselinePending=true;
+ var full;
+ try{full=await originalReload.apply(this,arguments);}
+ finally{window.__dastyarDeltaBaselinePending=false;}
  if(window.__dastyarDeltaBaselineTablesSuccess===true&&window.__dastyarAttendanceFetchWasRemote===true){
   setCursor(0);
   if(typeof originalDocsRefresh==='function')await originalDocsRefresh();
@@ -20888,6 +20895,13 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   if(!isManager()||!sb||!navigator.onLine||window.isOffline)return false;
   var tenantId=managerTenantId();
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tenantId))throw new Error('شناسه امن مدرسه در نشست مدیر معتبر نیست؛ دریافت کلاس‌ها متوقف شد.');
+  if(!force&&window.__dastyarDeltaBaselinePending){
+   // During the initial baseline, never race a second classes query against reloadAll.
+   if(Array.isArray(cache.classes)&&cache.classes.length){
+    managerRows=cache.classes.slice();managerCacheTenantId=tenantId;managerCacheAt=Date.now();render();return true;
+   }
+   return false;
+  }
   if(!force&&window.__dastyarDeltaSyncReady&&!(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen())&&Array.isArray(cache.classes)){
    // پس از baseline معتبر، فهرست کلاس‌ها از cache همگام‌شده Delta/Realtime خوانده می‌شود؛ query کامل فقط برای force یا بازیابی باقی می‌ماند.
    managerRows=cache.classes.slice();managerCacheTenantId=tenantId;managerCacheAt=Date.now();render();return true;
