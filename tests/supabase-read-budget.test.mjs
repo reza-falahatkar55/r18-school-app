@@ -119,3 +119,11 @@ test('teacher Delta sync never selects other teachers user rows outside the self
   assert.match(guard, /String\(item\.id\)===ownUserId/);
   assert.match(guard, /if\(!items\.length\)return;/);
 });
+
+
+test('Delta sa_users reads only the same safe profile columns used by the login baseline', () => {
+  assert.match(html, /sa_users:\{key:'users',pk:'id',select:'tenant_id,id,username,full_name,role,class_ids'\}/);
+  const start = html.indexOf('async function applyDeltaPage(events)');
+  const query = html.indexOf("sb.from(table).select(cfg.select||'*').in(cfg.pk,batch)", start);
+  assert.ok(start >= 0 && query > start, 'Delta fetch must honor the per-table safe projection');
+});
