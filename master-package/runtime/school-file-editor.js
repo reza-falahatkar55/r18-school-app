@@ -19,16 +19,31 @@ function ensureLogoImage(cb){
    var c=document.createElement('canvas');c.width=base.naturalWidth||1254;c.height=base.naturalHeight||1254;
    var x=c.getContext('2d');x.drawImage(base,0,0,c.width,c.height);
    var scale=c.width/1254;
-   var nameSize=(name.length>28?30:(name.length>20?36:42))*scale;
-   // Name follows a high arch above the flag, without covering the flag itself.
-   x.save();x.shadowColor='rgba(12,45,24,.9)';x.shadowBlur=4*scale;x.shadowOffsetY=2*scale;
-   drawArcText(x,'مدرسه '+name,627*scale,508*scale,478*scale,nameSize,'#fffdf0',true,'Vazirmatn, Tahoma, sans-serif');
+   // Draw the full Persian string in one canvas operation so Arabic shaping
+   // and joined glyphs remain intact. Use a straight, bold black 3D-style title.
+   x.save();
+   x.direction='rtl';x.textAlign='center';x.textBaseline='middle';
+   var schoolTitle='مدرسه '+name;
+   var nameSize=68*scale;
+   x.font='900 '+nameSize+'px Vazirmatn, Tahoma, sans-serif';
+   var maxNameWidth=1050*scale, measured=x.measureText(schoolTitle).width;
+   if(measured>maxNameWidth){nameSize=nameSize*(maxNameWidth/measured);x.font='900 '+nameSize+'px Vazirmatn, Tahoma, sans-serif';}
+   x.lineJoin='round';x.miterLimit=2;
+   x.shadowColor='rgba(0,0,0,.62)';x.shadowBlur=3*scale;x.shadowOffsetX=2*scale;x.shadowOffsetY=5*scale;
+   x.lineWidth=5*scale;x.strokeStyle='#e6bd58';x.fillStyle='#17120d';
+   x.strokeText(schoolTitle,627*scale,55*scale);
+   x.fillText(schoolTitle,627*scale,55*scale);
    x.restore();
-   // The ribbon remains part of the original artwork; only its text is overlaid.
+   // Center a larger academic-year label within the original lower ribbon.
    x.save();x.direction='rtl';x.textAlign='center';x.textBaseline='middle';
-   x.font='bold '+(43*scale)+'px Vazirmatn, Tahoma, sans-serif';
-   x.lineJoin='round';x.lineWidth=3*scale;x.strokeStyle='#b77916';x.fillStyle='#092f62';
    var ribbonText='سال تحصیلی'+(year?' '+year:'');
+   var ribbonSize=61*scale;
+   x.font='900 '+ribbonSize+'px Vazirmatn, Tahoma, sans-serif';
+   var maxRibbonWidth=850*scale, ribbonWidth=x.measureText(ribbonText).width;
+   if(ribbonWidth>maxRibbonWidth){ribbonSize=ribbonSize*(maxRibbonWidth/ribbonWidth);x.font='900 '+ribbonSize+'px Vazirmatn, Tahoma, sans-serif';}
+   x.lineJoin='round';x.lineWidth=4*scale;x.strokeStyle='#a96d12';
+   x.shadowColor='rgba(65,35,0,.45)';x.shadowBlur=2*scale;x.shadowOffsetY=3*scale;
+   x.fillStyle='#092f62';
    x.strokeText(ribbonText,627*scale,1082*scale);
    x.fillText(ribbonText,627*scale,1082*scale);
    x.restore();
