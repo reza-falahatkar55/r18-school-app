@@ -1,0 +1,95 @@
+import fs from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+
+const html = fs.readFileSync('index.html', 'utf8');
+const tag = '<script id="r18-offline-reconnect-gate-v1">';
+const start = html.indexOf(tag);
+const bodyStart = html.indexOf('>', start) + 1;
+const end = html.indexOf('</script>', bodyStart);
+assert.ok(start >= 0 && bodyStart > 0 && end > bodyStart, 'Reconnect gate script must exist');
+const source = html.slice(bodyStart, end);
+new vm.Script(source, { filename: 'offline-reconnect-gate.js' });
+
+const listeners = new Map();
+const timers = [];
+let nextTimerId = 0;
+const storage = new Map([['dastyar_pending_attendance_v1', JSON.stringify([
+  { class_id: 'class-a', date: '1405/09/26', rows: [{ id: 'attendance-a' }] }
+])]]);
+const localStorage = {
+  getItem(key) { return storage.has(key) ? storage.get(key) : null; },
+  setItem(key, value) { storage.set(String(key), String(value)); },
+  removeItem(key) { storage.delete(String(key)); }
+};
+const window = {
+  __r18OfflineReconnectGateInstalled: false,
+  __r18OfflineSessionActive: true,
+  __r18OfflineReconnectValidated: false,
+  user: { id: 'manager-a', role: 'admin' },
+  sb: {},
+  addEventListener(name, callback) { listeners.set(name, callback); },
+  flushPendingAttendanceToServer: async function() {
+    window.flushCalls++;
+    localStorage.setItem('dastyar_pending_attendance_v1', '[]');
+    return { ok: true, count: 1, left: 0 };
+  },
+  flushCalls: 0,
+  syncPendingSchoolDocuments: async function() { return 0; },
+  syncPendingSchoolDocumentDeletes: async function() { return 0; },
+  __dastyarDeltaSyncNow: async function() { return true; },
+  refreshDastyarAfterReconnect: async function() { return true; }
+};
+let validationCalls = 0;
+const document = {
+  visibilityState: 'visible',
+  hidden: false,
+  addEventListener(name, callback) { listeners.set('document:' + name, callback); }
+};
+function fakeSetTimeout(callback, delay) {
+  const timer = { id: ++nextTimerId, callback, delay, cleared: false };
+  timers.push(timer);
+  return timer.id;
+}
+function fakeClearTimeout(id) {
+  const timer = timers.find(item => item.id === id);
+  if (timer) timer.cleared = true;
+}
+const context = {
+  window, document, navigator: { onLine: true }, localStorage,
+  user: window.user, sb: window.sb,
+  setTimeout: fakeSetTimeout, clearTimeout: fakeClearTimeout,
+  console,
+  r18OfflineSyncBlocked() {
+    return !!(window.__r18OfflineSessionActive && !window.__r18OfflineReconnectValidated);
+  },
+  async r18ValidateOfflineSessionOnReconnect() {
+    validationCalls++;
+    if (validationCalls === 1) return false; // transient first attempt
+    window.__r18OfflineSessionActive = false;
+    window.__r18OfflineReconnectValidated = true;
+    return true;
+  },
+  refreshSyncStatusPanel() {}
+};
+vm.createContext(context);
+vm.runInContext(source, context, { filename: 'offline-reconnect-gate.js' });
+
+assert.equal(typeof window.__r18RetryPendingAttendance, 'function', 'Retry entry point must be exposed');
+await window.__r18RetryPendingAttendance('test-first-attempt');
+assert.equal(validationCalls, 1, 'First attempt must revalidate the offline session');
+assert.equal(window.flushCalls, 0, 'No attendance write may occur before session revalidation');
+const retryTimer = timers.find(item => !item.cleared && item.delay === 15000);
+assert.ok(retryTimer, 'Transient revalidation failure must schedule a 15-second retry');
+
+retryTimer.cleared = true;
+await retryTimer.callback();
+await new Promise(resolve => setImmediate(resolve));
+assert.equal(validationCalls, 2, 'Backoff retry must re-attempt session revalidation');
+assert.equal(window.flushCalls, 1, 'Attendance queue must flush after successful revalidation');
+assert.equal(JSON.parse(localStorage.getItem('dastyar_pending_attendance_v1')).length, 0,
+  'The successful server-confirmed flush must clear the pending queue');
+assert.equal(timers.some(item => !item.cleared && item.delay > 0), false,
+  'No retry timer should remain after the queue is empty');
+
+console.log('Offline attendance reconnect retry revalidates the tenant-bound session, retries transient failure, and stops after the queue is confirmed empty.');
