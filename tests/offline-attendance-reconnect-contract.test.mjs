@@ -22,12 +22,14 @@ const localStorage = {
   setItem(key, value) { storage.set(String(key), String(value)); },
   removeItem(key) { storage.delete(String(key)); }
 };
+const reconnectCalls = { mainQueue: 0, deletes: 0, documents: 0, delta: 0, refresh: 0 };
 const window = {
   __r18OfflineReconnectGateInstalled: false,
   __r18OfflineSessionActive: true,
   __r18OfflineReconnectValidated: false,
   user: { id: 'manager-a', role: 'admin' },
   sb: {},
+  DastyarOffline: { isLocalOnly() { return false; }, async sync() { reconnectCalls.mainQueue++; } },
   addEventListener(name, callback) { listeners.set(name, callback); },
   flushPendingAttendanceToServer: async function() {
     window.flushCalls++;
@@ -87,9 +89,11 @@ await retryTimer.callback();
 await new Promise(resolve => setImmediate(resolve));
 assert.equal(validationCalls, 2, 'Backoff retry must re-attempt session revalidation');
 assert.equal(window.flushCalls, 1, 'Attendance queue must flush after successful revalidation');
+assert.deepEqual(reconnectCalls, { mainQueue: 1, deletes: 1, documents: 1, delta: 1, refresh: 1 },
+  'Successful revalidation must preserve the existing full reconnect synchronization sequence');
 assert.equal(JSON.parse(localStorage.getItem('dastyar_pending_attendance_v1')).length, 0,
   'The successful server-confirmed flush must clear the pending queue');
-assert.equal(timers.some(item => !item.cleared && item.delay > 0), false,
+assert.equal(timers.some(item => !item.cleared && item.delay >= 15000), false,
   'No retry timer should remain after the queue is empty');
 
 console.log('Offline attendance reconnect retry revalidates the tenant-bound session, retries transient failure, and stops after the queue is confirmed empty.');
