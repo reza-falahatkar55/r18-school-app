@@ -7941,6 +7941,8 @@ async function loadAttendance(skipServerReload){
   try{
     if(!skipServerReload){
       if(user&&(user.role==='admin'||user.role==='manager')&&navigator.onLine&&!window.isOffline&&typeof refreshManagerAttendanceFromServer==='function'){
+        // با انتخاب کلاس/تاریخ، ابتدا فقط change-feed افزایشی را بررسی کن؛ در حالت سالم Delta نیازی به خواندن کامل روز/کلاس نیست.
+        if(window.__dastyarDeltaSyncReady&&typeof window.__dastyarDeltaSyncNow==='function')await window.__dastyarDeltaSyncNow();
         var managerAttendanceRefreshed=await refreshManagerAttendanceFromServer(date,classId);
         if(!managerAttendanceRefreshed)await reloadDastyarTables(['sa_attendance']);
       }else{
