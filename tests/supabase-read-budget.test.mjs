@@ -40,7 +40,7 @@ test('hydrated document list uses tenant-scoped Delta cache instead of full list
 test('document and photo cache scopes include the active tenant', () => {
   const scope = "String(currentSchoolTenantId()||'')+'|'+String(user&&user.role||'')+'|'+String(user&&(user.username||user.full_name)||'')";
   assert.ok(html.includes(scope), 'document cache scope must include tenant, role and user');
-  assert.ok(html.includes("var photoScope=String(currentSchoolTenantId()||'')+'|'+String(user.role||'')+'|'+String(user.username||user.full_name||''),savedPhotoScope='';"));
+  assert.ok(html.includes("var photoScope=String(currentSchoolTenantId()||'')+'|'+String(user.role||'')+'|'+String(user.username||user.full_name||''),savedPhotoScope='',savedPhotoCacheScope='';"));
 });
 
 test('manager attendance reuses authoritative Delta cache after baseline', () => {
