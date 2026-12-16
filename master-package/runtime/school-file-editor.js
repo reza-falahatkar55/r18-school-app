@@ -137,15 +137,36 @@ function drawHeaderOverlay(){
   ctx.setLineDash([5,4]);ctx.strokeStyle='#2563eb';ctx.strokeRect(x0,y0,w,hh);ctx.setLineDash([]);
   ctx.restore();
 }
+function activeSchoolLogoName(){
+  var name=window.DASTYAR_SCHOOL_NAME;
+  if(!name&&window.DASTYAR_CONFIG&&window.DASTYAR_CONFIG.school)name=window.DASTYAR_CONFIG.school.displayName;
+  return String(name||'').trim();
+}
+function schoolLogoLabelHeight(size){
+  return activeSchoolLogoName()?Math.max(18,Math.min(42,size*0.24)):0;
+}
+function drawSchoolLogo(ctx2,im,L){
+  var s=L.size||140,name=activeSchoolLogoName(),labelH=schoolLogoLabelHeight(s);
+  ctx2.drawImage(im,L.x,L.y,s,s);
+  if(name&&labelH){
+    ctx2.save();
+    ctx2.fillStyle='rgba(255,255,255,0.94)';
+    ctx2.fillRect(L.x,L.y+s,s,labelH);
+    var fontSize=Math.max(10,Math.min(22,s*0.12));
+    ctx2.font='bold '+fontSize+'px Tahoma,Arial,sans-serif';
+    ctx2.textAlign='center';ctx2.textBaseline='middle';ctx2.fillStyle='#17324f';
+    ctx2.fillText(name,L.x+s/2,L.y+s+labelH/2,s-8);
+    ctx2.restore();
+  }
+  return labelH;
+}
 function drawLogoOverlay(){
   if(!logoOverlay||!logoImage||!ctx)return;
-  var L=logoOverlay, s=L.size||140;
+  var L=logoOverlay, s=L.size||140,labelH=drawSchoolLogo(ctx,logoImage,L);
   ctx.save();
-  // مثل مهر: فقط خود نقش لوگو، بدون پس‌زمینه سفید
-  ctx.drawImage(logoImage, L.x, L.y, s, s);
   ctx.strokeStyle='#2563eb';ctx.lineWidth=Math.max(2,canvas.width/500);ctx.setLineDash([5,4]);
-  ctx.strokeRect(L.x,L.y,s,s);ctx.setLineDash([]);
-  ctx.fillStyle='#2563eb';ctx.beginPath();ctx.arc(L.x+s,L.y+s,Math.max(8,canvas.width/80),0,Math.PI*2);ctx.fill();
+  ctx.strokeRect(L.x,L.y,s,s+labelH);ctx.setLineDash([]);
+  ctx.fillStyle='#2563eb';ctx.beginPath();ctx.arc(L.x+s,L.y+s+labelH,Math.max(8,canvas.width/80),0,Math.PI*2);ctx.fill();
   ctx.restore();
 }
 function renderCurrent(){if(!pages.length)return;var im=new Image();im.onload=function(){canvas.width=im.naturalWidth;canvas.height=im.naturalHeight;ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(im,0,0);if(tool==='crop')drawCropOverlay();drawHeaderOverlay();drawLogoOverlay();drawTextOverlay();pageSel.value=String(current);pageLabel.textContent='صفحه '+(current+1)+' از '+pages.length;};im.src=pages[current];}
@@ -157,9 +178,9 @@ function clamp(v,min,max){return Math.max(min,Math.min(max,v));}
 function cropHandle(p,b){var tol=Math.max(16,canvas.width*.018),cx=b.x+b.w/2,cy=b.y+b.h/2;var nearL=Math.abs(p.x-b.x)<=tol,nearR=Math.abs(p.x-(b.x+b.w))<=tol,nearT=Math.abs(p.y-b.y)<=tol,nearB=Math.abs(p.y-(b.y+b.h))<=tol;if(nearL&&nearT)return 'nw';if(nearR&&nearT)return 'ne';if(nearL&&nearB)return 'sw';if(nearR&&nearB)return 'se';if(nearT&&p.x>=b.x-tol&&p.x<=b.x+b.w+tol)return 'n';if(nearB&&p.x>=b.x-tol&&p.x<=b.x+b.w+tol)return 's';if(nearL&&p.y>=b.y-tol&&p.y<=b.y+b.h+tol)return 'w';if(nearR&&p.y>=b.y-tol&&p.y<=b.y+b.h+tol)return 'e';if(p.x>b.x&&p.x<b.x+b.w&&p.y>b.y&&p.y<b.y+b.h)return 'move';return null;}
 canvas.addEventListener('pointerdown',function(e){if(!pages.length)return;e.preventDefault();try{canvas.setPointerCapture(e.pointerId);}catch(_){}var p=point(e);
  if(logoOverlay){
-  var L=logoOverlay, s=L.size||140, hs=Math.max(10,canvas.width/70);
-  if(Math.hypot(p.x-(L.x+s), p.y-(L.y+s))<=hs*1.4){drag={mode:'resize-logo',startX:p.x,startY:p.y,startSize:s};return;}
-  if(p.x>=L.x&&p.x<=L.x+s&&p.y>=L.y&&p.y<=L.y+s){drag={mode:'move-logo',startX:p.x,startY:p.y,ox:L.x,oy:L.y};return;}
+  var L=logoOverlay, s=L.size||140, labelH=schoolLogoLabelHeight(s), hs=Math.max(10,canvas.width/70);
+  if(Math.hypot(p.x-(L.x+s), p.y-(L.y+s+labelH))<=hs*1.4){drag={mode:'resize-logo',startX:p.x,startY:p.y,startSize:s};return;}
+  if(p.x>=L.x&&p.x<=L.x+s&&p.y>=L.y&&p.y<=L.y+s+labelH){drag={mode:'move-logo',startX:p.x,startY:p.y,ox:L.x,oy:L.y};return;}
  }
  if(textOverlay){
   var b=textOverlayBounds(textOverlay);
@@ -185,7 +206,7 @@ canvas.addEventListener('pointerdown',function(e){if(!pages.length)return;e.prev
   return;
  }
 });
-canvas.addEventListener('pointermove',function(e){if(!drag)return;var p=point(e);if(drag.mode==='move-logo'&&logoOverlay){logoOverlay.x=clamp(drag.ox+(p.x-drag.startX),0,canvas.width-(logoOverlay.size||40));logoOverlay.y=clamp(drag.oy+(p.y-drag.startY),0,canvas.height-(logoOverlay.size||40));renderCurrent();return;}if(drag.mode==='resize-logo'&&logoOverlay){var nd=Math.max(40,Math.min(420,drag.startSize+(p.x-drag.startX)+(p.y-drag.startY)*0.5));logoOverlay.size=nd;var el=document.getElementById('sfe-logo-size'),lab=document.getElementById('sfe-logo-size-val');if(el)el.value=String(Math.round(nd));if(lab)lab.textContent=String(Math.round(nd));renderCurrent();return;}if(drag.mode==='resize-text'&&textOverlay){var delta=(p.x-drag.startX)+(p.y-drag.startY)*0.35;var ns=Math.max(12,Math.min(140,drag.startSize+delta*0.25));textOverlay.size=ns;if(textOverlay.arc){textOverlay.radius=Math.max(40,Math.min(500,(drag.startRadius||ns*3)+delta*0.4));var ar=document.getElementById('sfe-text-arc-radius');if(ar)ar.value=String(Math.round(textOverlay.radius));}var fs=document.getElementById('sfe-font-size');if(fs)fs.value=String(Math.round(ns));renderCurrent();return;}if(drag.mode==='move-header'&&headerOverlay){headerOverlay.x=clamp(drag.ox+(p.x-drag.startX),0,canvas.width);headerOverlay.y=clamp(drag.oy+(p.y-drag.startY),0,canvas.height);var baseW=canvas.width||800;var elx=document.getElementById('sfe-header-x'),ely=document.getElementById('sfe-header-y');if(elx)elx.value=String(Math.round(headerOverlay.x-Math.round(baseW*0.02)));if(ely)ely.value=String(Math.round(headerOverlay.y));renderCurrent();return;}if(drag.mode==='move-text'&&textOverlay){textOverlay.x=clamp(drag.ox+(p.x-drag.startX),0,canvas.width);textOverlay.y=clamp(drag.oy+(p.y-drag.startY),0,canvas.height);renderCurrent();return;}if(tool==='crop'){var d=drag,o=d.orig,dx=p.x-d.startX,dy=p.y-d.startY;if(d.mode==='new'){cropBox={x:Math.min(d.startX,p.x),y:Math.min(d.startY,p.y),w:Math.abs(dx),h:Math.abs(dy)};}else if(d.mode==='move'){cropBox={x:clamp(o.x+dx,0,canvas.width-o.w),y:clamp(o.y+dy,0,canvas.height-o.h),w:o.w,h:o.h};}else{var l=o.x,r=o.x+o.w,t=o.y,b=o.y+o.h;if(d.mode.indexOf('w')>=0)l=clamp(o.x+dx,0,r-10);if(d.mode.indexOf('e')>=0)r=clamp(o.x+o.w+dx,l+10,canvas.width);if(d.mode.indexOf('n')>=0)t=clamp(o.y+dy,0,b-10);if(d.mode.indexOf('s')>=0)b=clamp(o.y+o.h+dy,t+10,canvas.height);cropBox={x:l,y:t,w:r-l,h:b-t};}renderCurrent();}else if(drag.mode==='erase'||tool==='erase'){var brush=drag.brush||Math.max(8,Math.min(120,Number((document.getElementById('sfe-erase-size')||{}).value)||28));ctx.fillStyle='#ffffff';ctx.beginPath();ctx.arc(p.x,p.y,brush/2,0,Math.PI*2);ctx.fill();if(drag.x!=null){ctx.lineWidth=brush;ctx.lineCap='round';ctx.strokeStyle='#ffffff';ctx.beginPath();ctx.moveTo(drag.x,drag.y);ctx.lineTo(p.x,p.y);ctx.stroke();}drag.x=p.x;drag.y=p.y;}});
+canvas.addEventListener('pointermove',function(e){if(!drag)return;var p=point(e);if(drag.mode==='move-logo'&&logoOverlay){var logoSize=logoOverlay.size||40,logoHeight=logoSize+schoolLogoLabelHeight(logoSize);logoOverlay.x=clamp(drag.ox+(p.x-drag.startX),0,canvas.width-logoSize);logoOverlay.y=clamp(drag.oy+(p.y-drag.startY),0,canvas.height-logoHeight);renderCurrent();return;}if(drag.mode==='resize-logo'&&logoOverlay){var nd=Math.max(40,Math.min(420,drag.startSize+(p.x-drag.startX)+(p.y-drag.startY)*0.5));logoOverlay.size=nd;var el=document.getElementById('sfe-logo-size'),lab=document.getElementById('sfe-logo-size-val');if(el)el.value=String(Math.round(nd));if(lab)lab.textContent=String(Math.round(nd));renderCurrent();return;}if(drag.mode==='resize-text'&&textOverlay){var delta=(p.x-drag.startX)+(p.y-drag.startY)*0.35;var ns=Math.max(12,Math.min(140,drag.startSize+delta*0.25));textOverlay.size=ns;if(textOverlay.arc){textOverlay.radius=Math.max(40,Math.min(500,(drag.startRadius||ns*3)+delta*0.4));var ar=document.getElementById('sfe-text-arc-radius');if(ar)ar.value=String(Math.round(textOverlay.radius));}var fs=document.getElementById('sfe-font-size');if(fs)fs.value=String(Math.round(ns));renderCurrent();return;}if(drag.mode==='move-header'&&headerOverlay){headerOverlay.x=clamp(drag.ox+(p.x-drag.startX),0,canvas.width);headerOverlay.y=clamp(drag.oy+(p.y-drag.startY),0,canvas.height);var baseW=canvas.width||800;var elx=document.getElementById('sfe-header-x'),ely=document.getElementById('sfe-header-y');if(elx)elx.value=String(Math.round(headerOverlay.x-Math.round(baseW*0.02)));if(ely)ely.value=String(Math.round(headerOverlay.y));renderCurrent();return;}if(drag.mode==='move-text'&&textOverlay){textOverlay.x=clamp(drag.ox+(p.x-drag.startX),0,canvas.width);textOverlay.y=clamp(drag.oy+(p.y-drag.startY),0,canvas.height);renderCurrent();return;}if(tool==='crop'){var d=drag,o=d.orig,dx=p.x-d.startX,dy=p.y-d.startY;if(d.mode==='new'){cropBox={x:Math.min(d.startX,p.x),y:Math.min(d.startY,p.y),w:Math.abs(dx),h:Math.abs(dy)};}else if(d.mode==='move'){cropBox={x:clamp(o.x+dx,0,canvas.width-o.w),y:clamp(o.y+dy,0,canvas.height-o.h),w:o.w,h:o.h};}else{var l=o.x,r=o.x+o.w,t=o.y,b=o.y+o.h;if(d.mode.indexOf('w')>=0)l=clamp(o.x+dx,0,r-10);if(d.mode.indexOf('e')>=0)r=clamp(o.x+o.w+dx,l+10,canvas.width);if(d.mode.indexOf('n')>=0)t=clamp(o.y+dy,0,b-10);if(d.mode.indexOf('s')>=0)b=clamp(o.y+o.h+dy,t+10,canvas.height);cropBox={x:l,y:t,w:r-l,h:b-t};}renderCurrent();}else if(drag.mode==='erase'||tool==='erase'){var brush=drag.brush||Math.max(8,Math.min(120,Number((document.getElementById('sfe-erase-size')||{}).value)||28));ctx.fillStyle='#ffffff';ctx.beginPath();ctx.arc(p.x,p.y,brush/2,0,Math.PI*2);ctx.fill();if(drag.x!=null){ctx.lineWidth=brush;ctx.lineCap='round';ctx.strokeStyle='#ffffff';ctx.beginPath();ctx.moveTo(drag.x,drag.y);ctx.lineTo(p.x,p.y);ctx.stroke();}drag.x=p.x;drag.y=p.y;}});
 function endPointer(){if(!drag)return;if(tool==='erase')saveCurrent();drag=null;}
 canvas.addEventListener('pointerup',endPointer);canvas.addEventListener('pointercancel',endPointer);
 window.sfeApplyCrop=function(){if(tool!=='crop'||!cropBox||cropBox.w<10||cropBox.h<10){say('ابتدا محدودهٔ برش را بکشید و تنظیم کنید.');return;}var b={x:Math.round(cropBox.x),y:Math.round(cropBox.y),w:Math.round(cropBox.w),h:Math.round(cropBox.h)},src=pages[current];history.push(src);var im=new Image();im.onload=function(){var x=clamp(b.x,0,im.naturalWidth-1),y=clamp(b.y,0,im.naturalHeight-1),w=clamp(b.w,1,im.naturalWidth-x),h=clamp(b.h,1,im.naturalHeight-y),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(im,x,y,w,h,0,0,w,h);pages[current]=c.toDataURL('image/png');headerHeights[current]=0;cropBox=null;drag=null;renderCurrent();say('فقط محدودهٔ انتخاب‌شده برش خورد.');};im.onerror=function(){say('برش انجام نشد؛ دوباره تلاش کنید.');};im.src=src;};
@@ -215,8 +236,8 @@ window.sfePinLogoOverlay=function(){
   var img=new Image();
   img.onload=function(){
    var c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;
-   var x=c.getContext('2d');x.drawImage(img,0,0);x.drawImage(im,L.x,L.y,L.size,L.size);
-   pages[current]=c.toDataURL('image/png');logoOverlay=null;renderCurrent();say('لوگو روی برگه فیکس شد.');
+   var x=c.getContext('2d');x.drawImage(img,0,0);drawSchoolLogo(x,im,L);
+   pages[current]=c.toDataURL('image/png');logoOverlay=null;renderCurrent();say('لوگو همراه نام مدرسه روی برگه فیکس شد.');
   };
   img.onerror=function(){say('فیکس لوگو انجام نشد.');};img.src=src;
  });
