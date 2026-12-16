@@ -10,14 +10,14 @@ function ensureLogoImage(cb){
  var config=window.DASTYAR_CONFIG||window.DASTYAR_SCHOOL_CONFIG||{};
  var basePath=String((config.deployment||{}).basePath||'/');
  if(basePath.charAt(basePath.length-1)!=='/')basePath+='/';
- var assetUrl=basePath+'assets/school-crest-approved.webp?v=20261216-original-art-v1';
+ var assetUrl=basePath+'assets/school-crest-approved%20(1).webp?v=20261216-original-art-v1';
  var safeName=String(name).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c];});
  var safeYear=String(year).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c];});
  var safeAsset=assetUrl.replace(/&/g,'&amp;').replace(/"/g,'&quot;');
  var nameSize=name.length>28?30:(name.length>20?36:42);
  var dynamic='<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1254" height="1254" viewBox="0 0 1254 1254">'+
   '<image href="'+safeAsset+'" xlink:href="'+safeAsset+'" x="0" y="0" width="1254" height="1254" preserveAspectRatio="none"/>'+
-  '<defs><path id="schoolNameArc" d="M285 205 Q627 -18 970 205"/></defs>'+
+  '<defs><path id="schoolNameArc" d="M370 128 Q660 -42 950 128"/></defs>'+
   (safeName?'<text font-family="Vazirmatn,Tahoma,sans-serif" font-size="'+nameSize+'" font-weight="800" letter-spacing="1" fill="#fffdf0" stroke="#173d20" stroke-width="5" paint-order="stroke" text-anchor="middle"><textPath href="#schoolNameArc" xlink:href="#schoolNameArc" startOffset="50%" text-anchor="middle" direction="rtl" unicode-bidi="plaintext">مدرسه '+safeName+'</textPath></text>':'')+
   '<text x="627" y="1082" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Vazirmatn,Tahoma,sans-serif" font-size="43" font-weight="800" fill="#092f62" stroke="#fff1bd" stroke-width="1.5" paint-order="stroke">سال تحصیلی'+(safeYear?' '+safeYear:'')+'</text>'+
   '</svg>';
