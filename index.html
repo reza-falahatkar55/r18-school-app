@@ -3583,9 +3583,8 @@ async function fetchAllAttendanceRows(classIds){
   }
   try{
     if(!navigator.onLine || window.isOffline){
-      const cached=await sb.from('sa_attendance').select('*');
-      if(cached&&!cached.error&&Array.isArray(cached.data)) return cached;
-      return await useLocalAttendanceSnapshot((cached&&cached.error&&cached.error.message)||'نسخه محلی سوابق حضور و غیاب در دسترس نیست.');
+      // در حالت آفلاین هیچ درخواست REST به Supabase ارسال نکن؛ snapshot محلی مرجع این مسیر است.
+      return await useLocalAttendanceSnapshot('نسخه محلی سوابق حضور و غیاب در دسترس نیست.');
     }
     const classScope=Array.isArray(classIds)?('&class_id='+encodeURIComponent('in.('+classIds.map(function(id){return JSON.stringify(String(id));}).join(',')+')')):'';
     const tenantId=currentSchoolTenantId();
@@ -10912,9 +10911,16 @@ async function loadSchoolDocuments(forceServerRefresh){
   var documentCacheAt=0;try{documentCacheAt=Number(localStorage.getItem('dastyar_documents_server_cache_at_v1')||0);}catch(e){}
   var documentCacheScope='';try{documentCacheScope=localStorage.getItem('dastyar_documents_server_cache_scope_v1')||'';}catch(e){}
   var warmServerDocumentCache=!!(Array.isArray(cache.documents)&&localStorage.getItem('dastyar_delta_docs_hydrated_v1')==='1'&&documentCacheScope===String(user&&user.role||'')+'|'+String(user&&(user.username||user.full_name)||'')&&documentCacheAt>0&&Date.now()-documentCacheAt<300000);
-  var teacherLocalOnly=!!(
+  var deltaDocumentCacheReady=!!(
+    window.__dastyarDeltaSyncReady &&
+    localStorage.getItem('dastyar_delta_docs_hydrated_v1')==='1' &&
+    documentCacheScope===String(user&&user.role||'')+'|'+String(user&&(user.username||user.full_name)||'') &&
+    Array.isArray(cache.documents)
+  );
+  var localCacheOnly=!!(
     !forceServerRefresh && (
       window.__dastyarLocalDocumentOnlyRefresh ||
+      deltaDocumentCacheReady ||
       (user&&user.role==='teacher'&&(
         warmServerDocumentCache ||
         (
@@ -10929,7 +10935,13 @@ async function loadSchoolDocuments(forceServerRefresh){
     )
   );
   try{
-    if(teacherLocalOnly){data=(cache.documents||[]).slice();serverLoaded=true;}
+    if(localCacheOnly){
+      data=(cache.documents||[]).slice();
+      // بعد از baseline موفق، Delta/Realtime فهرست را به‌روز نگه می‌دارد؛ بازخوانی کامل sa_documents لازم نیست.
+      // اگر Delta موقتاً متوقف شده باشد، فقط نسخه محلی نمایش داده می‌شود و درخواست حجیم جایگزین نمی‌شود.
+      serverLoaded=!(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen());
+      if(!serverLoaded)serverError='همگام‌سازی افزایشی موقتاً متوقف است؛ نسخه ذخیره‌شده همین مدرسه نمایش داده می‌شود.';
+    }
     else if(typeof sb!=='undefined'&&sb&&navigator.onLine&&!window.isOffline){
       var fetchResult=null;
       if(user&&user.role==='teacher'){
