@@ -19860,7 +19860,7 @@ window.__dastyarOpenDeltaCircuit=function(){var until=Date.now()+300000;try{loca
 window.__dastyarIsDeltaCircuitOpen();
 var snapshotLoaded=false,snapshotValid=false,deltaPromise=null,baselinePromise=null;
 var TABLES={
- sa_users:{key:'users',pk:'id'},
+ sa_users:{key:'users',pk:'id',select:'tenant_id,id,username,full_name,role,class_ids'},
  sa_classes:{key:'classes',pk:'id'},
  sa_students:{key:'students',pk:'id'},
  sa_attendance:{key:'attendance',pk:'id'},
@@ -19961,7 +19961,7 @@ async function applyDeltaPage(events){
   var found=[];
   for(var off=0;off<ids.length;off+=100){
    var batch=ids.slice(off,off+100);
-   var result=await sb.from(table).select('*').in(cfg.pk,batch);
+   var result=await sb.from(table).select(cfg.select||'*').in(cfg.pk,batch);
    if(!result||result.error||!Array.isArray(result.data))throw new Error('Delta fetch failed for '+table+': '+(result&&result.error&&result.error.message||'invalid response'));
    found=found.concat(result.data);
   }
