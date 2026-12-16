@@ -20253,14 +20253,11 @@ async function ensureR18TableHydrated(table){
  var result=await query;
  if(!result||result.error||!Array.isArray(result.data))throw new Error(result&&result.error&&result.error.message||'بارگذاری اولیه '+table+' ناموفق بود');
  var previousRows=Array.isArray(cache[key])?cache[key].slice():[];
+ var pendingLocalRows=previousRows.filter(function(row){return row&&(row._offline||row._savedAt||row._local_import||row.local_only_import)});
  cache[key]=result.data;
+ if(pendingLocalRows.length)cache[key]=mergeById(cache[key],pendingLocalRows);
  state.hydrated.push(table);state.updatedAt=Date.now();saveR18TableSyncState(state);
- try{if(typeof mergeLocalSchoolCacheIntoMemory==='function')mergeLocalSchoolCacheIntoMemory()}catch(e){}
  try{if(typeof mergeLocalImportedRows==='function'){var previous={};previous[key]=previousRows;mergeLocalImportedRows(previous)}}catch(e){}
- if(table==='sa_student_guidance'){
-  var pendingGuidance=previousRows.filter(function(row){return row&&(row._offline||row._savedAt||row._local_import||row.local_only_import)});
-  if(pendingGuidance.length)cache[key]=mergeById(cache[key],pendingGuidance);
- }
  try{if(typeof persistLocalSchoolCache==='function')persistLocalSchoolCache()}catch(e){}
  try{if(window.DastyarOffline&&typeof DastyarOffline.saveSnapshot==='function')await DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache)))}catch(e){}
  return true;
