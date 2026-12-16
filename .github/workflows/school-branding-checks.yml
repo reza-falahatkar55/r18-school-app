@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/dynamic-school-crest-20261216
+      - feat/offline-first-from-v79-20261216
   pull_request:
     branches:
       - main
