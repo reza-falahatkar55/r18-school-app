@@ -12952,7 +12952,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
   function currentUpdateSeenKey(version){
     var account=null;try{account=window.user||user||null;}catch(e){}
     var identity=account&&account.username?String(account.username):'anonymous';
-    return 'dastyar_update_seen_v1_'+identity+'_'+String(version||'');
+    return 'dastyar_update_seen_v2_'+identity+'_'+String(version||'');
   }
   function markUpdateSeen(){
     if(!pendingSeenVersion)return;
@@ -13007,7 +13007,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
           try{if(localStorage.getItem(currentUpdateSeenKey(pendingSeenVersion)))return;}catch(e){}
           show(
             'نسخه جدید آماده است',
-            'نسخه این فایل: ' + CURRENT_VERSION + ' (' + CURRENT_BUILD + ') | نسخه آنلاین: ' + remoteVersion + (remoteBuild ? ' (' + remoteBuild + ')' : '') + ' — برای دریافت نسخه جدید، دکمه «باز کردن نسخه آنلاین» را بزنید.',
+            'نسخه این فایل: ' + CURRENT_VERSION + ' (' + CURRENT_BUILD + ') | نسخه آنلاین: ' + remoteVersion + (remoteBuild ? ' (' + remoteBuild + ')' : '') + ' — برای دریافت و اعمال نسخه جدید، دکمه سبز را بزنید. پس از بارگذاری نسخه تازه، این اعلان خودکار حذف می‌شود.',
             remoteUrl,
             true
           );
