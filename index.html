@@ -20229,7 +20229,7 @@ async function ensureR18TableHydrated(table){
  for(var wait=0;window.__dastyarDeltaBaselinePending&&wait<120;wait++)await new Promise(function(resolve){setTimeout(resolve,50)});
  if(window.__dastyarDeltaBaselinePending)throw new Error('بارگذاری اصلی مدرسه هنوز کامل نشده است؛ دریافت جدول به نوبت بعد موکول شد');
  var state=await ensureR18TableWatermarks();
- if(state.hydrated.indexOf(table)>=0)return syncR18TableScopedDelta();
+ if(state.hydrated.indexOf(table)>=0)return false;
  var query=sb.from(table).select('*');
  if(user.role==='teacher'){
   var classIds=Array.isArray(user.class_ids)?Array.from(new Set(user.class_ids.map(String).filter(Boolean))):[];
@@ -20247,12 +20247,17 @@ async function ensureR18TableHydrated(table){
  }
  var result=await query;
  if(!result||result.error||!Array.isArray(result.data))throw new Error(result&&result.error&&result.error.message||'بارگذاری اولیه '+table+' ناموفق بود');
+ var previousRows=Array.isArray(cache[key])?cache[key].slice():[];
  cache[key]=result.data;
  state.hydrated.push(table);state.updatedAt=Date.now();saveR18TableSyncState(state);
- try{if(typeof mergeLocalImportedRows==='function')mergeLocalImportedRows({})}catch(e){}
+ try{if(typeof mergeLocalSchoolCacheIntoMemory==='function')mergeLocalSchoolCacheIntoMemory()}catch(e){}
+ try{if(typeof mergeLocalImportedRows==='function'){var previous={};previous[key]=previousRows;mergeLocalImportedRows(previous)}}catch(e){}
+ if(table==='sa_student_guidance'){
+  var pendingGuidance=previousRows.filter(function(row){return row&&(row._offline||row._savedAt||row._local_import||row.local_only_import)});
+  if(pendingGuidance.length)cache[key]=mergeById(cache[key],pendingGuidance);
+ }
  try{if(typeof persistLocalSchoolCache==='function')persistLocalSchoolCache()}catch(e){}
  try{if(window.DastyarOffline&&typeof DastyarOffline.saveSnapshot==='function')await DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache)))}catch(e){}
- await syncR18TableScopedDelta();
  return true;
 }
 var r18LegacySyncDelta=syncDelta;
@@ -20416,7 +20421,8 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
 function r18WrapLazyLoader(name,tables,after){
  var original=window[name];if(typeof original!=='function'||original.__r18LazyWrapped)return;
  var wrapped=async function(){
-  try{for(var i=0;i<tables.length;i++)await ensureR18TableHydrated(tables[i]);}catch(e){console.warn('بارگذاری تدریجی داده '+name+' ناموفق بود؛ نسخه محلی حفظ شد.',e)}
+  var didHydrate=false;
+  try{for(var i=0;i<tables.length;i++){if(await ensureR18TableHydrated(tables[i]))didHydrate=true;}if(didHydrate)await syncR18TableScopedDelta();}catch(e){console.warn('بارگذاری تدریجی داده '+name+' ناموفق بود؛ نسخه محلی حفظ شد.',e)}
   var result=await original.apply(this,arguments);
   if(typeof after==='function'){try{await after()}catch(e){}}
   return result;
@@ -20427,7 +20433,7 @@ r18WrapLazyLoader('loadFinance',['sa_finance']);
 r18WrapLazyLoader('loadEvals',['sa_scores','sa_competencies'],function(){try{if(typeof syncQaReportCardAverages==='function')syncQaReportCardAverages()}catch(e){}});
 r18WrapLazyLoader('loadChartStudents',['sa_scores','sa_competencies'],function(){try{if(typeof renderChartView==='function')renderChartView()}catch(e){}});
 r18WrapLazyLoader('loadReportStudents',['sa_scores','sa_competencies','sa_finance','sa_student_guidance']);
-r18WrapLazyLoader('searchStudentFile',['sa_scores','sa_competencies','sa_finance','sa_student_guidance']);
+r18WrapLazyLoader('openStudentDossier',['sa_scores','sa_competencies','sa_finance','sa_student_guidance']);
 r18WrapLazyLoader('initMonthlyReportPage',['sa_scores','sa_competencies','sa_finance','sa_student_guidance']);
 r18WrapLazyLoader('startGuidanceForRecord',['sa_student_guidance']);
 r18WrapLazyLoader('shareStudentRecord',['sa_student_guidance']);
