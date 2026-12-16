@@ -1136,40 +1136,7 @@ function printStudentList(kind='full'){
   `;
   const markup='<main class="student-roster-print" dir="rtl"><h2>'+window.DASTYAR_SCHOOL_NAME+'</h2><h3>'+title+'</h3><div class="roster-meta">کلاس: '+esc(cls?cls.label:'همه کلاس‌ها')+'　 |　 تعداد: '+list.length+' نفر　 |　 سال تحصیلی: '+window.DASTYAR_ACADEMIC_YEAR+'</div>'+table+'<footer>مدیر مدرسه: '+window.DASTYAR_PRINCIPAL_NAME+'</footer></main>';
   w.document.open();
-  w.document.write('<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+'</title><style>'+style+'</style></head><body>'+markup+'
-<script id="r18-reloadall-singleflight-v1">
-(function(){
- 'use strict';
- if(window.__r18ReloadAllSingleFlightInstalled)return;
- window.__r18ReloadAllSingleFlightInstalled=true;
- var original=window.reloadAll;
- if(typeof original!=='function')return;
- var inFlight=Object.create(null);
- function scopeKey(){
-  var active=null,backend=null,tenant='';
-  try{active=typeof user!=='undefined'?user:null;}catch(e){}
-  try{backend=typeof sb!=='undefined'?sb:null;}catch(e){}
-  try{tenant=typeof currentSchoolTenantId==='function'?String(currentSchoolTenantId()||''):'';}catch(e){}
-  if(!active||!backend||!tenant)return '';
-  var identity=String(active.id||active.username||'');
-  if(!identity)return '';
-  var classes=Array.isArray(active.class_ids)?active.class_ids.map(function(id){return String(id)}).sort().join(','):'';
-  return [tenant,identity,String(active.role||''),classes].join('|');
- }
- window.reloadAll=async function(){
-  var key=scopeKey();
-  if(!key)return original.apply(this,arguments);
-  if(inFlight[key])return inFlight[key];
-  var context=this,args=arguments;
-  var request=Promise.resolve().then(function(){return original.apply(context,args);});
-  inFlight[key]=request;
-  try{return await request;}
-  finally{if(inFlight[key]===request)delete inFlight[key];}
- };
-})();
-</script>
-
-</body></html>');
+  w.document.write('<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+'</title><style>'+style+'</style></head><body>'+markup+'</body></html>');
   w.document.close();
   w.focus();
   setTimeout(()=>{try{w.print();}catch(e){toast('چاپ در این مرورگر اجرا نشد');}},500);
