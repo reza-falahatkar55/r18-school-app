@@ -44,6 +44,7 @@ jobs:
             if (!html.includes(token)) throw new Error('Missing PWA feature token: ' + token);
           }
           const version = JSON.parse(fs.readFileSync('version.json', 'utf8'));
+          if (!html.includes('<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.16.80</title>')) throw new Error('Browser title version mismatch');
           if (version.version !== '2026.12.16.80') throw new Error('Unexpected release version: ' + version.version);
           const manifest = JSON.parse(fs.readFileSync('manifest.webmanifest', 'utf8'));
           if (!manifest.start_url || !manifest.scope) throw new Error('Fallback manifest is incomplete');
