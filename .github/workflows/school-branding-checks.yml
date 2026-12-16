@@ -7,6 +7,7 @@ on:
       - feat/offline-first-from-v79-20261216
       - fix/offline-pwa-launch-v82-20261216
       - fix/pwa-offline-shell-precache-v83-20261216
+      - fix/offline-attendance-auto-retry-v85-2026-12-17
   pull_request:
     branches:
       - main
