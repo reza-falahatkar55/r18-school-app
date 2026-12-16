@@ -27,7 +27,9 @@ for (const token of [
   'if(username&&password&&!navigator.onLine)',
   'if(username&&password&&navigator.onLine)',
   'r18SaveOfflineCredential(username,password,metadata,expectedTenantId,expectedTenantKey,loginRole)',
-  'r18VerifyOfflineCredential(username,password,expectedTenantId,expectedTenantKey,loginRole)'
+  'r18VerifyOfflineCredential(username,password,expectedTenantId,expectedTenantKey,loginRole)',
+  'current&&current.error',
+  "addEventListener('visibilitychange'"
 ]) {
   if (!html.includes(token)) throw new Error('Missing offline-auth contract: ' + token);
 }
