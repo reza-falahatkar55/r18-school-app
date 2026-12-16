@@ -4,15 +4,32 @@ var DASTYAR_NATIVE_IDB_OPEN = self.indexedDB && self.indexedDB.open.bind(self.in
 var DASTYAR_CONFIG = self.DASTYAR_SCHOOL_CONFIG_API.activate();
 var SCHOOL_ID = DASTYAR_CONFIG.school.id;
 var CACHE_PREFIX = 'dastyar-shell-' + SCHOOL_ID + '-';
-var CACHE = CACHE_PREFIX + 'v66';
+var CACHE = CACHE_PREFIX + 'v67';
 var BASE = DASTYAR_CONFIG.deployment.basePath;
 
 
+function precacheCoreShell(cache) {
+  // The installed app must have its HTML and the local Supabase client before
+  // the worker activates. Otherwise a first offline launch can show only a 503.
+  var requiredUrls = [
+    new URL(BASE + 'index.html', self.location.origin).href,
+    new URL(BASE + 'vendor/supabase-js-2.120.0.js', self.location.origin).href
+  ];
+  return Promise.all(requiredUrls.map(function (url) {
+    return fetch(new Request(url, { cache: 'reload' })).then(function (response) {
+      if (!response || !response.ok) throw new Error('Required offline shell asset could not be cached: ' + url);
+      return cache.put(url, response);
+    });
+  }));
+}
+
 self.addEventListener('install', function (event) {
-  // Activate the new worker immediately. Large app assets are cached lazily
-  // as the browser requests them; an update must not wait for a multi-megabyte precache.
+  // Do not activate a worker that has not successfully stored the app shell
+  // and its local auth client. This makes the first offline launch deterministic.
   event.waitUntil(
-    caches.open(CACHE).then(function () {
+    caches.open(CACHE).then(function (cache) {
+      return precacheCoreShell(cache);
+    }).then(function () {
       return self.skipWaiting();
     })
   );
@@ -297,33 +314,30 @@ self.addEventListener('fetch', function (event) {
     return;
   }
 
-  // Deliver the online app shell as soon as the network response arrives.
-  // CacheStorage is strictly a background task and must never hold the page response.
+  // The app shell is cache-first for every launch, not only when the browser
+  // reports navigator.onLine=false. Android can report online while the route
+  // has no usable internet. A fresh copy is refreshed in the background.
   if (event.request.mode === 'navigate' &&
       (requestUrl.pathname === BASE || requestUrl.pathname === BASE + 'index.html')) {
     var shellPageKey = BASE + 'index.html';
-    // In airplane mode, do not spend the network timeout before opening the
-    // already-warmed, school-scoped app shell from CacheStorage.
-    if (self.navigator && self.navigator.onLine === false) {
-      event.respondWith(getCachedShellOrUnavailable(shellPageKey).then(function (cached) {
-        return cached || navigationUnavailableResponse();
-      }));
-      return;
+    var refreshShell = Promise.resolve(null);
+    if (!self.navigator || self.navigator.onLine !== false) {
+      refreshShell = fetchNavigationWithTimeout(event.request, 8000).then(function (response) {
+        if (response && response.ok) {
+          return caches.open(CACHE).then(function (shellCache) {
+            return cacheSuccessfulResponse(shellCache, shellPageKey, response).then(function () {
+              return response;
+            });
+          });
+        }
+        return null;
+      }).catch(function () { return null; });
+      event.waitUntil(refreshShell.catch(function () {}));
     }
-    event.respondWith(fetchNavigationWithTimeout(event.request, 8000).then(function (response) {
-      if (response && response.ok) {
-        var backgroundCacheWrite = caches.open(CACHE).then(function (shellCache) {
-          return cacheSuccessfulResponse(shellCache, shellPageKey, response);
-        }).catch(function () {});
-        event.waitUntil(backgroundCacheWrite);
-        return response;
-      }
-      return getCachedShellOrUnavailable(shellPageKey).then(function (cached) {
-        return cached || response || navigationUnavailableResponse();
-      });
-    }).catch(function () {
-      return getCachedShellOrUnavailable(shellPageKey).then(function (cached) {
-        return cached || navigationUnavailableResponse();
+    event.respondWith(getCachedShellOrUnavailable(shellPageKey).then(function (cached) {
+      if (cached) return cached;
+      return refreshShell.then(function (fresh) {
+        return fresh || navigationUnavailableResponse();
       });
     }));
     return;
