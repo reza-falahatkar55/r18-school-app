@@ -44,13 +44,13 @@ jobs:
             if (!html.includes(token)) throw new Error('Missing PWA feature token: ' + token);
           }
           const version = JSON.parse(fs.readFileSync('version.json', 'utf8'));
-          if (version.version !== '2026.12.16.79') throw new Error('Unexpected release version: ' + version.version);
+          if (version.version !== '2026.12.16.80') throw new Error('Unexpected release version: ' + version.version);
           const manifest = JSON.parse(fs.readFileSync('manifest.webmanifest', 'utf8'));
           if (!manifest.start_url || !manifest.scope) throw new Error('Fallback manifest is incomplete');
           const sw = fs.readFileSync('sw.js', 'utf8');
-          if (!sw.includes("var CACHE = CACHE_PREFIX + 'v63';")) throw new Error('Service worker cache version mismatch');
+          if (!sw.includes("var CACHE = CACHE_PREFIX + 'v64';")) throw new Error('Service worker cache version mismatch');
           if (!sw.includes("redirectUrl.searchParams.set('school', tenantKey)")) throw new Error('Share target does not preserve the selected school');
-          for (const token of ["const CURRENT_VERSION = '2026.12.16.79'", "r18_update", "dastyar_update_seen_v2_", "دریافت و اعمال نسخه جدید"]) {
+          for (const token of ["const CURRENT_VERSION = '2026.12.16.80'", "r18_update", "dastyar_update_seen_v2_", "دریافت و اعمال نسخه جدید"]) {
             if (!html.includes(token)) throw new Error('Missing update-flow token: ' + token);
           }
           const editor = fs.readFileSync('master-package/runtime/school-file-editor.js', 'utf8');
