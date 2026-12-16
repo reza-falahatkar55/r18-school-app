@@ -4235,7 +4235,7 @@ async function r18ValidateOfflineSessionOnReconnect(){
     const metadata=currentSession.user&&currentSession.user.app_metadata||{};
     const expectedTenantId=String(DASTYAR_CONFIG.school.tenantId||'');
     const expectedTenantKey=String(DASTYAR_CONFIG.school.id||'');
-    if(!metadata.r18_account_id||String(metadata.tenant_id||'')!==expectedTenantId||String(metadata.tenant_key||'')!==expectedTenantKey||!['admin','teacher'].includes(String(metadata.role||''))||String(metadata.username||'')!==String(window.__r18OfflineUsername||metadata.username||'')){
+    if(!metadata.r18_account_id||String(metadata.tenant_id||'')!==expectedTenantId||String(metadata.tenant_key||'')!==expectedTenantKey||!['admin','teacher'].includes(String(metadata.role||''))||String(metadata.username||'')!==String(window.__r18OfflineUsername||metadata.username||'')||(window.__r18OfflineRole&&String(metadata.role||'')!==String(window.__r18OfflineRole))){
       throw Object.assign(new Error('هویت ذخیره‌شده با مدرسه یا حساب فعال مطابقت ندارد.'),{code:'OFFLINE_IDENTITY_MISMATCH'});
     }
     const contextResult=await withTimeout(sb.rpc('get_school_user_context'),5000,'مهلت تأیید مجدد عضویت مدرسه تمام شد.');
@@ -20919,7 +20919,8 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  wrapGlobal('flushPendingAttendanceToServer',{ok:false,queued:true});
  wrapGlobal('syncPendingSchoolDocuments',0);
  wrapGlobal('syncPendingSchoolDocumentDeletes',0);
- wrapGlobal('schoolRestHeaders',Promise.reject(new Error('نشست آفلاین هنوز از طرف سرور تأیید نشده است.')));
+ var originalSchoolRestHeaders=window.schoolRestHeaders;
+ if(typeof originalSchoolRestHeaders==='function')window.schoolRestHeaders=async function(){if(blocked())throw new Error('نشست آفلاین هنوز از طرف سرور تأیید نشده است.');return originalSchoolRestHeaders.apply(this,arguments);};
  var originalDelta=window.__dastyarDeltaSyncNow;
  if(typeof originalDelta==='function')window.__dastyarDeltaSyncNow=async function(){
   if(blocked())return false;
