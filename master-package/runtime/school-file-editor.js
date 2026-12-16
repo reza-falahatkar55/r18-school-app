@@ -157,14 +157,23 @@ function drawHeaderOverlay(){
   ctx.restore();
 }
 function activeSchoolLogoName(){
+  var field=document.getElementById('sfe-school-name');
   var config=window.DASTYAR_CONFIG||window.DASTYAR_SCHOOL_CONFIG||{};
   var school=config.school||{};
-  var name=school.displayName||window.DASTYAR_SCHOOL_NAME||'';
+  // The editor's school field is populated from the validated active tenant
+  // branding. Read it at the moment the logo is created, not from a stale
+  // previously cached logo or the static pilot-school defaults.
+  var name=field&&String(field.value||'').trim();
+  if(!name)name=window.DASTYAR_SCHOOL_NAME||school.displayName||'';
   return String(name).trim();
 }
 function activeSchoolLogoYear(){
-  var school=window.DASTYAR_CONFIG&&window.DASTYAR_CONFIG.school;
-  return String(school&&school.academicYear||'').trim();
+  var field=document.getElementById('sfe-school-year');
+  var school=(window.DASTYAR_CONFIG||window.DASTYAR_SCHOOL_CONFIG||{}).school||{};
+  // Match the academic year displayed in the editor and other school reports.
+  var year=field&&String(field.value||'').trim();
+  if(!year)year=window.DASTYAR_ACADEMIC_YEAR||school.academicYear||'';
+  return String(year).trim();
 }
 function drawSchoolLogo(ctx2,im,L){
  var size=L.size||140;
