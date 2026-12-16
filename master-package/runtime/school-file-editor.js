@@ -142,21 +142,42 @@ function activeSchoolLogoName(){
   if(!name&&window.DASTYAR_CONFIG&&window.DASTYAR_CONFIG.school)name=window.DASTYAR_CONFIG.school.displayName;
   return String(name||'').trim();
 }
+function activeSchoolLogoYear(){
+  var school=window.DASTYAR_CONFIG&&window.DASTYAR_CONFIG.school;
+  return String(school&&school.academicYear||'').trim();
+}
 function schoolLogoLabelHeight(size){
   return activeSchoolLogoName()?Math.max(18,Math.min(54,size*0.28)):0;
 }
 function drawSchoolLogo(ctx2,im,L){
-  var s=L.size||140,name=activeSchoolLogoName(),labelH=schoolLogoLabelHeight(s);
+  var s=L.size||140,name=activeSchoolLogoName(),year=activeSchoolLogoYear(),labelH=schoolLogoLabelHeight(s);
   ctx2.drawImage(im,L.x,L.y,s,s);
-  if(name&&labelH){
+  if(name){
+    ctx2.save();
+    // پوشاندن نوشته ثابتِ نام مدرسه قدیمی در نوار بالایی لوگو، بدون دست‌زدن به نشان مرکزی.
+    ctx2.beginPath();
+    ctx2.moveTo(L.x+s*0.12,L.y+s*0.205);
+    ctx2.quadraticCurveTo(L.x+s*0.5,L.y+s*0.025,L.x+s*0.88,L.y+s*0.205);
+    ctx2.lineTo(L.x+s*0.85,L.y+s*0.235);
+    ctx2.quadraticCurveTo(L.x+s*0.5,L.y+s*0.085,L.x+s*0.15,L.y+s*0.235);
+    ctx2.closePath();
+    ctx2.fillStyle='#fffdf7';ctx2.fill();
+    ctx2.strokeStyle='#d7a52a';ctx2.lineWidth=Math.max(0.7,s*0.003);ctx2.stroke();
+    var nameFont=Math.max(7,Math.min(18,s*0.055));
+    ctx2.font='bold '+nameFont+'px Tahoma,Arial,sans-serif';
+    ctx2.textAlign='center';ctx2.textBaseline='middle';ctx2.fillStyle='#082f63';
+    ctx2.fillText(name,L.x+s/2,L.y+s*0.17,s*0.73);
+    ctx2.restore();
+  }
+  if(labelH){
     ctx2.save();
     var labelY=L.y+s-labelH;
-    ctx2.fillStyle='rgba(8,47,99,0.92)';
+    ctx2.fillStyle='rgba(8,47,99,0.94)';
     ctx2.fillRect(L.x,labelY,s,labelH);
-    var fontSize=Math.max(10,Math.min(22,s*0.12));
+    var fontSize=Math.max(8,Math.min(17,s*0.095));
     ctx2.font='bold '+fontSize+'px Tahoma,Arial,sans-serif';
     ctx2.textAlign='center';ctx2.textBaseline='middle';ctx2.fillStyle='#ffffff';
-    ctx2.fillText(name,L.x+s/2,labelY+labelH/2,s-8);
+    ctx2.fillText(year,L.x+s/2,labelY+labelH/2,s-8);
     ctx2.restore();
   }
   return labelH;
