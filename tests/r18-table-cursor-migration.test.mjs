@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const sql = fs.readFileSync('supabase/migrations/20261216204758_r18_table_scoped_sync_cursors.sql', 'utf8');
+const scopedSql = fs.readFileSync('supabase/migrations/20261216210435_r18_table_scoped_sync_cursors_active_tables_only.sql', 'utf8');
 
 test('table watermark RPC authenticates a scoped sync token and returns the tenant pulse', () => {
   assert.match(sql, /FUNCTION public\.get_sa_sync_table_watermarks\(p_token text\)/);
@@ -33,4 +34,10 @@ test('new RPCs preserve compatibility by adding functions rather than replacing 
   assert.doesNotMatch(sql, /DROP POLICY/i);
   assert.match(sql, /get_sa_sync_table_watermarks/);
   assert.match(sql, /get_sa_sync_changes_by_table/);
+});
+
+test('table-scoped Delta only returns events for explicitly hydrated cursor keys', () => {
+  assert.match(scopedSql, /WHERE COALESCE\(p_cursors, '\{\}'::jsonb\) \? a\.table_name/);
+  assert.match(scopedSql, /JOIN cursors AS cur ON cur\.table_name = c\.table_name/);
+  assert.doesNotMatch(scopedSql, /FROM allowed AS a\s*$/m, 'cursor set must be filtered, not default every table to zero');
 });
