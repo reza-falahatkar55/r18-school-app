@@ -1,0 +1,99 @@
+import fs from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+
+const source = fs.readFileSync('sw.js', 'utf8');
+assert.match(source, /var CACHE = CACHE_PREFIX \+ 'v67';/);
+assert.match(source, /fetchNavigationWithTimeout\(shellUrl, 8000\)/);
+assert.match(source, /event\.waitUntil\(shellNetworkResponse\.then/);
+assert.match(source, /\}, 10000\);/);
+
+const listeners = new Map();
+const cacheStores = new Map();
+const origin = 'https://reza-falahatkar55.github.io';
+const basePath = '/r18-school-app/';
+const canonicalShell = new URL(basePath + 'index.html', origin).href;
+
+function cacheKey(request) {
+  const raw = typeof request === 'string' ? request : request.url;
+  return new URL(raw, origin).href;
+}
+const caches = {
+  async open(name) {
+    if (!cacheStores.has(name)) {
+      const entries = new Map();
+      cacheStores.set(name, {
+        async put(request, response) { entries.set(cacheKey(request), response.clone()); },
+        async match(request) {
+          const value = entries.get(cacheKey(request));
+          return value ? value.clone() : undefined;
+        }
+      });
+    }
+    return cacheStores.get(name);
+  },
+  async keys() { return [...cacheStores.keys()]; }
+};
+
+const self = {
+  location: { origin, href: origin + basePath + 'sw.js' },
+  navigator: { onLine: true },
+  indexedDB: null,
+  DASTYAR_SCHOOL_CONFIG_API: {
+    activate() {
+      return {
+        school: { id: 'r18-master-shared' },
+        deployment: { basePath }
+      };
+    }
+  },
+  addEventListener(name, callback) { listeners.set(name, callback); },
+  async skipWaiting() {},
+  clients: { async claim() {}, async matchAll() { return []; } }
+};
+
+const context = {
+  self, caches, URL, Response, AbortController, Promise, Map, Set,
+  String, Number, Array, Object, RegExp, Error, Math, Date, JSON,
+  console, setTimeout, clearTimeout,
+  importScripts() {},
+  fetch: async input => {
+    const url = typeof input === 'string' ? input : input.url;
+    if (new URL(url, origin).href === canonicalShell) {
+      return new Response('<html>generic R18 shell</html>', {
+        status: 200,
+        headers: { 'Content-Type': 'text/html; charset=utf-8' }
+      });
+    }
+    throw new Error('Unexpected network request in worker contract test: ' + url);
+  }
+};
+vm.createContext(context);
+vm.runInContext(source, context, { filename: 'sw.js' });
+
+const installWaits = [];
+listeners.get('install')({
+  waitUntil(promise) { installWaits.push(promise); }
+});
+await Promise.all(installWaits);
+assert.ok(cacheStores.has('dastyar-shell-r18-master-shared-v67'), 'v67 shell cache should be created');
+const installedShell = await (await caches.open('dastyar-shell-r18-master-shared-v67')).match(canonicalShell);
+assert.ok(installedShell, 'worker installation must pre-cache the canonical generic shell');
+assert.equal(await installedShell.text(), '<html>generic R18 shell</html>');
+
+self.navigator.onLine = false;
+let offlineResponsePromise;
+listeners.get('fetch')({
+  request: {
+    url: origin + basePath + '?source=pwa&school=school-a',
+    method: 'GET',
+    mode: 'navigate'
+  },
+  respondWith(promise) { offlineResponsePromise = promise; },
+  waitUntil() {}
+});
+assert.ok(offlineResponsePromise, 'offline PWA launch must be handled by the service worker');
+const offlineResponse = await offlineResponsePromise;
+assert.equal(offlineResponse.status, 200);
+assert.equal(await offlineResponse.text(), '<html>generic R18 shell</html>');
+console.log('PWA shell is pre-cached on worker install and served for an offline school-specific app launch.');
