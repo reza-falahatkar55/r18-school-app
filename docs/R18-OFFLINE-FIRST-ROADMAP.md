@@ -1,6 +1,6 @@
 # R18 Offline-First Implementation Roadmap
 
-Status: IN PROGRESS — offline password login, reconnect validation, and the v82 PWA offline-launch/logout handoff fix are in the shared live source; real Android airplane-mode acceptance is still required.
+Status: IN PROGRESS — v83 adds mandatory app-shell/auth-client precaching and removes the online Supabase-client gate from offline password verification; real Android airplane-mode acceptance is still required.
 Date: 2026-12-16
 
 ## Authoritative baseline (user decision)
@@ -83,7 +83,7 @@ No production database migration, main-branch merge, or Pages publish until the 
 | Local school snapshot | Persistent local snapshot restore and local-first reloadAll wrapper are present | Present; full manager/teacher screen coverage remains to audit |
 | Incremental synchronization | get_sa_sync_changes client, tenant/class cursor, batched delta application and sa_sync_pulse fallback are present | Present; read-cost measurement and safe interval optimization remain |
 | Database change journal | Data-Test project has sa_sync_changes, sa_sync_pulse, get_sa_sync_changes and change triggers across supported tables | Present; no duplicate migration required |
-| PWA app shell | Service worker v63 lazily caches same-origin shell/assets and uses the same-school cache as offline fallback | Present; first successful online warm-up required |
+| PWA app shell | Service worker v67 precaches the app HTML and local Supabase client during install, then serves the shell cache-first | Implemented in v83; real-device acceptance remains |
 | Offline attendance writes | Dedicated local attendance queue and reconnect flush are present | Present; real-device durability and duplicate-write acceptance tests remain |
 | Offline document writes | Pending-document IndexedDB store, document archive, pending upload/delete queues and reconnect handlers are present; completed uploads retain a separate local file copy. | Implemented; Android durability and reconnect acceptance tests remain. |
 | Remote school document files | Open/download/print/edit now checks the tenant-scoped IndexedDB archive first; online files up to 15 MiB are cached on demand. The full snapshot stores only file metadata, not duplicate base64 bytes. Successful multi-file uploads cache each selected file independently. | Implemented on v80 branch; files over 15 MiB and browser quota failures remain online-only and are reported. |
@@ -118,6 +118,16 @@ No production database migration, main-branch merge, or Pages publish until the 
 - In airplane mode, app-shell navigation now checks the same-school CacheStorage immediately rather than waiting for the network timeout. Cache recovery remains restricted to the same school cache prefix.
 - No Supabase schema, owner panel, school-link creation, login appearance, or manager/teacher feature behavior was changed. No raw password or session token is added to browser storage.
 - Automated contract checks cover logout marker separation, tenant-context restoration, and immediate offline shell fallback. Android airplane-mode testing remains mandatory before claiming full offline readiness.
+
+
+
+### v83 offline shell and local-login correction
+- Real-device testing of v82 failed: after an online login and logout, tapping the installed app icon without internet still showed the connection page. Therefore v82 did not satisfy the offline-launch requirement.
+- Root causes found in source: the service worker install step opened an empty cache but did not guarantee the HTML shell or local Supabase client were stored; additionally, `doLogin()` rejected a missing Supabase client before it reached the offline password verifier.
+- v83 now precaches `index.html` and the same-origin `vendor/supabase-js-2.120.0.js` before the new worker activates. If either required asset cannot be stored, the worker install does not falsely complete.
+- App-shell navigation is cache-first even if Android reports `navigator.onLine=true` while internet routing is unavailable; the current HTML is refreshed in the background when a connection exists.
+- Offline password verification no longer requires a live Supabase JS client; online authentication still requires it. PBKDF2 verifier, device binding, 14-day lease, complete local snapshot and tenant/role matching remain unchanged.
+- Automated contracts cover required shell precaching, cache-first navigation and the offline login guard. Real Android tests remain mandatory; no full offline readiness is claimed until the user confirms.
 
 ### Remaining implementation and acceptance gates
 1. Complete real-device coverage for every manager/teacher screen that must work offline; authentication, delta RPC and Storage endpoints intentionally retain dedicated transport paths.
