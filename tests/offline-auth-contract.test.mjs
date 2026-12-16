@@ -34,6 +34,13 @@ for (const token of [
 if (/localStorage\.setItem\([^,]+,\s*JSON\.stringify\([^)]*password\s*[:=]/i.test(script)) {
   throw new Error('Raw password appears to be persisted in browser storage');
 }
+const gateOpen = html.indexOf('<script id="r18-offline-reconnect-gate-v1">');
+if (gateOpen < 0) throw new Error('Offline reconnect gate is missing');
+const gateTagEnd = html.indexOf('>', gateOpen);
+const gateClose = html.indexOf('</script>', gateTagEnd);
+if (gateTagEnd < 0 || gateClose < 0) throw new Error('Could not isolate offline reconnect gate');
+new vm.Script(html.slice(gateTagEnd + 1, gateClose), { filename: 'offline-reconnect-gate.js' });
+
 const helperStart = script.indexOf('async function r18OfflineAuthDeviceId');
 const helperEnd = script.indexOf('async function doLogin', helperStart);
 if (helperStart < 0 || helperEnd < 0) throw new Error('Could not isolate offline credential helpers');
@@ -51,7 +58,40 @@ let snapshot = {
 const context = {
   window: { crypto: webcrypto, DastyarOffline: { async loadSnapshot() { return snapshot; } } },
   crypto: webcrypto, TextEncoder, Uint8Array, Array, Date, JSON, String, Number,
-  Object, Error, Promise, parseInt, console, localStorage
+  Object, Error, Promise, parseInt, console, localStorage,
+  navigator: { onLine: true },
+  DASTYAR_CONFIG: { school: { tenantId: 'tenant-a', id: 'school-a' } },
+  withTimeout: async function(promise) { return await promise; },
+  globalStatus() {},
+  saveRememberedLogin() {},
+  user: null,
+  document: {
+    body: { classList: { add() {}, remove() {} } },
+    getElementById() { return { classList: { add() {}, remove() {} }, textContent: '' }; }
+  },
+  sb: {
+    auth: {
+      async getSession() {
+        return { data: { session: {
+          access_token: 'valid-access-token',
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+          user: { app_metadata: {
+            r18_account_id: 'account-a', tenant_id: 'tenant-a', tenant_key: 'school-a',
+            role: 'admin', legacy_user_id: 'user-a', username: 'manager-one',
+            full_name: 'School Manager', class_ids: []
+          } }
+        } } };
+      },
+      async refreshSession() { return { data: { session: null }, error: null }; },
+      async signOut() { return { error: null }; }
+    },
+    async rpc() {
+      return { data: {
+        user_record_id: 'user-a', username: 'manager-one', full_name: 'School Manager',
+        app_role: 'admin', tenant_id: 'tenant-a', class_ids: []
+      }, error: null };
+    }
+  }
 };
 vm.createContext(context);
 vm.runInContext(helperSource, context, { filename: 'offline-auth-helpers.js' });
@@ -77,4 +117,15 @@ expired.records[0].expiresAt = Date.now() - 1;
 storage.set('r18_offline_auth_v1', JSON.stringify(expired));
 if (await context.r18VerifyOfflineCredential('manager-one', 'correct horse battery', 'tenant-a', 'school-a', 'admin')) throw new Error('Expired offline lease was accepted');
 snapshot = null;
-console.log('Offline password verifier, tenant/role binding, device-profile marker, bounded lease, snapshot requirement, wrong-password rejection, and PBKDF2 behavior verified.');
+context.window.__r18OfflineSessionActive = true;
+context.window.__r18OfflineReconnectValidated = false;
+context.window.__r18OfflineUsername = 'manager-one';
+context.window.__r18OfflineRole = 'admin';
+if (!(await context.r18ValidateOfflineSessionOnReconnect())) throw new Error('Valid server revalidation was rejected');
+if (context.window.__r18OfflineSessionActive || !context.window.__r18OfflineReconnectValidated) throw new Error('Valid reconnect did not release the offline sync gate');
+context.window.__r18OfflineSessionActive = true;
+context.window.__r18OfflineReconnectValidated = false;
+context.sb.rpc = async function() { throw new Error('Failed to fetch'); };
+if (await context.r18ValidateOfflineSessionOnReconnect()) throw new Error('Transient server outage was treated as successful validation');
+if (!context.window.__r18OfflineSessionActive || context.window.__r18OfflineReconnectValidated) throw new Error('Transient server outage incorrectly released the offline sync gate');
+console.log('Offline password verifier, tenant/role binding, device-profile marker, bounded lease, complete snapshot requirement, reconnect validation, and sync-gate behavior verified.');
