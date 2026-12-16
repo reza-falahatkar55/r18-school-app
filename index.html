@@ -20142,16 +20142,10 @@ async function ensureR18TableWatermarks(){
  var existing=readR18TableSyncState();
  if(existing)return existing;
  var cursors={},hydrated=[];
- var legacyCursorPresent=localStorage.getItem(CURSOR_KEY)!==null&&cursorScopeMatches();
- var legacyCursor=legacyCursorPresent?cursorValue():0;
- if(legacyCursorPresent&&legacyCursor>0){
-  R18_TABLE_SCOPED_NAMES.forEach(function(table){cursors[table]=legacyCursor});
- }else{
-  var response=await r18TableSyncRpc('get_sa_sync_table_watermarks',{});
-  if(!response||response.error||!Array.isArray(response.data))throw new Error(response&&response.error&&response.error.message||'دریافت نقطه شروع جدول‌ها ناموفق بود');
-  response.data.forEach(function(row){if(row&&R18_TABLE_SCOPED_NAMES.indexOf(String(row.table_name))>=0)cursors[String(row.table_name)]=Math.max(0,Number(row.high_watermark)||0)});
-  R18_TABLE_SCOPED_NAMES.forEach(function(table){if(!Number.isFinite(cursors[table]))throw new Error('نقطه شروع جدول '+table+' دریافت نشد')});
- }
+ var response=await r18TableSyncRpc('get_sa_sync_table_watermarks',{});
+ if(!response||response.error||!Array.isArray(response.data))throw new Error(response&&response.error&&response.error.message||'دریافت نقطه شروع جدول‌ها ناموفق بود');
+ response.data.forEach(function(row){if(row&&R18_TABLE_SCOPED_NAMES.indexOf(String(row.table_name))>=0)cursors[String(row.table_name)]=Math.max(0,Number(row.high_watermark)||0)});
+ R18_TABLE_SCOPED_NAMES.forEach(function(table){if(!Number.isFinite(cursors[table]))throw new Error('نقطه شروع جدول '+table+' دریافت نشد')});
  var state={version:1,cursors:cursors,hydrated:hydrated,updatedAt:Date.now()};
  saveR18TableSyncState(state);
  return state;
