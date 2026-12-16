@@ -164,7 +164,7 @@ test('cold-start baseline keeps seven dashboard-critical tables and defers four 
   }
   assert.match(html, /window\.__dastyarDeltaBaselineTablesSuccess=!!\(u&&!u\.error&&c&&!c\.error&&s&&!s\.error&&a&&!a\.error&&ac&&!ac\.error&&ev&&!ev\.error&&di&&!di\.error\)/);
   const deltaStart = html.indexOf('var TABLES={', html.indexOf('dastyar-persistent-delta-sync-20261205'));
-  const deltaEnd = html.indexOf('\\n};', deltaStart);
+  const deltaEnd = html.indexOf('\n};', deltaStart);
   assert.ok(deltaStart >= 0 && deltaEnd > deltaStart, 'Delta table map must remain present');
   const deltaMap = html.slice(deltaStart, deltaEnd);
   for (const table of ['sa_users','sa_classes','sa_students','sa_attendance','sa_scores','sa_competencies','sa_activities','sa_evaluations','sa_discipline','sa_finance','sa_student_guidance']) {
