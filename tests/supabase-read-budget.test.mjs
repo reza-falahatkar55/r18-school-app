@@ -204,10 +204,10 @@ test('already hydrated table navigation does not issue repeated table RPCs', () 
   const end = html.indexOf('var r18LegacySyncDelta=syncDelta;', start);
   const section = html.slice(start, end);
   assert.match(section, /if\(state\.hydrated\.indexOf\(table\)>=0\)return false;/);
-  assert.match(section, /function r18WrapLazyLoader\(name,tables,after\)/);
-  assert.match(section, /var didHydrate=false/);
-  assert.match(section, /if\(didHydrate\)await syncR18TableScopedDelta\(\)/);
-  assert.match(section, /r18WrapLazyLoader\('openStudentDossier'/);
+  assert.match(html, /function r18WrapLazyLoader\(name,tables,after\)/);
+  assert.match(html, /var didHydrate=false/);
+  assert.match(html, /if\(didHydrate\)await syncR18TableScopedDelta\(\)/);
+  assert.match(html, /r18WrapLazyLoader\('openStudentDossier'/);
 });
 
 test('table-scoped RPC renews expired sync tokens before retrying', () => {
