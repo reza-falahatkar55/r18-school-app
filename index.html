@@ -10362,11 +10362,13 @@ async function syncPendingSchoolDocuments(){
     const verifyRow=await sb.from('sa_documents').select('id,storage_path').eq('id',row.id).limit(1);
     if(!verifyRow||verifyRow.error||!Array.isArray(verifyRow.data)||!verifyRow.data.some(function(x){return String(x.id)===String(row.id)&&String(x.storage_path||'')===String(path);}))throw new Error((verifyRow&&verifyRow.error&&verifyRow.error.message)||'ثبت نهایی مشخصات فایل در سرور تأیید نشد.');
     row.pending_upload=false;row.sync_status='synced';
-    if(window.dastyarDocumentArchive)await window.dastyarDocumentArchive.put(Object.assign({},row,{local_archive_data_url:source}));
+    var archivedSyncedRow=Object.assign({},row,{local_archive_data_url:source});
+    if(window.dastyarDocumentArchive)await window.dastyarDocumentArchive.put(archivedSyncedRow);
     if(window.DastyarOffline&&DastyarOffline.removePendingDocument)await DastyarOffline.removePendingDocument(row.id);
     cache.documents=cache.documents||[];
     const ix=cache.documents.findIndex(function(x){return String(x.id)===String(row.id);});
-    if(ix>=0)cache.documents[ix]=Object.assign({},row,{local_archive_data_url:source});else cache.documents.unshift(Object.assign({},row,{local_archive_data_url:source}));
+    var cacheSyncedRow=Object.assign({},row,{local_archive_available:true});delete cacheSyncedRow.local_archive_data_url;
+    if(ix>=0)cache.documents[ix]=cacheSyncedRow;else cache.documents.unshift(cacheSyncedRow);
     done++;
    }catch(e){console.warn('pending document upload',oldRow&&oldRow.id,e);}
   }
@@ -10526,6 +10528,7 @@ var __dastyarRealtimeRetryTimer=null;
 var __dastyarRealtimeWanted=false;
 var __dastyarRealtimeLifecycleVersion=0;
 function pauseSchoolDocumentRealtimeSync(){
+  __dastyarRealtimeSubscribed=false;
   __dastyarRealtimeLifecycleVersion++;
   if(__dastyarRealtimeRetryTimer){clearTimeout(__dastyarRealtimeRetryTimer);__dastyarRealtimeRetryTimer=null;}
   if(typeof __dastyarPulseSyncTimer!=='undefined'&&__dastyarPulseSyncTimer){clearTimeout(__dastyarPulseSyncTimer);__dastyarPulseSyncTimer=null;}
@@ -10779,9 +10782,11 @@ async function flushDastyarDashboardRealtimeChanges(){
 var __dastyarPulseSeqFallbackTimer=null;
 var __dastyarPulseSeqFallbackBusy=false;
 var __dastyarPulseSeqFallbackLast=null;
+var __dastyarRealtimeSubscribed=false;
 function startDastyarPulseSeqFallback(){
   if(__dastyarPulseSeqFallbackTimer)return;
   var check=async function(){
+    if(__dastyarRealtimeSubscribed)return;
     if(__dastyarPulseSeqFallbackBusy||!window.user||!window.sb||!navigator.onLine||window.isOffline||document.visibilityState!=='visible')return;
     if(window.user.role==='admin'||window.user.role==='manager'){
       var activePage=document.querySelector('.page.on');
@@ -10804,9 +10809,9 @@ function startDastyarPulseSeqFallback(){
     finally{__dastyarPulseSeqFallbackBusy=false;}
   };
   check();
-  // مدیر هنگام مشاهده داشبورد/حضور و غیاب، شمارنده سبک را هر ۲۰ ثانیه بررسی می‌کند؛
-  // معلم و سایر حالت‌ها همان فاصله کم‌مصرف ۶۰ ثانیه را حفظ می‌کنند.
-  var pulseInterval=(window.user&&(window.user.role==='admin'||window.user.role==='manager'))?20000:60000;
+  // Realtime مسیر اصلی اعلان تغییرات است. فقط هنگام قطع Realtime، پشتیبان کم‌تواتر فعال می‌ماند.
+  // این فاصله جای polling پرتکرار را می‌گیرد و درخواست‌های تکراری Supabase را کاهش می‌دهد.
+  var pulseInterval=(window.user&&(window.user.role==='admin'||window.user.role==='manager'))?180000:300000;
   __dastyarPulseSeqFallbackTimer=setInterval(check,pulseInterval);
 }
 // اتصال Realtime مستقل و تنبل بارگذاری می‌شود؛ کلاینت REST/آفلاین فعلی برنامه تغییر نمی‌کند.
@@ -10838,10 +10843,12 @@ function ensureSchoolDocumentRealtimeSync(){
     __dastyarRealtimeRole=user.role;
     __dastyarDocumentsRealtimeChannel=channel.subscribe(function(status,error){
       if(status==='SUBSCRIBED'){
+        __dastyarRealtimeSubscribed=true;
         console.info('دریافت زنده اعلان تغییرات داشبورد فعال شد');
         // پس از اتصال، یک Delta محدود اجرا می‌شود تا رویدادهای زمان قطع ارتباط جا نمانند.
         queueDastyarMinimalRealtimeSync();
       }else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){
+        __dastyarRealtimeSubscribed=false;
         console.warn('اتصال زنده داشبورد برقرار نماند؛ تلاش مجدد انجام می‌شود.',error||status);
         if(__dastyarDocumentsRealtimeChannel===channel){
           __dastyarDocumentsRealtimeChannel=null;
