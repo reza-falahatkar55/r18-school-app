@@ -1,6 +1,6 @@
 # R18 Offline-First Implementation Roadmap
 
-Status: IN PROGRESS — source baseline aligned, encrypted database backup completed, offline-login and reconnect-validation milestones implemented on a draft branch; no production merge or publish.
+Status: IN PROGRESS — offline password login, reconnect validation, and the v82 PWA offline-launch/logout handoff fix are in the shared live source; real Android airplane-mode acceptance is still required.
 Date: 2026-12-16
 
 ## Authoritative baseline (user decision)
@@ -87,9 +87,9 @@ No production database migration, main-branch merge, or Pages publish until the 
 | Offline attendance writes | Dedicated local attendance queue and reconnect flush are present | Present; real-device durability and duplicate-write acceptance tests remain |
 | Offline document writes | Pending-document IndexedDB store, document archive, pending upload/delete queues and reconnect handlers are present; completed uploads retain a separate local file copy. | Implemented; Android durability and reconnect acceptance tests remain. |
 | Remote school document files | Open/download/print/edit now checks the tenant-scoped IndexedDB archive first; online files up to 15 MiB are cached on demand. The full snapshot stores only file metadata, not duplicate base64 bytes. Successful multi-file uploads cache each selected file independently. | Implemented on v80 branch; files over 15 MiB and browser quota failures remain online-only and are reported. |
-| Offline password login | PBKDF2-SHA-256 verifier, device marker, 14-day lease and complete-snapshot check added on draft PR #17 | Implemented on draft branch; not published |
-| Safe reconnect after offline session | Sync, attendance and document flushes are gated until Supabase session and tenant/account/role membership are revalidated | Implemented on draft PR #17; not published |
-| Multi-school offline credential coexistence | Found a collision when the same username/role was saved for two schools; fixed key and revocation cleanup to include tenant ID + school key | Fixed on draft PR #17; automated regression check added |
+| Offline password login | PBKDF2-SHA-256 verifier, device marker, 14-day lease and complete-snapshot check in the shared live source | Implemented in main v81; real-device acceptance remains |
+| Safe reconnect after offline session | Sync, attendance and document flushes are gated until Supabase session and tenant/account/role membership are revalidated | Implemented in main v81; real-device acceptance remains |
+| Multi-school offline credential coexistence | Credential key and revocation cleanup include tenant ID + school key | Implemented in main v81; automated regression check added |
 | Feature-specific direct-fetch paths | Authentication, token-protected delta RPC, and Storage upload/download flows intentionally use their dedicated online paths rather than the generic REST GET cache. Their offline behavior is covered by local snapshots, queues, and reconnect gates where supported. | Source audit completed for core offline flows; full feature-by-feature Android acceptance remains. |
 | Queue replay and idempotency | Existing queue compaction, stable IDs, upsert handling, and primary-key duplicate handling (23505 treated as already applied) are retained. PATCH/DELETE and attendance/document replay still require real reconnect acceptance tests. | Core replay safeguards present; device-level duplicate/conflict tests remain. |
 | Supabase usage reduction | Delta sync and Realtime are primary. Pulse fallback now runs only when Realtime is not subscribed: 180 seconds for manager/admin and 300 seconds for teacher. Document counter fallback remains 600 seconds. | Code optimization implemented; actual before/after Supabase usage still requires measurement on live devices. |
@@ -109,6 +109,15 @@ No production database migration, main-branch merge, or Pages publish until the 
 - Scoped the PWA shared-file inbox to the validated school key, matching the runtime's tenant-prefixed IndexedDB name.
 - Reduced pulse polling and made it idle whenever the Realtime subscription is active; bumped the app release to v80 and service-worker cache to v64.
 - Kept the work on feat/offline-first-from-v79-20261216 and draft PR #17. No production Pages publish, main merge, or Supabase schema change was made.
+
+
+
+### v82 PWA offline launch and logout handoff fix
+- Diagnosis: the logout redirect incorrectly reused the `r18_auth_return=1` marker. The service worker deliberately bypasses its app-shell cache for that marker because it is reserved for secure authentication callbacks. This could leave the logout destination outside the normal offline-shell path.
+- Logout now carries the already-validated tenant metadata with a separate `r18_tenant_context=1` marker. The app restores this context before storage activation, while the service worker treats the navigation as a normal school app-shell request.
+- In airplane mode, app-shell navigation now checks the same-school CacheStorage immediately rather than waiting for the network timeout. Cache recovery remains restricted to the same school cache prefix.
+- No Supabase schema, owner panel, school-link creation, login appearance, or manager/teacher feature behavior was changed. No raw password or session token is added to browser storage.
+- Automated contract checks cover logout marker separation, tenant-context restoration, and immediate offline shell fallback. Android airplane-mode testing remains mandatory before claiming full offline readiness.
 
 ### Remaining implementation and acceptance gates
 1. Complete real-device coverage for every manager/teacher screen that must work offline; authentication, delta RPC and Storage endpoints intentionally retain dedicated transport paths.
