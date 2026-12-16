@@ -21,6 +21,8 @@ jobs:
           node-version: "22"
       - name: Check editor JavaScript syntax
         run: node --check master-package/runtime/school-file-editor.js
+      - name: Check service worker JavaScript syntax
+        run: node --check sw.js
       - name: Validate school-specific PWA boot logic and release metadata
         run: |
           node --input-type=module <<'NODE'
@@ -44,5 +46,6 @@ jobs:
           if (!manifest.start_url || !manifest.scope) throw new Error('Fallback manifest is incomplete');
           const sw = fs.readFileSync('sw.js', 'utf8');
           if (!sw.includes("var CACHE = CACHE_PREFIX + 'v55';")) throw new Error('Service worker cache version mismatch');
+          if (!sw.includes("redirectUrl.searchParams.set('school', tenantKey)")) throw new Error('Share target does not preserve the selected school');
           console.log('School-specific PWA boot, manifest fallback, and release version verified.');
           NODE
