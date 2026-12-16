@@ -2097,7 +2097,7 @@ window.DASTYAR_CONFIG = window.DASTYAR_SCHOOL_CONFIG_API.activate();
     iconCtx.fillStyle='#ffffff';iconCtx.font='bold 14px Tahoma,Arial,sans-serif';
     iconCtx.fillText(label.join(''),96,169,180);
     var brandedIcon=canvas.toDataURL('image/png');
-    document.querySelectorAll('link[rel~="icon"],link[rel="apple-touch-icon"]').forEach(function(link){link.href=brandedIcon;});
+    document.querySelectorAll('link[rel="apple-touch-icon"],link[rel="icon"][sizes="192x192"]').forEach(function(link){link.href=brandedIcon;});
     var installImage=document.querySelector('#dastyar-install-bar img');if(installImage)installImage.src=brandedIcon;
    }catch(error){console.warn('ساخت آیکون نمایشی مدرسه انجام نشد:',error);}
   };
