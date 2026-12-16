@@ -20418,7 +20418,7 @@ function r18WrapLazyLoader(name,tables,after){
  var wrapped=async function(){
   try{for(var i=0;i<tables.length;i++)await ensureR18TableHydrated(tables[i]);}catch(e){console.warn('بارگذاری تدریجی داده '+name+' ناموفق بود؛ نسخه محلی حفظ شد.',e)}
   var result=await original.apply(this,arguments);
-  if(typeof after==='function'){try{after()}catch(e){}}
+  if(typeof after==='function'){try{await after()}catch(e){}}
   return result;
  };
  wrapped.__r18LazyWrapped=true;window[name]=wrapped;
