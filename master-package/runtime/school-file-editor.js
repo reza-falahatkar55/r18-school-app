@@ -6,25 +6,40 @@ var pages=[], originals=[], current=0, tool='crop', drag=null, cropBox=null, tex
 var SFE_SCHOOL_LOGO_DATA_URL='';
 function ensureLogoImage(cb){
  var name=activeSchoolLogoName(),year=activeSchoolLogoYear(),key=name+'|'+year;
- if(logoImage&&logoImage.complete&&logoImage.dataset&&logoImage.dataset.schoolLogoKey===key){cb&&cb(logoImage);return;}
+ if(logoImage&&logoImage.complete&&logoImage.naturalWidth>0&&logoImage.dataset&&logoImage.dataset.schoolLogoKey===key){cb&&cb(logoImage);return;}
  var config=window.DASTYAR_CONFIG||window.DASTYAR_SCHOOL_CONFIG||{};
  var basePath=String((config.deployment||{}).basePath||'/');
  if(basePath.charAt(basePath.length-1)!=='/')basePath+='/';
- var assetUrl=basePath+'assets/school-crest-approved%20(1).webp?v=20261216-original-art-v1';
- var safeName=String(name).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c];});
- var safeYear=String(year).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c];});
- var safeAsset=assetUrl.replace(/&/g,'&amp;').replace(/"/g,'&quot;');
- var nameSize=name.length>28?30:(name.length>20?36:42);
- var dynamic='<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1254" height="1254" viewBox="0 0 1254 1254">'+
-  '<image href="'+safeAsset+'" xlink:href="'+safeAsset+'" x="0" y="0" width="1254" height="1254" preserveAspectRatio="none"/>'+
-  '<defs><path id="schoolNameArc" d="M370 128 Q660 -42 950 128"/></defs>'+
-  (safeName?'<text font-family="Vazirmatn,Tahoma,sans-serif" font-size="'+nameSize+'" font-weight="800" letter-spacing="1" fill="#fffdf0" stroke="#173d20" stroke-width="5" paint-order="stroke" text-anchor="middle"><textPath href="#schoolNameArc" xlink:href="#schoolNameArc" startOffset="50%" text-anchor="middle" direction="rtl" unicode-bidi="plaintext">مدرسه '+safeName+'</textPath></text>':'')+
-  '<text x="627" y="1082" text-anchor="middle" direction="rtl" unicode-bidi="plaintext" font-family="Vazirmatn,Tahoma,sans-serif" font-size="43" font-weight="800" fill="#092f62" stroke="#fff1bd" stroke-width="1.5" paint-order="stroke">سال تحصیلی'+(safeYear?' '+safeYear:'')+'</text>'+
-  '</svg>';
- var blob=new Blob([dynamic],{type:'image/svg+xml;charset=utf-8'}),objectUrl=URL.createObjectURL(blob),im=new Image();
- im.onload=function(){URL.revokeObjectURL(objectUrl);im.dataset.schoolLogoKey=key;logoImage=im;cb&&cb(im);};
- im.onerror=function(){URL.revokeObjectURL(objectUrl);say('ساخت لوگوی مدرسه ناموفق بود.');};
- im.src=objectUrl;
+ // Load the approved WebP as a normal same-origin image. External images inside
+ // SVGs loaded through Blob URLs are blocked by browsers, which caused the blank logo.
+ var assetUrl=new URL(basePath+'assets/school-crest-approved%20(1).webp?v=20261216-original-art-v2',window.location.origin).href;
+ var base=new Image();
+ base.onload=function(){
+  try{
+   var c=document.createElement('canvas');c.width=base.naturalWidth||1254;c.height=base.naturalHeight||1254;
+   var x=c.getContext('2d');x.drawImage(base,0,0,c.width,c.height);
+   var scale=c.width/1254;
+   var nameSize=(name.length>28?30:(name.length>20?36:42))*scale;
+   // Name follows a high arch above the flag, without covering the flag itself.
+   x.save();x.shadowColor='rgba(12,45,24,.9)';x.shadowBlur=4*scale;x.shadowOffsetY=2*scale;
+   drawArcText(x,'مدرسه '+name,627*scale,508*scale,478*scale,nameSize,'#fffdf0',true,'Vazirmatn, Tahoma, sans-serif');
+   x.restore();
+   // The ribbon remains part of the original artwork; only its text is overlaid.
+   x.save();x.direction='rtl';x.textAlign='center';x.textBaseline='middle';
+   x.font='bold '+(43*scale)+'px Vazirmatn, Tahoma, sans-serif';
+   x.lineJoin='round';x.lineWidth=3*scale;x.strokeStyle='#b77916';x.fillStyle='#092f62';
+   var ribbonText='سال تحصیلی'+(year?' '+year:'');
+   x.strokeText(ribbonText,627*scale,1082*scale);
+   x.fillText(ribbonText,627*scale,1082*scale);
+   x.restore();
+   var result=new Image();
+   result.onload=function(){result.dataset.schoolLogoKey=key;logoImage=result;cb&&cb(result);};
+   result.onerror=function(){say('ساخت تصویر لوگوی مدرسه ناموفق بود.');};
+   result.src=c.toDataURL('image/png');
+  }catch(err){say('پردازش تصویر لوگو ناموفق بود: '+(err&&err.message||err));}
+ };
+ base.onerror=function(){say('تصویر اصلی لوگو بارگذاری نشد؛ مسیر فایل تصویر بررسی شود.');};
+ base.src=assetUrl;
 }
 function say(t){status.textContent=t;}
 function loadScript(url, test){return new Promise(function(resolve,reject){if(test()){resolve();return;}var old=document.querySelector('script[data-sfe-src="'+url+'"]');if(old){old.addEventListener('load',resolve,{once:true});old.addEventListener('error',reject,{once:true});return;}var s=document.createElement('script');s.src=url;s.async=true;s.dataset.sfeSrc=url;s.onload=resolve;s.onerror=function(){reject(new Error('کتابخانه از اینترنت بارگذاری نشد. اتصال اینترنت را بررسی کنید.'));};document.head.appendChild(s);});}
