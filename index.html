@@ -10385,7 +10385,8 @@ async function persistPendingSchoolDocumentLocally(row){
  row.pending_upload=true;row.sync_status='pending_upload';
  cache.documents=cache.documents||[];
  cache.documents=cache.documents.filter(function(x){return String(x.id)!==String(row.id);});
- cache.documents.unshift(Object.assign({},row));
+ var cacheRow=Object.assign({},row,{local_archive_available:true});delete cacheRow.local_archive_data_url;
+ cache.documents.unshift(cacheRow);
  if(!window.dastyarDocumentArchive||typeof window.dastyarDocumentArchive.put!=='function')
   throw new Error('آرشیو محلی فایل در دسترس نیست؛ فایل در صف تأییدنشده باقی نماند.');
  await window.dastyarDocumentArchive.put(Object.assign({},row));
@@ -10475,15 +10476,17 @@ async function uploadSchoolDocument(){
      if(!verify||verify.error||!Array.isArray(verify.data)||!verify.data.some(function(x){return String(x.id)===String(id)&&String(x.storage_path||'')===String(path);}))throw new Error((verify&&verify.error&&verify.error.message)||'رکورد فایل در فهرست سرور تأیید نشد');
     }catch(e){serverOk=false;serverError=e.message||String(e);activateDocumentLocalOnlyOnServerFailure(e);}
    }
-   if(serverOk&&queued&&!dataUrl){
-    try{dataUrl=await readSchoolDocumentAsDataUrl(f);}catch(readErr){serverOk=false;serverError=readErr.message||String(readErr);}
+   if(serverOk&&!dataUrl){
+    try{dataUrl=await readSchoolDocumentAsDataUrl(f);}catch(readErr){console.warn('نسخه آفلاین این فایل ذخیره نشد؛ نسخه سرور موجود است.',readErr);}
    }
    if(serverOk){
     row.pending_upload=!!queued; row.sync_status=queued?'pending_upload':'synced';
     const archivedRow=Object.assign({},row);
     if(dataUrl)archivedRow.local_archive_data_url=dataUrl;
     try{
-     cache.documents=(cache.documents||[]).map(function(x){return String(x.id)===String(id)?Object.assign({},x,archivedRow):x;});
+     const cacheRow=Object.assign({},archivedRow,{local_archive_available:!!dataUrl});
+     delete cacheRow.local_archive_data_url;
+     cache.documents=(cache.documents||[]).map(function(x){return String(x.id)===String(id)?cacheRow:x;});
      if(window.dastyarDocumentArchive)await window.dastyarDocumentArchive.put(archivedRow);
      if(queued&&window.DastyarOffline&&DastyarOffline.putPendingDocument)await DastyarOffline.putPendingDocument(archivedRow);
      if(!queued&&window.DastyarOffline&&DastyarOffline.removePendingDocument)await DastyarOffline.removePendingDocument(id);
@@ -15683,15 +15686,19 @@ window.printSchoolDocument=function(url,kind,name){
  function transact(mode,fn){return openDB().then(function(db){return new Promise(function(resolve,reject){var tx=db.transaction(STORE,mode),st=tx.objectStore(STORE),result;try{result=fn(st);}catch(e){reject(e);return;}tx.oncomplete=function(){db.close();resolve(result);};tx.onerror=function(){db.close();reject(tx.error||new Error('ذخیره آرشیو ناموفق بود'));};tx.onabort=function(){db.close();reject(tx.error||new Error('عملیات آرشیو لغو شد'));};});});}
  function put(row){if(!row||!row.id)return Promise.resolve();return transact('readwrite',function(st){st.put(row);});}
  function all(){return openDB().then(function(db){return new Promise(function(resolve,reject){var tx=db.transaction(STORE,'readonly'),r=tx.objectStore(STORE).getAll();r.onsuccess=function(){resolve(r.result||[]);};r.onerror=function(){reject(r.error);};tx.oncomplete=function(){db.close();};});});}
+ function get(id){return openDB().then(function(db){return new Promise(function(resolve,reject){var tx=db.transaction(STORE,'readonly'),r=tx.objectStore(STORE).get(String(id));r.onsuccess=function(){resolve(r.result||null);};r.onerror=function(){reject(r.error||new Error('خواندن فایل از آرشیو محلی ناموفق بود'));};tx.oncomplete=function(){db.close();};});});}
  function del(id){return transact('readwrite',function(st){st.delete(String(id));});}
- window.dastyarDocumentArchive={put:put,all:all,delete:del};
+ window.dastyarDocumentArchive={put:put,all:all,get:get,delete:del};
  async function getSchoolDocumentLocalSource(id){
   var rows=(window.cache&&Array.isArray(cache.documents))?cache.documents:[];
-  var row=rows.find(function(item){return item&&String(item.id)===String(id);});
+  var row=rows.find(function(item){return item&&String(item.id)===String(id);})||null;
+  var archived=null;
+  try{if(window.dastyarDocumentArchive&&typeof window.dastyarDocumentArchive.get==='function')archived=await window.dastyarDocumentArchive.get(id);}catch(e){console.warn('خواندن آرشیو فایل ناموفق بود؛ مسیر آنلاین بررسی می‌شود.',e);}
+  if(!row&&archived)row=archived;
   if(!row)throw new Error('رکورد فایل مدرسه پیدا نشد.');
-  var local=String(row.local_archive_data_url||'');
+  var local=String(row.local_archive_data_url||(archived&&archived.local_archive_data_url)||'');
   if(!local&&String(row.file_url||'').indexOf('data:')===0)local=String(row.file_url);
-  if(local.indexOf('data:')===0)return {row:row,url:local,cached:true};
+  if(local.indexOf('data:')===0)return {row:Object.assign({},row,{local_archive_available:true}),url:local,cached:true};
   if(!navigator.onLine||window.isOffline)throw new Error('این فایل قبلاً روی این گوشی ذخیره نشده است؛ برای دریافت اولیه آن اینترنت لازم است.');
   var remote=String(row.file_url||'');
   if(!remote)throw new Error('لینک دریافت فایل موجود نیست.');
@@ -15706,9 +15713,10 @@ window.printSchoolDocument=function(url,kind,name){
   var updated=Object.assign({},row,{local_archive_data_url:dataUrl,local_archive_saved_at:new Date().toISOString()});
   try{
    await put(updated);
-   if(window.cache&&Array.isArray(cache.documents))cache.documents=cache.documents.map(function(item){return String(item.id)===String(id)?updated:item;});
-   try{if(window.DastyarOffline&&typeof DastyarOffline.saveSnapshot==='function')await DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache)));}catch(snapshotError){console.warn('ذخیره نسخه محلی فایل در snapshot ناموفق بود؛ آرشیو فایل حفظ شد.',snapshotError);}
-   return {row:updated,url:dataUrl,cached:true};
+   var light=Object.assign({},row,{local_archive_available:true,local_archive_saved_at:updated.local_archive_saved_at});
+   delete light.local_archive_data_url;
+   if(window.cache&&Array.isArray(cache.documents))cache.documents=cache.documents.map(function(item){return String(item.id)===String(id)?light:item;});
+   return {row:light,url:dataUrl,cached:true};
   }catch(storageError){
    console.warn('ذخیره نسخه محلی فایل ناموفق بود؛ فایل آنلاین همچنان قابل استفاده است.',storageError);
    return {row:row,url:remote,cached:false};
@@ -15752,22 +15760,6 @@ window.printSchoolDocument=function(url,kind,name){
   catch(error){if(typeof toast==='function')toast(error&&error.message||'آماده‌سازی فایل برای ویرایش ناموفق بود.');}
  };
 
- var originalUpload=window.uploadSchoolDocument;
- if(typeof originalUpload==='function')window.uploadSchoolDocument=async function(){
-  var input=document.getElementById('doc-file'),file=input&&input.files&&input.files[0],data='';
-  if(file){try{data=await new Promise(function(resolve,reject){var r=new FileReader();r.onload=function(){resolve(r.result);};r.onerror=function(){reject(r.error);};r.readAsDataURL(file);});}catch(e){}}
-  var result=await originalUpload.apply(this,arguments);
-  try{
-   if(file&&data){
-    var list=(window.cache&&Array.isArray(cache.documents))?cache.documents:[];
-    var targetId=String(window.__lastUploadedDocumentId||'');
-    var row=list.find(function(x){return targetId&&String(x.id)===targetId;});
-    if(!row)row=list.filter(function(x){return x.file_name===file.name&&String(x.teacher_username||'')===String(window.user&&user.username||'');}).sort(function(a,b){return String(b.uploaded_at||'').localeCompare(String(a.uploaded_at||''));})[0];
-    if(row)await put(Object.assign({},row,{local_archive_data_url:data,local_archive_saved_at:new Date().toISOString()}));
-   }
-  }catch(e){console.warn('Document local archive could not be saved',e);if(typeof toast==='function')toast('فایل ارسال شد، اما پشتیبان محلی ذخیره نشد؛ فضای مرورگر را بررسی کنید.');}
-  return result;
- };
  var originalLoad=window.loadSchoolDocuments;
  if(typeof originalLoad==='function')window.loadSchoolDocuments=async function(){
   async function mergeArchive(){
@@ -15779,9 +15771,15 @@ window.printSchoolDocument=function(url,kind,name){
     cache.documents=cache.documents.filter(function(a){return !deletedNow.includes(String(a.id));});
     archived.forEach(function(a){
      var i=cache.documents.findIndex(function(x){return String(x.id)===String(a.id);});
-     var localRow=Object.assign({},a,{file_url:a.local_archive_data_url||a.file_url});
+     var localRow=Object.assign({},a,{local_archive_available:!!a.local_archive_data_url});
+     delete localRow.local_archive_data_url;
      if(i<0)cache.documents.push(localRow);
-     else if(a.local_archive_data_url)cache.documents[i]=Object.assign({},cache.documents[i],{local_archive_data_url:a.local_archive_data_url,file_url:a.local_archive_data_url});
+     else{
+      var current=cache.documents[i];
+      if(a.local_archive_data_url){current.local_archive_available=true;current.local_archive_saved_at=a.local_archive_saved_at||current.local_archive_saved_at;}
+      if(a.pending_upload){current.pending_upload=true;current.sync_status='pending_upload';}
+      delete current.local_archive_data_url;
+     }
     });
    }
    return archived;
