@@ -13,6 +13,19 @@ if (open < 0 || tagEnd < 0 || close < 0) throw new Error('Could not isolate offl
 const script = html.slice(tagEnd + 1, close);
 new vm.Script(script, { filename: 'index-offline-auth.js' });
 
+// Logging out must preserve the reusable tenant launch context without marking
+// the next app-shell navigation as an OIDC/auth callback that bypasses the worker.
+{
+  const logoutStart = html.indexOf('async function doLogout(){');
+  const logoutEnd = html.indexOf('\nfunction go(p){', logoutStart);
+  if (logoutStart < 0 || logoutEnd < 0) throw new Error('Could not isolate logout flow');
+  const logout = html.slice(logoutStart, logoutEnd);
+  if (!logout.includes("target.searchParams.set('r18_tenant_context','1');")) throw new Error('Logout must preserve the validated tenant context');
+  if (logout.includes("target.searchParams.set('r18_auth_return','1');")) throw new Error('Logout must not use the auth-return bypass marker');
+  if (!html.includes("params.get('r18_tenant_context')==='1'")) throw new Error('Tenant context marker is not restored before app boot');
+}
+
+
 // A successful password verification must complete the dashboard transition
 // in the same login flow, not wait solely for SIGNED_IN.
 {
@@ -273,7 +286,8 @@ console.log('Offline password verifier, tenant/role binding, device-profile mark
   if (!sw.includes('var DASTYAR_NATIVE_IDB_OPEN = self.indexedDB && self.indexedDB.open.bind(self.indexedDB);')) {
     throw new Error('Service worker must retain native IndexedDB before the shared config runtime wraps it');
   }
-  if (!sw.includes("var CACHE = CACHE_PREFIX + 'v65';")) throw new Error('Service worker cache version was not advanced');
+  if (!sw.includes("var CACHE = CACHE_PREFIX + 'v66';")) throw new Error('Service worker cache version was not advanced');
+  if (!sw.includes('self.navigator.onLine === false') || !sw.includes('getCachedShellOrUnavailable(shellPageKey)')) throw new Error('Offline app-shell navigation must use the school cache immediately when offline');
   const start = sw.indexOf('function openSharedInboxDB(tenantKey)');
   const end = sw.indexOf('async function handleSharedInboxPost', start);
   if (start < 0 || end < 0) throw new Error('Tenant-scoped service-worker inbox helper is missing');

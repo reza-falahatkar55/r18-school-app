@@ -4,7 +4,7 @@ var DASTYAR_NATIVE_IDB_OPEN = self.indexedDB && self.indexedDB.open.bind(self.in
 var DASTYAR_CONFIG = self.DASTYAR_SCHOOL_CONFIG_API.activate();
 var SCHOOL_ID = DASTYAR_CONFIG.school.id;
 var CACHE_PREFIX = 'dastyar-shell-' + SCHOOL_ID + '-';
-var CACHE = CACHE_PREFIX + 'v65';
+var CACHE = CACHE_PREFIX + 'v66';
 var BASE = DASTYAR_CONFIG.deployment.basePath;
 
 
@@ -302,6 +302,14 @@ self.addEventListener('fetch', function (event) {
   if (event.request.mode === 'navigate' &&
       (requestUrl.pathname === BASE || requestUrl.pathname === BASE + 'index.html')) {
     var shellPageKey = BASE + 'index.html';
+    // In airplane mode, do not spend the network timeout before opening the
+    // already-warmed, school-scoped app shell from CacheStorage.
+    if (self.navigator && self.navigator.onLine === false) {
+      event.respondWith(getCachedShellOrUnavailable(shellPageKey).then(function (cached) {
+        return cached || navigationUnavailableResponse();
+      }));
+      return;
+    }
     event.respondWith(fetchNavigationWithTimeout(event.request, 8000).then(function (response) {
       if (response && response.ok) {
         var backgroundCacheWrite = caches.open(CACHE).then(function (shellCache) {
