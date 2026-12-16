@@ -22,4 +22,4 @@ jobs:
         with:
           node-version: 22
       - name: Run offline and Supabase read-budget tests
-        run: node --test tests/*.test.mjs
+        run: node --check sw.js && node --check school-config.js && node --test tests/*.test.mjs
