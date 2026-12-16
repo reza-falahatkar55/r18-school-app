@@ -1,8 +1,10 @@
 importScripts('./school-config.js', './master-package/runtime/school-config-runtime.js');
+// Keep the native IndexedDB opener before the shared worker runtime wraps storage names.
+var DASTYAR_NATIVE_IDB_OPEN = self.indexedDB && self.indexedDB.open.bind(self.indexedDB);
 var DASTYAR_CONFIG = self.DASTYAR_SCHOOL_CONFIG_API.activate();
 var SCHOOL_ID = DASTYAR_CONFIG.school.id;
 var CACHE_PREFIX = 'dastyar-shell-' + SCHOOL_ID + '-';
-var CACHE = CACHE_PREFIX + 'v63';
+var CACHE = CACHE_PREFIX + 'v64';
 var BASE = DASTYAR_CONFIG.deployment.basePath;
 
 
@@ -50,9 +52,20 @@ self.addEventListener('activate', function (event) {
   );
 });
 
-function openSharedInboxDB() {
+function openSharedInboxDB(tenantKey) {
   return new Promise(function(resolve, reject) {
-    var req = indexedDB.open('dastyar_shared_inbox_pending', 1);
+    tenantKey = String(tenantKey || '').trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9-]{2,62}$/.test(tenantKey)) {
+      reject(new Error('School key is invalid; refusing to open a shared inbox.'));
+      return;
+    }
+    if (typeof DASTYAR_NATIVE_IDB_OPEN !== 'function') {
+      reject(new Error('Native IndexedDB is unavailable.'));
+      return;
+    }
+    // Match the exact per-school name installed by school-config-runtime.js in app pages.
+    var databaseName = 'dastyar-' + tenantKey + '--dastyar_shared_inbox_pending';
+    var req = DASTYAR_NATIVE_IDB_OPEN(databaseName, 1);
     req.onupgradeneeded = function() {
       var db = req.result;
       if (!db.objectStoreNames.contains('items')) db.createObjectStore('items', { keyPath: 'id' });
@@ -63,10 +76,17 @@ function openSharedInboxDB() {
 }
 async function handleSharedInboxPost(request) {
   var requestUrl = new URL(request.url);
+  var tenantKey = String(requestUrl.searchParams.get('school') || '').trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{2,62}$/.test(tenantKey)) {
+    return new Response('شناسه مدرسه در لینک اشتراک‌گذاری معتبر نیست.', {
+      status: 400,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }
+    });
+  }
   var form = await request.formData();
   var files = form.getAll('files').filter(function(x) { return x instanceof File && x.size > 0; });
   if (!files.length) files = form.getAll('file').filter(function(x) { return x instanceof File && x.size > 0; });
-  var db = await openSharedInboxDB();
+  var db = await openSharedInboxDB(tenantKey);
   try {
     if (files.length) {
       await new Promise(function(resolve, reject) {
@@ -75,6 +95,7 @@ async function handleSharedInboxPost(request) {
         files.forEach(function(file) {
           store.put({
             id: 'share-' + Date.now() + '-' + Math.random().toString(36).slice(2),
+            tenantKey: tenantKey,
             file: file,
             title: String(form.get('title') || '').slice(0, 240),
             text: String(form.get('text') || '').slice(0, 1000),
@@ -91,11 +112,8 @@ async function handleSharedInboxPost(request) {
     db.close();
   }
   var redirectUrl = new URL(BASE + '?shared=1', self.location.origin);
-  var tenantKey = String(requestUrl.searchParams.get('school') || '').trim().toLowerCase();
-  if (/^[a-z0-9][a-z0-9-]{2,62}$/.test(tenantKey)) {
-    redirectUrl.searchParams.set('source', 'pwa');
-    redirectUrl.searchParams.set('school', tenantKey);
-  }
+  redirectUrl.searchParams.set('source', 'pwa');
+  redirectUrl.searchParams.set('school', tenantKey);
   return Response.redirect(redirectUrl.href, 303);
 }
 
