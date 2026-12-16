@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-const sql = fs.readFileSync('supabase/migrations/20261217120000_r18_table_scoped_sync_cursors.sql', 'utf8');
+const sql = fs.readFileSync('supabase/migrations/20261216204758_r18_table_scoped_sync_cursors.sql', 'utf8');
 
 test('table watermark RPC authenticates a scoped sync token and returns the tenant pulse', () => {
   assert.match(sql, /FUNCTION public\.get_sa_sync_table_watermarks\(p_token text\)/);
