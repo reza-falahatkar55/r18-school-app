@@ -62,6 +62,7 @@ function openSharedInboxDB() {
   });
 }
 async function handleSharedInboxPost(request) {
+  var requestUrl = new URL(request.url);
   var form = await request.formData();
   var files = form.getAll('files').filter(function(x) { return x instanceof File && x.size > 0; });
   if (!files.length) files = form.getAll('file').filter(function(x) { return x instanceof File && x.size > 0; });
@@ -89,7 +90,13 @@ async function handleSharedInboxPost(request) {
   } finally {
     db.close();
   }
-  return Response.redirect(new URL(BASE + '?shared=1', self.location.origin).href, 303);
+  var redirectUrl = new URL(BASE + '?shared=1', self.location.origin);
+  var tenantKey = String(requestUrl.searchParams.get('school') || '').trim().toLowerCase();
+  if (/^[a-z0-9][a-z0-9-]{2,62}$/.test(tenantKey)) {
+    redirectUrl.searchParams.set('source', 'pwa');
+    redirectUrl.searchParams.set('school', tenantKey);
+  }
+  return Response.redirect(redirectUrl.href, 303);
 }
 
 function cacheSuccessfulResponse(cache, request, response) {
