@@ -256,7 +256,7 @@ test('healthy Realtime plus Delta suppresses legacy full-table active-section po
   const end = html.indexOf('async function reloadDastyarTables(tables)', start);
   assert.ok(start >= 0 && end > start);
   const section = html.slice(start, end);
-  assert.ok(section.includes("if(!force&&!Array.isArray(requestedTables)&&__dastyarRealtimeSubscribed&&window.__dastyarDeltaSyncReady&&!(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen()))return false;"), 'healthy Realtime should replace the legacy full-table polling path');
+  assert.ok(section.includes("if(!force&&!Array.isArray(requestedTables)&&__dastyarRealtimeSubscribed&&window.__dastyarDeltaSyncReady&&!(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen())){queueDastyarMinimalRealtimeSync();return true;}"), 'healthy Realtime should route the fallback through the coalesced Delta queue instead of full-table REST reads');
   assert.match(section, /if\(Array\.isArray\(requestedTables\)\)/, 'explicit table refreshes must remain available');
   assert.match(section, /__dastyarIsDeltaCircuitOpen/, 'the legacy fallback must remain available when Delta circuit is open');
 });
