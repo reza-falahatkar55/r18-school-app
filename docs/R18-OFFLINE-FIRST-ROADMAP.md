@@ -46,7 +46,8 @@ Date: 2026-12-16
 - The existing Realtime fallback polls the small pulse row at different intervals for manager and teacher. The exact read cost and any safe reduction must be measured before changing it.
 - The current live app's offline behavior is still partial: first online login is required, password-based offline login was missing, and some direct-fetch/file/feature flows still need an explicit audit.
 - The private mother main is an older snapshot at commit 0506c820981f2a5f2994d13d4bd56049e7394935; its source-import/version.json reports 2026.10.28.54. It must not be used as a whole-app replacement for v79.
-- The mother app has IndexedDB-backed DastyarOffline queue, local snapshot restore, local-only mode, and a manual offline teacher-pack export/import path. These are candidate capabilities to compare; v79 already contains several of the same capabilities.
+- The private mother root index also contains the persistent delta-sync client, IndexedDB-backed DastyarOffline queue, local snapshot restore, local-only mode, and manual offline teacher-pack export/import. These capabilities are already present in v79; no whole-file or duplicate migration port is needed.
+- The private mother service worker is older (cache generation v43) than the live v79 service worker (v63). Do not copy the mother service worker over the live one.
 
 ## First implementation milestone
 - Draft PR: https://github.com/reza-falahatkar55/r18-school-app/pull/17
@@ -56,8 +57,9 @@ Date: 2026-12-16
 - Offline credential lease is 14 days and is renewed only after a successful online credential login.
 - When internet returns after offline login, queued writes, attendance, documents, and delta sync remain blocked until the saved Supabase session is refreshed and get_school_user_context confirms the same tenant, account, and role. A transient server outage preserves the queue; a definitive membership/auth denial removes that local credential and returns to login.
 - Existing online direct-login endpoint, UI, owner panel, school creation, account creation, routes, database schema, and RLS were not changed.
-- Automated checks passed on run 49827068965, including inline-script syntax, PBKDF2 verifier behavior, wrong-password rejection, tenant/role mismatch rejection, incomplete-snapshot rejection, lease expiry, successful reconnect validation, transient-outage queue gating, revoked-membership cleanup, and existing v79 PWA/branding checks.
+- Automated checks passed on run 49827656853 and the corresponding pull-request run 49827640148, including inline-script syntax, PBKDF2 verifier behavior, wrong-password rejection, tenant/role mismatch rejection, incomplete-snapshot rejection, lease expiry, successful reconnect validation, transient-outage queue gating, revoked-membership cleanup, reconnect on app resume, and existing v79 PWA/branding checks.
 - This remains a draft and is not merged or published. Real Android/PWA airplane-mode and server-down testing is still required.
+- The private mother repository's package workflow had all syntax, regression, and Edge Function checks pass, but its final live Pages service-worker content assertion failed despite HTTP 200. This is a stale expectation against the newer live v79 service worker, consistent with the identified mother/live source drift; it is not evidence that the v79 app itself is down.
 
 ## Backups
 - Live repository backup branch: backup/pre-offline-first-20261216 at v79 commit e2d579d688499060be7cf7611acf35d3f0f56f6e.
