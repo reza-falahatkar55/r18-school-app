@@ -47,7 +47,7 @@ jobs:
           const sw = fs.readFileSync('sw.js', 'utf8');
           if (!sw.includes("var CACHE = CACHE_PREFIX + 'v58';")) throw new Error('Service worker cache version mismatch');
           if (!sw.includes("redirectUrl.searchParams.set('school', tenantKey)")) throw new Error('Share target does not preserve the selected school');
-          for (const token of ["const CURRENT_VERSION = '2026.12.16.73'", "r18_update", "dastyar_update_seen_v2_", "دریافت و اعمال نسخه جدید"]) {
+          for (const token of ["const CURRENT_VERSION = '2026.12.16.74'", "r18_update", "dastyar_update_seen_v2_", "دریافت و اعمال نسخه جدید"]) {
             if (!html.includes(token)) throw new Error('Missing update-flow token: ' + token);
           }
           const editor = fs.readFileSync('master-package/runtime/school-file-editor.js', 'utf8');
