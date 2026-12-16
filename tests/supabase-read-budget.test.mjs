@@ -1,0 +1,168 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const html = fs.readFileSync('index.html', 'utf8');
+
+test('offline attendance baseline never attempts a Supabase request', () => {
+  const start = html.indexOf('async function fetchAllAttendanceRows(');
+  assert.notEqual(start, -1, 'attendance loader must exist');
+  const offlineStart = html.indexOf('if(!navigator.onLine || window.isOffline){', start);
+  const onlineStart = html.indexOf('const classScope=', offlineStart);
+  assert.ok(offlineStart > start && onlineStart > offlineStart, 'offline and online paths must remain separate');
+  const offline = html.slice(offlineStart, onlineStart);
+  assert.match(offline, /useLocalAttendanceSnapshot\(/);
+  assert.doesNotMatch(offline, /sb\.from\(/, 'offline path must not issue REST reads');
+});
+
+test('hydrated document list uses tenant-scoped Delta cache instead of full list reads', () => {
+  const start = html.indexOf('async function loadSchoolDocuments(');
+  assert.notEqual(start, -1, 'document loader must exist');
+  const readyStart = html.indexOf('var deltaDocumentCacheReady=!!(', start);
+  const localStart = html.indexOf('var localCacheOnly=!!(', readyStart);
+  const branchStart = html.indexOf('if(localCacheOnly){', localStart);
+  const networkStart = html.indexOf("else if(typeof sb!=='undefined'&&sb&&navigator.onLine&&!window.isOffline){", branchStart);
+  assert.ok(readyStart > start && localStart > readyStart && branchStart > localStart && networkStart > branchStart);
+  const ready = html.slice(readyStart, localStart);
+  assert.match(ready, /window\.__dastyarDeltaSyncReady/);
+  assert.match(ready, /dastyar_delta_docs_hydrated_v1/);
+  assert.match(ready, /currentSchoolTenantId\(\)/, 'cache identity must include tenant');
+  assert.match(ready, /Array\.isArray\(cache\.documents\)/);
+  const localBranch = html.slice(branchStart, networkStart);
+  assert.match(localBranch, /data=\(cache\.documents\|\|\[\]\)\.slice\(\)/);
+  assert.match(localBranch, /__dastyarIsDeltaCircuitOpen/, 'Delta outage must retain local cache rather than force a full read');
+  const localCondition = html.slice(localStart, branchStart);
+  assert.match(localCondition, /!forceServerRefresh/, 'explicit refresh must bypass the local-only path');
+  assert.match(html.slice(networkStart, networkStart + 1800), /sb\.from\('sa_documents'\)/, 'full fetch remains available for initial hydration and explicit recovery');
+  assert.match(html, /loadSchoolDocuments\(true\)/, 'manual refresh control must remain available');
+});
+
+test('document and photo cache scopes include the active tenant', () => {
+  const scope = "String(currentSchoolTenantId()||'')+'|'+String(user&&user.role||'')+'|'+String(user&&(user.username||user.full_name)||'')";
+  assert.ok(html.includes(scope), 'document cache scope must include tenant, role and user');
+  assert.ok(html.includes("var photoScope=String(currentSchoolTenantId()||'')+'|'+String(user.role||'')+'|'+String(user.username||user.full_name||''),savedPhotoScope='',savedPhotoCacheScope='';"));
+});
+
+test('manager attendance reuses authoritative Delta cache after baseline', () => {
+  const start = html.indexOf('async function refreshManagerAttendanceFromServer(');
+  const fastPath = html.indexOf('if(window.__dastyarDeltaSyncReady&&!deltaCircuitOpen&&!forceServerRefresh){', start);
+  const query = html.indexOf("var query=sb.from('sa_attendance')", start);
+  assert.ok(start !== -1 && fastPath > start && query > fastPath);
+  const fast = html.slice(fastPath, query);
+  assert.match(fast, /return true;/);
+  assert.match(fast, /refreshDash\(\)/);
+  assert.match(html.slice(start, fastPath), /forceServerRefresh/);
+});
+
+test('manager attendance class/date changes check Delta before fallback reads', () => {
+  const start = html.indexOf('async function loadAttendance(skipServerReload)');
+  const manager = html.indexOf("if(user&&(user.role==='admin'||user.role==='manager')&&navigator.onLine&&!window.isOffline&&typeof refreshManagerAttendanceFromServer==='function'){", start);
+  const delta = html.indexOf("window.__dastyarDeltaSyncNow()", manager);
+  const read = html.indexOf("refreshManagerAttendanceFromServer(date,classId)", manager);
+  assert.ok(start !== -1 && manager > start && delta > manager && read > delta);
+  assert.match(html.slice(manager, read), /__dastyarDeltaSyncReady/);
+});
+
+test('manager class panel reuses tenant baseline and Delta cache', () => {
+  const start = html.indexOf('async function refreshManagerClasses(force)');
+  const fast = html.indexOf('if(!force&&window.__dastyarDeltaSyncReady&&!(window.__dastyarIsDeltaCircuitOpen', start);
+  const network = html.indexOf("var result=await sb.from('sa_classes')", start);
+  assert.ok(start !== -1 && fast > start && network > fast);
+  const fastPath = html.slice(fast, network);
+  assert.match(fastPath, /Array\.isArray\(cache\.classes\)/);
+  assert.match(fastPath, /managerRows=cache\.classes\.slice\(\)/);
+  assert.match(fastPath, /return true;/);
+});
+
+test('Delta keeps its cursor safe when a changed row cannot be read', () => {
+  const start = html.indexOf('async function applyDeltaPage(events)');
+  const end = html.indexOf('async function fetchAuthorizedDeltaPage(after)', start);
+  assert.ok(start !== -1 && end > start);
+  const delta = html.slice(start, end);
+  assert.match(delta, /Delta row is not visible/);
+  assert.match(delta, /cursor retained for safe retry/);
+  assert.match(html.slice(html.indexOf('async function syncDelta()'), html.indexOf('window.__dastyarDeltaSyncNow=syncDelta;')), /setCursor\(cursor\)/);
+});
+
+
+test('cold-start baseline gates the dashboard class loader to prevent duplicate sa_classes reads', () => {
+  const baseline = html.indexOf('// Gate secondary startup refreshes while the first full baseline is being assembled.');
+  const original = html.indexOf('try{full=await originalReload.apply(this,arguments);}', baseline);
+  const manager = html.indexOf('async function refreshManagerClasses(force)');
+  const gate = html.indexOf('if(!force&&window.__dastyarDeltaBaselinePending)', manager);
+  const network = html.indexOf("var result=await sb.from('sa_classes')", manager);
+  assert.ok(baseline >= 0 && original > baseline, 'cold-start baseline must set its gate before reading tables');
+  assert.ok(manager >= 0 && gate > manager && network > gate, 'manager class refresh must stop before issuing a duplicate query');
+  assert.match(html.slice(gate, network), /return false;/, 'without a local class snapshot the duplicate request must be skipped');
+});
+
+test('successful full photo-list metadata is reused for 30 minutes while targeted Delta updates bypass it', () => {
+  const start = html.indexOf('async function refreshStudentPhotosFromServer(');
+  const end = html.indexOf('var studentPhotoRefreshPromise', start);
+  const photo = html.slice(start, end);
+  assert.match(photo, /savedPhotoCacheScope===photoScope/);
+  assert.match(photo, /photoNow-photoCacheAt<1800000/);
+  assert.match(photo, /if\(!targeted&&!forceRefresh&&!migrateLocal/);
+  assert.match(photo, /if\(!targeted&&savedPhotoScope===photoScope&&photoAttempt>0&&photoNow-photoAttempt<300000\)/);
+  assert.match(photo, /studentPhotoJson\('list',targeted\?\{student_ids:targetIds\}:\{\}\)/);
+  assert.match(photo, /dastyar_student_photo_list_cache_scope_v1/);
+});
+
+
+test('teacher Delta sync never selects other teachers user rows outside the self-only RLS policy', () => {
+  const start = html.indexOf('async function applyDeltaPage(events)');
+  const gate = html.indexOf("if(table==='sa_users'&&user&&user.role==='teacher')", start);
+  const ids = html.indexOf('var ids=items.filter', gate);
+  assert.ok(start >= 0 && gate > start && ids > gate);
+  const guard = html.slice(gate, ids);
+  assert.match(guard, /String\(user\.id\|\|''\)/);
+  assert.match(guard, /String\(item\.id\)===ownUserId/);
+  assert.match(guard, /if\(!items\.length\)return;/);
+});
+
+
+test('Delta sa_users reads only the same safe profile columns used by the login baseline', () => {
+  assert.match(html, /sa_users:\{key:'users',pk:'id',select:'tenant_id,id,username,full_name,role,class_ids'\}/);
+  const start = html.indexOf('async function applyDeltaPage(events)');
+  const query = html.indexOf("sb.from(table).select(cfg.select||'*').in(cfg.pk,batch)", start);
+  assert.ok(start >= 0 && query > start, 'Delta fetch must honor the per-table safe projection');
+});
+
+
+test('simultaneous full reloads are coalesced only within the same tenant and user scope', () => {
+  const marker = '<script id="r18-reloadall-singleflight-v1">';
+  const start = html.indexOf(marker);
+  const end = html.indexOf('</script>', start);
+  assert.ok(start >= 0 && end > start, 'single-flight guard must be installed after the existing reload wrappers');
+  const guard = html.slice(start, end);
+  assert.match(guard, /var inFlight=Object\.create\(null\)/);
+  assert.match(guard, /currentSchoolTenantId\(\)/, 'requests must be isolated by active school');
+  assert.match(guard, /active\.id\|\|active\.username/);
+  assert.match(guard, /active\.role/);
+  assert.match(guard, /active\.class_ids/);
+  assert.match(guard, /if\(inFlight\[key\]\)return inFlight\[key\]/);
+  assert.match(guard, /finally\{if\(inFlight\[key\]===request\)delete inFlight\[key\];\}/);
+  assert.match(guard, /if\(!key\)return original\.apply\(this,arguments\)/, 'never coalesce before tenant/user scope is known');
+});
+
+
+test('the 11-table cold-start baseline remains complete and every source is covered by Delta', () => {
+  const reloadStart = html.indexOf('async function reloadAll()');
+  const reloadEnd = html.indexOf('const previous={users:', reloadStart);
+  assert.ok(reloadStart >= 0 && reloadEnd > reloadStart, 'full baseline must remain present');
+  const baseline = html.slice(reloadStart, reloadEnd);
+  const required = [
+    "sb.from('sa_users')", "sb.from('sa_classes')", "sb.from('sa_students')",
+    'fetchAllAttendanceRows()', "sb.from('sa_scores')", "sb.from('sa_competencies')",
+    "sb.from('sa_activities')", "sb.from('sa_evaluations')", "sb.from('sa_discipline')",
+    "sb.from('sa_finance')", "sb.from('sa_student_guidance')"
+  ];
+  for (const source of required) assert.ok(baseline.includes(source), 'missing baseline source: ' + source);
+  const deltaStart = html.indexOf('var TABLES={', html.indexOf('dastyar-persistent-delta-sync-20261205'));
+  const deltaEnd = html.indexOf('\n};', deltaStart);
+  assert.ok(deltaStart >= 0 && deltaEnd > deltaStart, 'Delta table map must remain present');
+  const deltaMap = html.slice(deltaStart, deltaEnd);
+  for (const table of ['sa_users','sa_classes','sa_students','sa_attendance','sa_scores','sa_competencies','sa_activities','sa_evaluations','sa_discipline','sa_finance','sa_student_guidance']) {
+    assert.ok(deltaMap.includes(table + ':'), 'missing Delta mapping: ' + table);
+  }
+});
