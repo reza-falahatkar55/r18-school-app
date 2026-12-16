@@ -4127,6 +4127,84 @@ function togglePasswordVisibility(inputId,button){
   button.innerHTML=showing?"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 3l18 18\"/><path d=\"M10.6 10.6a2 2 0 0 0 2.8 2.8\"/><path d=\"M9.9 5.2A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a15.7 15.7 0 0 1-3.1 3.8\"/><path d=\"M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7c1.2 0 2.3-.2 3.3-.6\"/></svg>":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/></svg>";
   button.setAttribute('aria-label',showing?'مخفی‌کردن رمز عبور':'نمایش رمز عبور');
 }
+async function r18OfflineAuthDeviceId(){
+  const key='r18_offline_device_id_v1';
+  let id='';
+  try{id=String(localStorage.getItem(key)||'');}catch(e){}
+  if(id)return id;
+  if(!window.crypto||!crypto.getRandomValues)throw new Error('شناسه امن این دستگاه در دسترس نیست.');
+  const bytes=crypto.getRandomValues(new Uint8Array(24));
+  id=Array.from(bytes).map(function(x){return x.toString(16).padStart(2,'0');}).join('');
+  localStorage.setItem(key,id);
+  return id;
+}
+function r18OfflineHex(bytes){
+  return Array.from(new Uint8Array(bytes)).map(function(x){return x.toString(16).padStart(2,'0');}).join('');
+}
+async function r18OfflinePasswordDigest(password,saltHex){
+  if(!window.crypto||!crypto.subtle||typeof TextEncoder!=='function')throw new Error('رمزگذاری آفلاین در این مرورگر پشتیبانی نمی‌شود.');
+  const salt=new Uint8Array((String(saltHex).match(/.{2}/g)||[]).map(function(x){return parseInt(x,16);}));
+  if(salt.length!==16)throw new Error('نمک رمز آفلاین معتبر نیست.');
+  const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(String(password)),'PBKDF2',false,['deriveBits']);
+  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:salt,iterations:210000,hash:'SHA-256'},material,256);
+  return r18OfflineHex(bits);
+}
+function r18OfflineConstantTimeEqual(a,b){
+  a=String(a||'');b=String(b||'');
+  if(a.length!==b.length)return false;
+  let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);
+  return diff===0;
+}
+async function r18SaveOfflineCredential(username,password,metadata,tenantId,tenantKey,role){
+  const deviceId=await r18OfflineAuthDeviceId();
+  const safeMetadata={
+    r18_account_id:String(metadata&&metadata.r18_account_id||''),
+    tenant_id:String(metadata&&metadata.tenant_id||''),
+    tenant_key:String(metadata&&metadata.tenant_key||''),
+    role:String(metadata&&metadata.role||''),
+    legacy_user_id:String(metadata&&metadata.legacy_user_id||''),
+    username:String(metadata&&metadata.username||username||''),
+    full_name:String(metadata&&metadata.full_name||username||''),
+    class_ids:Array.isArray(metadata&&metadata.class_ids)?metadata.class_ids.map(String):[]
+  };
+  if(!safeMetadata.r18_account_id||!safeMetadata.legacy_user_id||safeMetadata.tenant_id!==String(tenantId)||safeMetadata.tenant_key!==String(tenantKey)||safeMetadata.role!==String(role))throw new Error('اطلاعات هویت برای ورود آفلاین کامل نیست.');
+  const salt=r18OfflineHex(crypto.getRandomValues(new Uint8Array(16)));
+  const verifier=await r18OfflinePasswordDigest(password,salt);
+  let container={version:1,deviceId:deviceId,records:[]};
+  try{const saved=JSON.parse(localStorage.getItem('r18_offline_auth_v1')||'null');if(saved&&saved.version===1&&saved.deviceId===deviceId&&Array.isArray(saved.records))container=saved;}catch(e){}
+  const accountKey=String(role)+'|'+String(username);
+  container.records=container.records.filter(function(row){return row&&String(row.accountKey||'')!==accountKey;});
+  container.records.push({
+    accountKey:accountKey,username:String(username),role:String(role),
+    tenantId:String(tenantId),tenantKey:String(tenantKey),
+    salt:salt,verifier:verifier,metadata:safeMetadata,
+    savedAt:Date.now(),expiresAt:Date.now()+14*24*60*60*1000
+  });
+  container.records=container.records.slice(-50);
+  localStorage.setItem('r18_offline_auth_v1',JSON.stringify(container));
+}
+async function r18VerifyOfflineCredential(username,password,tenantId,tenantKey,role){
+  try{
+    const deviceId=await r18OfflineAuthDeviceId();
+    const container=JSON.parse(localStorage.getItem('r18_offline_auth_v1')||'null');
+    if(!container||container.version!==1||container.deviceId!==deviceId||!Array.isArray(container.records))return null;
+    const accountKey=String(role)+'|'+String(username);
+    const record=container.records.find(function(row){
+      return row&&String(row.accountKey||'')===accountKey&&String(row.username||'')===String(username)&&String(row.role||'')===String(role)&&String(row.tenantId||'')===String(tenantId)&&String(row.tenantKey||'')===String(tenantKey)&&Number(row.expiresAt)>Date.now();
+    });
+    if(!record||!record.metadata)return null;
+    const snapshot=window.DastyarOffline&&typeof window.DastyarOffline.loadSnapshot==='function'?await window.DastyarOffline.loadSnapshot():null;
+    let localSnapshot=snapshot;
+    if(!localSnapshot){try{localSnapshot=JSON.parse(localStorage.getItem('dastyar_school_snapshot_v1')||'null');}catch(e){}}
+    if(!localSnapshot||!Array.isArray(localSnapshot.users)||!Array.isArray(localSnapshot.classes))return null;
+    const localUser=localSnapshot.users.find(function(row){return row&&String(row.username||'')===String(username)&&String(row.role||'')===String(role);});
+    if(!localUser)return null;
+    const actual=await r18OfflinePasswordDigest(password,record.salt);
+    if(!r18OfflineConstantTimeEqual(actual,record.verifier))return null;
+    return record;
+  }catch(e){console.warn('ورود آفلاین امن در دسترس نیست:',e);return null;}
+}
+
 async function doLogin(){
   const err=document.getElementById('login-error');
   if(err){err.classList.add('hidden');err.textContent='';}
@@ -4157,13 +4235,19 @@ async function doLogin(){
     session=sessionResult&&sessionResult.data&&sessionResult.data.session||null;
   }catch(e){}
 
-  // Every new login, including a login after switching roles, uses the same
-  // credential endpoint and the account's already-linked Auth user.
-  if(username&&password){
-    if(!navigator.onLine){
-      if(err){err.textContent='برای ورود دوباره اتصال اینترنت لازم است.';err.classList.remove('hidden');}
+  // An offline login is allowed only after a successful online login on this
+  // same school/device profile, with a locally cached roster and an unexpired lease.
+  if(username&&password&&!navigator.onLine){
+    const offlineRecord=await r18VerifyOfflineCredential(username,password,expectedTenantId,expectedTenantKey,loginRole);
+    if(!offlineRecord){
+      if(err){err.textContent='ورود آفلاین برای این حساب آماده نیست یا اعتبار آن پایان یافته است؛ پس از اتصال اینترنت یک‌بار وارد شوید.';err.classList.remove('hidden');}
       return;
     }
+    session={expires_at:Math.floor(Number(offlineRecord.expiresAt)/1000),user:{app_metadata:offlineRecord.metadata}};
+  }
+
+  // Every online login continues to use the existing server-verified credential endpoint.
+  if(username&&password&&navigator.onLine){
     const button=document.querySelector('#login-screen .btn.btn-p');
     try{
       if(button)button.disabled=true;
@@ -4201,6 +4285,11 @@ async function doLogin(){
          String(metadata.role||'')!==loginRole){
         await sb.auth.signOut({scope:'local'}).catch(()=>undefined);
         throw new Error('هویت حساب با مدرسه یا پنل انتخاب‌شده مطابقت ندارد.');
+      }
+      try{
+        await r18SaveOfflineCredential(username,password,metadata,expectedTenantId,expectedTenantKey,loginRole);
+      }catch(offlineCredentialError){
+        console.warn('ذخیره اعتبار ورود آفلاین انجام نشد؛ ورود آنلاین همچنان معتبر است.',offlineCredentialError);
       }
       const passwordInput=document.getElementById(loginRole==='admin'?'p-admin':'p-teacher');
       if(passwordInput)passwordInput.value='';
