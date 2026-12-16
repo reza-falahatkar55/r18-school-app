@@ -181,7 +181,7 @@ test('deferred tables are hydrated only when their feature loader is opened', ()
   assert.match(lazy, /state\.hydrated\.push\(table\)/);
   assert.match(lazy, /cache\[key\]=result\.data/);
   assert.match(lazy, /if\(user\.role==='teacher'\)/);
-  for (const loader of ["r18WrapLazyLoader('loadFinance',['sa_finance'])","r18WrapLazyLoader('loadEvals',['sa_scores','sa_competencies']","r18WrapLazyLoader('loadChartStudents',['sa_scores','sa_competencies']","r18WrapLazyLoader('loadReportStudents',['sa_scores','sa_competencies','sa_finance','sa_student_guidance'])","r18WrapLazyLoader('searchStudentFile',['sa_scores','sa_competencies','sa_finance','sa_student_guidance'])","r18WrapLazyLoader('initMonthlyReportPage',['sa_scores','sa_competencies','sa_finance','sa_student_guidance'])"]) {
+  for (const loader of ["r18WrapLazyLoader('loadFinance',['sa_finance'])","r18WrapLazyLoader('loadEvals',['sa_scores','sa_competencies']","r18WrapLazyLoader('loadChartStudents',['sa_scores','sa_competencies']","r18WrapLazyLoader('loadReportStudents',['sa_scores','sa_competencies','sa_finance','sa_student_guidance'])","r18WrapLazyLoader('openStudentDossier',['sa_scores','sa_competencies','sa_finance','sa_student_guidance'])","r18WrapLazyLoader('initMonthlyReportPage',['sa_scores','sa_competencies','sa_finance','sa_student_guidance'])"]) {
     assert.ok(html.includes(loader), 'missing lazy loader wiring: ' + loader);
   }
 });
@@ -197,4 +197,25 @@ test('per-table watermark is captured before baseline and legacy global Delta ca
   assert.match(html, /var R18_TABLE_STATE_KEY='dastyar_table_sync_state_v1'/);
   assert.match(html, /get_sa_sync_table_watermarks/);
   assert.match(html, /p_cursors:cursors,p_limit_per_table:100/);
+});
+
+test('already hydrated table navigation does not issue repeated table RPCs', () => {
+  const start = html.indexOf('async function ensureR18TableHydrated(table)');
+  const end = html.indexOf('var r18LegacySyncDelta=syncDelta;', start);
+  const section = html.slice(start, end);
+  assert.match(section, /if\(state\.hydrated\.indexOf\(table\)>=0\)return false;/);
+  assert.match(section, /function r18WrapLazyLoader\(name,tables,after\)/);
+  assert.match(section, /var didHydrate=false/);
+  assert.match(section, /if\(didHydrate\)await syncR18TableScopedDelta\(\)/);
+  assert.match(section, /r18WrapLazyLoader\('openStudentDossier'/);
+});
+
+test('table-scoped RPC renews expired sync tokens before retrying', () => {
+  const start = html.indexOf('async function r18TableSyncRpc(');
+  const end = html.indexOf('async function ensureR18TableWatermarks()', start);
+  assert.ok(start >= 0 && end > start);
+  const rpc = html.slice(start, end);
+  assert.match(rpc, /studentPhotoSessionToken=''/);
+  assert.match(rpc, /SYNC_AUTH_\(REQUIRED\|INVALID_OR_EXPIRED\)/);
+  assert.match(rpc, /response=await sb\.rpc\(functionName,payload\)/);
 });
