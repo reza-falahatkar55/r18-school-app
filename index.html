@@ -20888,6 +20888,10 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   if(!isManager()||!sb||!navigator.onLine||window.isOffline)return false;
   var tenantId=managerTenantId();
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tenantId))throw new Error('شناسه امن مدرسه در نشست مدیر معتبر نیست؛ دریافت کلاس‌ها متوقف شد.');
+  if(!force&&window.__dastyarDeltaSyncReady&&!(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen())&&Array.isArray(cache.classes)){
+   // پس از baseline معتبر، فهرست کلاس‌ها از cache همگام‌شده Delta/Realtime خوانده می‌شود؛ query کامل فقط برای force یا بازیابی باقی می‌ماند.
+   managerRows=cache.classes.slice();managerCacheTenantId=tenantId;managerCacheAt=Date.now();render();return true;
+  }
   if(!force&&managerRows&&managerCacheTenantId===tenantId&&Date.now()-managerCacheAt<30000){render();return true;}
   if(refreshPromise)return refreshPromise;
   refreshPromise=(async function(){
