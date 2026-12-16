@@ -83,3 +83,27 @@ test('Delta keeps its cursor safe when a changed row cannot be read', () => {
   assert.match(delta, /cursor retained for safe retry/);
   assert.match(html.slice(html.indexOf('async function syncDelta()'), html.indexOf('window.__dastyarDeltaSyncNow=syncDelta;')), /setCursor\(cursor\)/);
 });
+
+
+test('cold-start baseline gates the dashboard class loader to prevent duplicate sa_classes reads', () => {
+  const baseline = html.indexOf('// Gate secondary startup refreshes while the first full baseline is being assembled.');
+  const original = html.indexOf('try{full=await originalReload.apply(this,arguments);}', baseline);
+  const manager = html.indexOf('async function refreshManagerClasses(force)');
+  const gate = html.indexOf('if(!force&&window.__dastyarDeltaBaselinePending)', manager);
+  const network = html.indexOf("var result=await sb.from('sa_classes')", manager);
+  assert.ok(baseline >= 0 && original > baseline, 'cold-start baseline must set its gate before reading tables');
+  assert.ok(manager >= 0 && gate > manager && network > gate, 'manager class refresh must stop before issuing a duplicate query');
+  assert.match(html.slice(gate, network), /return false;/, 'without a local class snapshot the duplicate request must be skipped');
+});
+
+test('successful full photo-list metadata is reused for 30 minutes while targeted Delta updates bypass it', () => {
+  const start = html.indexOf('async function refreshStudentPhotosFromServer(');
+  const end = html.indexOf('var studentPhotoRefreshPromise', start);
+  const photo = html.slice(start, end);
+  assert.match(photo, /savedPhotoCacheScope===photoScope/);
+  assert.match(photo, /photoNow-photoCacheAt<1800000/);
+  assert.match(photo, /if\(!targeted&&!forceRefresh&&!migrateLocal/);
+  assert.match(photo, /if\(!targeted&&savedPhotoScope===photoScope&&photoAttempt>0&&photoNow-photoAttempt<300000\)/);
+  assert.match(photo, /studentPhotoJson\('list',targeted\?\{student_ids:targetIds\}:\{\}\)/);
+  assert.match(photo, /dastyar_student_photo_list_cache_scope_v1/);
+});
