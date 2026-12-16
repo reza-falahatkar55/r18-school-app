@@ -1,6 +1,6 @@
 # R18 Offline-First Implementation Roadmap
 
-Status: IN PROGRESS — offline password login, reconnect validation, and the v82 PWA offline-launch/logout handoff fix are in the shared live source; real Android airplane-mode acceptance is still required.
+Status: IN PROGRESS — offline password login, reconnect validation, v82 logout handoff, and v83 PWA shell pre-cache are in the shared live source; real Android airplane-mode acceptance is still required.
 Date: 2026-12-16
 
 ## Authoritative baseline (user decision)
@@ -111,6 +111,13 @@ No production database migration, main-branch merge, or Pages publish until the 
 - Kept the work on feat/offline-first-from-v79-20261216 and draft PR #17. No production Pages publish, main merge, or Supabase schema change was made.
 
 
+
+### v83 PWA offline app-shell cache recovery
+- The v82 offline-launch attempt still returned the service-worker-generated unavailable page immediately after tapping the installed school icon. The remaining weak point was that the generic shell was cached only as a side effect of a successful navigation, while cache recovery had a 1.5-second cutoff.
+- The worker now pre-caches only the canonical, token-free `index.html` shell during installation. It contains no school records, credentials, or tenant-specific data; tenant identity is still restored from the device's validated school context before the app activates tenant storage.
+- Successful online shell responses register their cache write while the FetchEvent is active, without delaying the visible network response. Offline cache recovery allows up to 10 seconds for slower Android CacheStorage operations and still searches only this shared app's cache prefix.
+- The service-worker cache is advanced to v67. A regression test installs the worker, verifies the canonical shell is cached, then simulates an offline school-specific PWA launch and verifies the shell is returned.
+- No Supabase schema/data, school links, owner panel, login UI, manager/teacher screens, or tenant storage namespace was changed. Android airplane-mode acceptance remains mandatory before claiming the issue is fully resolved.
 
 ### v82 PWA offline launch and logout handoff fix
 - Diagnosis: the logout redirect incorrectly reused the `r18_auth_return=1` marker. The service worker deliberately bypasses its app-shell cache for that marker because it is reserved for secure authentication callbacks. This could leave the logout destination outside the normal offline-shell path.
