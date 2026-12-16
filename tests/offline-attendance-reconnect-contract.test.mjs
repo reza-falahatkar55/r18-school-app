@@ -59,7 +59,7 @@ function fakeClearTimeout(id) {
 }
 const context = {
   window, document, navigator: { onLine: true }, localStorage,
-  user: window.user, sb: window.sb,
+  user: window.user, sb: window.sb, DastyarOffline: window.DastyarOffline,
   setTimeout: fakeSetTimeout, clearTimeout: fakeClearTimeout,
   console,
   r18OfflineSyncBlocked() {
