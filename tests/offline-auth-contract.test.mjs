@@ -162,7 +162,7 @@ console.log('Offline password verifier, tenant/role binding, device-profile mark
 {
   const cacheMarker = 'async function getSchoolDocumentLocalSource';
   const cacheStart = html.indexOf(cacheMarker);
-  const cacheEnd = html.indexOf('var originalUpload=window.uploadSchoolDocument;', cacheStart);
+  const cacheEnd = html.indexOf('var originalLoad=window.loadSchoolDocuments;', cacheStart);
   if (cacheStart < 0 || cacheEnd < 0) throw new Error('Offline school-document cache helper is missing');
   const cacheSource = html.slice(cacheStart, cacheEnd);
   new vm.Script(cacheSource, { filename: 'offline-school-document-cache.js' });
@@ -200,6 +200,7 @@ console.log('Offline password verifier, tenant/role binding, device-profile mark
     cache: schoolCache,
     isOffline: false,
     DastyarOffline: { async saveSnapshot() {} },
+    dastyarDocumentArchive: { async get(id) { return archive.get(String(id)) || null; } },
     printSchoolDocument(url) { this.lastPrintedUrl = url; },
     openTeacherFileAsWord(id, url) { this.lastEditedUrl = url; },
     sfeOpenFromUrl(url) { this.lastOpenedInEditor = url; }
@@ -226,7 +227,7 @@ console.log('Offline password verifier, tenant/role binding, device-profile mark
   await context.window.downloadSchoolDocumentOffline('doc-1');
   if (onlineFetches !== 1) throw new Error('First document download did not use one remote fetch');
   if (!archive.get('doc-1') || !archive.get('doc-1').local_archive_data_url) throw new Error('Downloaded school document was not saved to the local archive');
-  if (!schoolCache.documents[0].local_archive_data_url) throw new Error('Downloaded school document was not added to the active local cache');
+  if (!schoolCache.documents[0].local_archive_available || schoolCache.documents[0].local_archive_data_url) throw new Error('Downloaded school document metadata was not cached without duplicating file bytes in the full school snapshot');
   context.navigator.onLine = false;
   context.window.isOffline = true;
   await context.window.downloadSchoolDocumentOffline('doc-1');
@@ -235,4 +236,46 @@ console.log('Offline password verifier, tenant/role binding, device-profile mark
   await context.window.downloadSchoolDocumentOffline('doc-2');
   if (!lastToast.includes('این فایل قبلاً روی این گوشی ذخیره نشده است')) throw new Error('Uncached remote document did not show the correct offline limitation');
   if (onlineFetches !== 1) throw new Error('Uncached document attempted a remote fetch while offline');
+}
+
+
+{
+  const sw = fs.readFileSync('sw.js', 'utf8');
+  if (!sw.includes('var DASTYAR_NATIVE_IDB_OPEN = self.indexedDB && self.indexedDB.open.bind(self.indexedDB);')) {
+    throw new Error('Service worker must retain native IndexedDB before the shared config runtime wraps it');
+  }
+  if (!sw.includes("var CACHE = CACHE_PREFIX + 'v64';")) throw new Error('Service worker cache version was not advanced');
+  const start = sw.indexOf('function openSharedInboxDB(tenantKey)');
+  const end = sw.indexOf('async function handleSharedInboxPost', start);
+  if (start < 0 || end < 0) throw new Error('Tenant-scoped service-worker inbox helper is missing');
+  const inboxSource = sw.slice(start, end);
+  new vm.Script(inboxSource, { filename: 'service-worker-tenant-inbox.js' });
+  const opened = [];
+  const workerContext = {
+    DASTYAR_NATIVE_IDB_OPEN(name) {
+      opened.push(String(name));
+      const request = {};
+      queueMicrotask(() => {
+        request.result = { objectStoreNames: { contains() { return true; } }, close() {} };
+        if (request.onsuccess) request.onsuccess();
+      });
+      return request;
+    },
+    Promise, Error, String, RegExp, queueMicrotask
+  };
+  vm.createContext(workerContext);
+  vm.runInContext(inboxSource, workerContext, { filename: 'service-worker-tenant-inbox.js' });
+  await workerContext.openSharedInboxDB('school-a');
+  await workerContext.openSharedInboxDB('school-b');
+  if (opened[0] !== 'dastyar-school-a--dastyar_shared_inbox_pending' ||
+      opened[1] !== 'dastyar-school-b--dastyar_shared_inbox_pending') {
+    throw new Error('Service-worker shared inbox did not use independent school database names');
+  }
+  let invalidRejected = false;
+  try { await workerContext.openSharedInboxDB('../school-a'); } catch (_) { invalidRejected = true; }
+  if (!invalidRejected) throw new Error('Invalid school key was accepted by the shared inbox');
+  if (!sw.includes("var tenantKey = String(requestUrl.searchParams.get('school') || '').trim().toLowerCase();") ||
+      !sw.includes('tenantKey: tenantKey,')) {
+    throw new Error('Shared-inbox POST must bind every item to the validated school key');
+  }
 }
