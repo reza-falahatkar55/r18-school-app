@@ -3583,9 +3583,8 @@ async function fetchAllAttendanceRows(classIds){
   }
   try{
     if(!navigator.onLine || window.isOffline){
-      const cached=await sb.from('sa_attendance').select('*');
-      if(cached&&!cached.error&&Array.isArray(cached.data)) return cached;
-      return await useLocalAttendanceSnapshot((cached&&cached.error&&cached.error.message)||'نسخه محلی سوابق حضور و غیاب در دسترس نیست.');
+      // در حالت آفلاین هیچ درخواست REST به Supabase ارسال نکن؛ snapshot محلی مرجع این مسیر است.
+      return await useLocalAttendanceSnapshot('نسخه محلی سوابق حضور و غیاب در دسترس نیست.');
     }
     const classScope=Array.isArray(classIds)?('&class_id='+encodeURIComponent('in.('+classIds.map(function(id){return JSON.stringify(String(id));}).join(',')+')')):'';
     const tenantId=currentSchoolTenantId();
@@ -5850,7 +5849,7 @@ async function refreshDashboardDocumentCache(){
   __dastyarDashboardDocsRefreshPromise=(async function(){
     const res=user&&user.role==='teacher'?await fetchTeacherScopedDocuments():await sb.from('sa_documents').select('*').order('uploaded_at',{ascending:false}).limit(6000);
     if(!res||res.error||!Array.isArray(res.data))throw new Error((res&&res.error&&res.error.message)||'دریافت فایل‌های داشبورد از سرور ناموفق بود');
-    try{localStorage.setItem('dastyar_delta_docs_hydrated_v1','1');localStorage.setItem('dastyar_documents_server_cache_at_v1',String(Date.now()));localStorage.setItem('dastyar_documents_server_cache_scope_v1',String(user&&user.role||'')+'|'+String(user&&(user.username||user.full_name)||''));}catch(e){}
+    try{localStorage.setItem('dastyar_delta_docs_hydrated_v1','1');localStorage.setItem('dastyar_documents_server_cache_at_v1',String(Date.now()));localStorage.setItem('dastyar_documents_server_cache_scope_v1',String(currentSchoolTenantId()||'')+'|'+String(user&&user.role||'')+'|'+String(user&&(user.username||user.full_name)||''));}catch(e){}
     const previous=new Map((cache.documents||[]).filter(function(d){return d&&d.id;}).map(function(d){return [String(d.id),d];}));
     let rows=res.data.filter(function(d){return d&&String(d.file_name||'').indexOf('__DASTYAR_DELETED__:')!==0&&!isDocumentTombstoned(d.id);});
     rows=rows.map(function(d){
@@ -6114,8 +6113,17 @@ async function refreshTodayAttendanceFromServer(){
 
 // به‌روزرسانی هدفمند حضور و غیاب مدیر: فقط تاریخِ داشبورد یا تاریخ/کلاسِ باز را از سرور می‌خواند.
 var __dastyarManagerAttendanceRefreshPromise=null;
-async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId){
+async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId,forceServerRefresh){
  if(!user||(user.role!=='admin'&&user.role!=='manager')||!sb||!navigator.onLine||window.isOffline)return false;
+ var deltaCircuitOpen=!!(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen());
+ // پس از baseline معتبر، داده حضور و غیاب از Delta/Realtime در cache به‌روز می‌شود.
+ // از خواندن دوباره کل حضور و غیاب امروز/کلاس در هر بار ورود به صفحه جلوگیری کن.
+ if(window.__dastyarDeltaSyncReady&&!deltaCircuitOpen&&!forceServerRefresh){
+  try{if(typeof refreshDash==='function')refreshDash();}catch(e){}
+  try{var absentBox=document.getElementById('absent-dash-list');if(absentBox&&absentBox.style.display==='block'&&typeof renderAbsentDashList==='function')renderAbsentDashList();}catch(e){}
+  try{var classBox=document.getElementById('attendance-class-list');if(classBox&&classBox.style.display==='block'&&typeof renderAttendanceClassList==='function')renderAttendanceClassList();}catch(e){}
+  return true;
+ }
  if(__dastyarManagerAttendanceRefreshPromise)return __dastyarManagerAttendanceRefreshPromise;
  var task=(async function(){
   var page=document.querySelector('.page.on');
@@ -6245,17 +6253,18 @@ async function refreshStudentPhotosFromServer(migrateLocal,forceRefresh,studentI
  var targetIds=targeted?Array.from(new Set(studentIds.map(function(id){return String(id||'').trim();}).filter(Boolean))):[];
  if(targeted&&!targetIds.length)return false;
  var targetSet=targeted?new Set(targetIds):null;
- var photoNow=Date.now(),photoAttempt=0;
- var photoScope=String(user.role||'')+'|'+String(user.username||user.full_name||''),savedPhotoScope='';
+ var photoNow=Date.now(),photoAttempt=0,photoCacheAt=0;
+ var photoScope=String(currentSchoolTenantId()||'')+'|'+String(user.role||'')+'|'+String(user.username||user.full_name||''),savedPhotoScope='',savedPhotoCacheScope='';
  try{
   photoAttempt=Number(localStorage.getItem('dastyar_student_photo_list_attempt_at_v1')||0);
   savedPhotoScope=localStorage.getItem('dastyar_student_photo_list_scope_v1')||'';
+  photoCacheAt=Number(localStorage.getItem('dastyar_student_photo_list_cache_at_v1')||0);
+  savedPhotoCacheScope=localStorage.getItem('dastyar_student_photo_list_cache_scope_v1')||'';
  }catch(e){}
- // A targeted delta refresh must never be blocked by the cooldown for a previous, unrelated photo.
- if(!targeted&&savedPhotoScope===photoScope){
-  var photoCooldown=(forceRefresh||migrateLocal)?60000:300000;
-  if(photoNow-photoAttempt<photoCooldown)return false;
- }
+ // Targeted Delta photo changes always bypass the list cache. A successful full list is reusable for 30 minutes.
+ if(!targeted&&!forceRefresh&&!migrateLocal&&savedPhotoCacheScope===photoScope&&photoCacheAt>0&&photoNow-photoCacheAt<1800000)return false;
+ // Failed list requests are throttled separately; they must not be mistaken for a successful cache.
+ if(!targeted&&savedPhotoScope===photoScope&&photoAttempt>0&&photoNow-photoAttempt<300000)return false;
  if(!targeted){
   try{
    localStorage.setItem('dastyar_student_photo_list_attempt_at_v1',String(photoNow));
@@ -6302,6 +6311,7 @@ async function refreshStudentPhotosFromServer(migrateLocal,forceRefresh,studentI
   if(!targeted){
    try{
     localStorage.setItem('dastyar_student_photo_list_cache_at_v1',String(Date.now()));
+    localStorage.setItem('dastyar_student_photo_list_cache_scope_v1',photoScope);
     localStorage.setItem('dastyar_student_photo_list_scope_v1',photoScope);
    }catch(e){}
   }
@@ -7933,6 +7943,8 @@ async function loadAttendance(skipServerReload){
   try{
     if(!skipServerReload){
       if(user&&(user.role==='admin'||user.role==='manager')&&navigator.onLine&&!window.isOffline&&typeof refreshManagerAttendanceFromServer==='function'){
+        // با انتخاب کلاس/تاریخ، ابتدا فقط change-feed افزایشی را بررسی کن؛ در حالت سالم Delta نیازی به خواندن کامل روز/کلاس نیست.
+        if(window.__dastyarDeltaSyncReady&&typeof window.__dastyarDeltaSyncNow==='function')await window.__dastyarDeltaSyncNow();
         var managerAttendanceRefreshed=await refreshManagerAttendanceFromServer(date,classId);
         if(!managerAttendanceRefreshed)await reloadDastyarTables(['sa_attendance']);
       }else{
@@ -10911,10 +10923,17 @@ async function loadSchoolDocuments(forceServerRefresh){
   let data=[],remoteDeletedIds=new Set(),serverLoaded=false,serverError='';
   var documentCacheAt=0;try{documentCacheAt=Number(localStorage.getItem('dastyar_documents_server_cache_at_v1')||0);}catch(e){}
   var documentCacheScope='';try{documentCacheScope=localStorage.getItem('dastyar_documents_server_cache_scope_v1')||'';}catch(e){}
-  var warmServerDocumentCache=!!(Array.isArray(cache.documents)&&localStorage.getItem('dastyar_delta_docs_hydrated_v1')==='1'&&documentCacheScope===String(user&&user.role||'')+'|'+String(user&&(user.username||user.full_name)||'')&&documentCacheAt>0&&Date.now()-documentCacheAt<300000);
-  var teacherLocalOnly=!!(
+  var warmServerDocumentCache=!!(Array.isArray(cache.documents)&&localStorage.getItem('dastyar_delta_docs_hydrated_v1')==='1'&&documentCacheScope===String(currentSchoolTenantId()||'')+'|'+String(user&&user.role||'')+'|'+String(user&&(user.username||user.full_name)||'')&&documentCacheAt>0&&Date.now()-documentCacheAt<300000);
+  var deltaDocumentCacheReady=!!(
+    window.__dastyarDeltaSyncReady &&
+    localStorage.getItem('dastyar_delta_docs_hydrated_v1')==='1' &&
+    documentCacheScope===String(currentSchoolTenantId()||'')+'|'+String(user&&user.role||'')+'|'+String(user&&(user.username||user.full_name)||'') &&
+    Array.isArray(cache.documents)
+  );
+  var localCacheOnly=!!(
     !forceServerRefresh && (
       window.__dastyarLocalDocumentOnlyRefresh ||
+      deltaDocumentCacheReady ||
       (user&&user.role==='teacher'&&(
         warmServerDocumentCache ||
         (
@@ -10929,7 +10948,13 @@ async function loadSchoolDocuments(forceServerRefresh){
     )
   );
   try{
-    if(teacherLocalOnly){data=(cache.documents||[]).slice();serverLoaded=true;}
+    if(localCacheOnly){
+      data=(cache.documents||[]).slice();
+      // بعد از baseline موفق، Delta/Realtime فهرست را به‌روز نگه می‌دارد؛ بازخوانی کامل sa_documents لازم نیست.
+      // اگر Delta موقتاً متوقف شده باشد، فقط نسخه محلی نمایش داده می‌شود و درخواست حجیم جایگزین نمی‌شود.
+      serverLoaded=!(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen());
+      if(!serverLoaded)serverError='همگام‌سازی افزایشی موقتاً متوقف است؛ نسخه ذخیره‌شده همین مدرسه نمایش داده می‌شود.';
+    }
     else if(typeof sb!=='undefined'&&sb&&navigator.onLine&&!window.isOffline){
       var fetchResult=null;
       if(user&&user.role==='teacher'){
@@ -10948,7 +10973,7 @@ async function loadSchoolDocuments(forceServerRefresh){
       }
       if(fetchResult&&!fetchResult.error&&Array.isArray(fetchResult.data)){
         serverLoaded=true;data=fetchResult.data.slice();
-        try{localStorage.setItem('dastyar_delta_docs_hydrated_v1','1');localStorage.setItem('dastyar_documents_server_cache_at_v1',String(Date.now()));localStorage.setItem('dastyar_documents_server_cache_scope_v1',String(user&&user.role||'')+'|'+String(user&&(user.username||user.full_name)||''));}catch(e){}
+        try{localStorage.setItem('dastyar_delta_docs_hydrated_v1','1');localStorage.setItem('dastyar_documents_server_cache_at_v1',String(Date.now()));localStorage.setItem('dastyar_documents_server_cache_scope_v1',String(currentSchoolTenantId()||'')+'|'+String(user&&user.role||'')+'|'+String(user&&(user.username||user.full_name)||''));}catch(e){}
         if(user&&user.role==='teacher')__dastyarTeacherDocumentsHydratedFor=String(user.username||'');
         data.forEach(function(d){if(d&&String(d.file_name||'').indexOf('__DASTYAR_DELETED__:')===0)remoteDeletedIds.add(String(d.id));});
         data=data.filter(function(d){return d&&String(d.file_name||'').indexOf('__DASTYAR_DELETED__:')!==0;});
@@ -19835,7 +19860,7 @@ window.__dastyarOpenDeltaCircuit=function(){var until=Date.now()+300000;try{loca
 window.__dastyarIsDeltaCircuitOpen();
 var snapshotLoaded=false,snapshotValid=false,deltaPromise=null,baselinePromise=null;
 var TABLES={
- sa_users:{key:'users',pk:'id'},
+ sa_users:{key:'users',pk:'id',select:'tenant_id,id,username,full_name,role,class_ids'},
  sa_classes:{key:'classes',pk:'id'},
  sa_students:{key:'students',pk:'id'},
  sa_attendance:{key:'attendance',pk:'id'},
@@ -19925,11 +19950,18 @@ async function applyDeltaPage(events){
  var work=Object.keys(grouped).map(async function(table){
   var cfg=TABLES[table],items=Object.keys(grouped[table]).map(function(id){return grouped[table][id]});
   if(!cfg){special[table]=true;return}
+  // Teachers are permitted to read only their own sa_users row. Ignore unrelated
+  // user-profile change events instead of issuing guaranteed 403 reads that break Delta.
+  if(table==='sa_users'&&user&&user.role==='teacher'){
+   var ownUserId=String(user.id||'');
+   items=items.filter(function(item){return ownUserId&&String(item.id)===ownUserId;});
+   if(!items.length)return;
+  }
   var ids=items.filter(function(x){return x.op!=='DELETE'}).map(function(x){return x.id});
   var found=[];
   for(var off=0;off<ids.length;off+=100){
    var batch=ids.slice(off,off+100);
-   var result=await sb.from(table).select('*').in(cfg.pk,batch);
+   var result=await sb.from(table).select(cfg.select||'*').in(cfg.pk,batch);
    if(!result||result.error||!Array.isArray(result.data))throw new Error('Delta fetch failed for '+table+': '+(result&&result.error&&result.error.message||'invalid response'));
    found=found.concat(result.data);
   }
@@ -20207,7 +20239,12 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
   }
   return {ok:true,local:true,baselinePending:true};
  }
- var full=await originalReload.apply(this,arguments);
+ // Gate secondary startup refreshes while the first full baseline is being assembled.
+ // This prevents the dashboard class loader from racing the baseline and reading sa_classes twice.
+ window.__dastyarDeltaBaselinePending=true;
+ var full;
+ try{full=await originalReload.apply(this,arguments);}
+ finally{window.__dastyarDeltaBaselinePending=false;}
  if(window.__dastyarDeltaBaselineTablesSuccess===true&&window.__dastyarAttendanceFetchWasRemote===true){
   setCursor(0);
   if(typeof originalDocsRefresh==='function')await originalDocsRefresh();
@@ -20865,6 +20902,17 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   if(!isManager()||!sb||!navigator.onLine||window.isOffline)return false;
   var tenantId=managerTenantId();
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tenantId))throw new Error('شناسه امن مدرسه در نشست مدیر معتبر نیست؛ دریافت کلاس‌ها متوقف شد.');
+  if(!force&&window.__dastyarDeltaBaselinePending){
+   // During the initial baseline, never race a second classes query against reloadAll.
+   if(Array.isArray(cache.classes)&&cache.classes.length){
+    managerRows=cache.classes.slice();managerCacheTenantId=tenantId;managerCacheAt=Date.now();render();return true;
+   }
+   return false;
+  }
+  if(!force&&window.__dastyarDeltaSyncReady&&!(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen())&&Array.isArray(cache.classes)){
+   // پس از baseline معتبر، فهرست کلاس‌ها از cache همگام‌شده Delta/Realtime خوانده می‌شود؛ query کامل فقط برای force یا بازیابی باقی می‌ماند.
+   managerRows=cache.classes.slice();managerCacheTenantId=tenantId;managerCacheAt=Date.now();render();return true;
+  }
   if(!force&&managerRows&&managerCacheTenantId===tenantId&&Date.now()-managerCacheAt<30000){render();return true;}
   if(refreshPromise)return refreshPromise;
   refreshPromise=(async function(){
