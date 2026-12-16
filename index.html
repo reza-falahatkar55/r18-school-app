@@ -4630,10 +4630,8 @@ async function doLogin(){
         // Document lists are intentionally not fetched during login; they load when the Documents page opens.
         if(typeof ensureStudentsFromServer==='function') await ensureStudentsFromServer();
         // پس از تکمیل بارگذاری فهرست دانش‌آموزان، سوابق قبلی پرسش‌وپاسخ و آزمون را نیز یکپارچه کن.
-        try{
-          if(typeof buildClosedMonthQaEvaluations==='function') await buildClosedMonthQaEvaluations();
-          if(typeof syncQaReportCardAverages==='function') await syncQaReportCardAverages();
-        }catch(assessmentSyncError){console.warn('همگام‌سازی سوابق قبلی ارزشیابی و کارنامه ناموفق بود؛ در ورود بعدی دوباره تلاش می‌شود.',assessmentSyncError);}
+        // نمره‌ها و شایستگی‌ها اکنون هنگام بازکردن ارزشیابی/کارنامه بارگذاری می‌شوند؛
+        // ساخت مشتقات ارزشیابی نیز در همان مسیرِ پس از hydration اجرا خواهد شد.
         /* ensureClass4BStudents disabled — no auto student injection */
         try{
           if(typeof hasPendingLocalStudentPhotoMigration==='function'&&hasPendingLocalStudentPhotoMigration()){
@@ -20228,11 +20226,14 @@ async function ensureR18TableHydrated(table){
  var key=keyMap[table];
  if(!key)return false;
  if(!user||!sb||!navigator.onLine||window.isOffline)return false;
+ for(var wait=0;window.__dastyarDeltaBaselinePending&&wait<120;wait++)await new Promise(function(resolve){setTimeout(resolve,50)});
+ if(window.__dastyarDeltaBaselinePending)throw new Error('بارگذاری اصلی مدرسه هنوز کامل نشده است؛ دریافت جدول به نوبت بعد موکول شد');
  var state=await ensureR18TableWatermarks();
  if(state.hydrated.indexOf(table)>=0)return syncR18TableScopedDelta();
  var query=sb.from(table).select('*');
  if(user.role==='teacher'){
   var classIds=Array.isArray(user.class_ids)?Array.from(new Set(user.class_ids.map(String).filter(Boolean))):[];
+  if(!classIds.length){try{classIds=(typeof myClasses==='function'?myClasses():[]).map(function(c){return c&&c.id!=null?String(c.id):''}).filter(Boolean)}catch(e){}}
   if(table==='sa_scores'||table==='sa_competencies'){
    var studentIds=(cache.students||[]).map(function(row){return row&&row.id!=null?String(row.id):''}).filter(Boolean);
    if(!studentIds.length){cache[key]=[];state.hydrated.push(table);saveR18TableSyncState(state);return true;}
