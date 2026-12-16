@@ -127,3 +127,20 @@ test('Delta sa_users reads only the same safe profile columns used by the login 
   const query = html.indexOf("sb.from(table).select(cfg.select||'*').in(cfg.pk,batch)", start);
   assert.ok(start >= 0 && query > start, 'Delta fetch must honor the per-table safe projection');
 });
+
+
+test('simultaneous full reloads are coalesced only within the same tenant and user scope', () => {
+  const marker = '<script id="r18-reloadall-singleflight-v1">';
+  const start = html.indexOf(marker);
+  const end = html.indexOf('</script>', start);
+  assert.ok(start >= 0 && end > start, 'single-flight guard must be installed after the existing reload wrappers');
+  const guard = html.slice(start, end);
+  assert.match(guard, /var inFlight=Object\.create\(null\)/);
+  assert.match(guard, /currentSchoolTenantId\(\)/, 'requests must be isolated by active school');
+  assert.match(guard, /active\.id\|\|active\.username/);
+  assert.match(guard, /active\.role/);
+  assert.match(guard, /active\.class_ids/);
+  assert.match(guard, /if\(inFlight\[key\]\)return inFlight\[key\]/);
+  assert.match(guard, /finally\{if\(inFlight\[key\]===request\)delete inFlight\[key\];\}/);
+  assert.match(guard, /if\(!key\)return original\.apply\(this,arguments\)/, 'never coalesce before tenant/user scope is known');
+});
