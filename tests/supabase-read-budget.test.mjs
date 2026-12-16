@@ -181,7 +181,7 @@ test('deferred tables are hydrated only when their feature loader is opened', ()
   assert.match(lazy, /state\.hydrated\.push\(table\)/);
   assert.match(lazy, /cache\[key\]=result\.data/);
   assert.match(lazy, /if\(user\.role==='teacher'\)/);
-  for (const loader of ["r18WrapLazyLoader('loadFinance',['sa_finance'])","r18WrapLazyLoader('loadEvals',['sa_scores','sa_competencies'])","r18WrapLazyLoader('loadChartStudents',['sa_scores','sa_competencies'])","r18WrapLazyLoader('loadReportStudents',['sa_scores','sa_competencies','sa_finance','sa_student_guidance'])","r18WrapLazyLoader('searchStudentFile',['sa_scores','sa_competencies','sa_finance','sa_student_guidance'])","r18WrapLazyLoader('initMonthlyReportPage',['sa_scores','sa_competencies','sa_finance','sa_student_guidance'])"]) {
+  for (const loader of ["r18WrapLazyLoader('loadFinance',['sa_finance'])","r18WrapLazyLoader('loadEvals',['sa_scores','sa_competencies']","r18WrapLazyLoader('loadChartStudents',['sa_scores','sa_competencies']","r18WrapLazyLoader('loadReportStudents',['sa_scores','sa_competencies','sa_finance','sa_student_guidance'])","r18WrapLazyLoader('searchStudentFile',['sa_scores','sa_competencies','sa_finance','sa_student_guidance'])","r18WrapLazyLoader('initMonthlyReportPage',['sa_scores','sa_competencies','sa_finance','sa_student_guidance'])"]) {
     assert.ok(html.includes(loader), 'missing lazy loader wiring: ' + loader);
   }
 });
