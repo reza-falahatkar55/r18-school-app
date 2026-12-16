@@ -72,3 +72,38 @@ Date: 2026-12-16
 
 ## Release gate
 No production database migration, main-branch merge, or Pages publish until the v79-based diff is reviewed, automated checks pass, tenant-isolation checks pass, and the backup artifact is preserved. If any test cannot be executed, report it explicitly and do not claim complete offline support.
+
+## Detailed v79 capability audit and follow-up status (2026-12-16)
+
+| Capability | Verified source evidence | Status |
+|---|---|---|
+| School-scoped browser storage | school-config-runtime validates storage.namespace === school.id and prefixes IndexedDB and Web Storage names | Present |
+| Durable queued writes | DastyarOffline IndexedDB stores queue and sync_queue; queue retry and recovery paths are present | Present |
+| Cached REST GET responses | IndexedDB responses store and response read/write helpers are present | Present; endpoint-by-endpoint freshness audit remains |
+| Local school snapshot | Persistent local snapshot restore and local-first reloadAll wrapper are present | Present; full manager/teacher screen coverage remains to audit |
+| Incremental synchronization | get_sa_sync_changes client, tenant/class cursor, batched delta application and sa_sync_pulse fallback are present | Present; read-cost measurement and safe interval optimization remain |
+| Database change journal | Data-Test project has sa_sync_changes, sa_sync_pulse, get_sa_sync_changes and change triggers across supported tables | Present; no duplicate migration required |
+| PWA app shell | Service worker v63 lazily caches same-origin shell/assets and uses the same-school cache as offline fallback | Present; first successful online warm-up required |
+| Offline attendance writes | Dedicated local attendance queue and reconnect flush are present | Present; real-device durability and duplicate-write acceptance tests remain |
+| Offline document writes | Pending-document IndexedDB store, document archive, pending upload/delete queues and reconnect handlers are present | Present; remote-file download availability and all upload flows need audit |
+| Offline password login | PBKDF2-SHA-256 verifier, device marker, 14-day lease and complete-snapshot check added on draft PR #17 | Implemented on draft branch; not published |
+| Safe reconnect after offline session | Sync, attendance and document flushes are gated until Supabase session and tenant/account/role membership are revalidated | Implemented on draft PR #17; not published |
+| Multi-school offline credential coexistence | Found a collision when the same username/role was saved for two schools; fixed key and revocation cleanup to include tenant ID + school key | Fixed on draft PR #17; automated regression check added |
+| Full direct-fetch and feature coverage | Several feature-specific direct fetch paths remain outside the generic REST cache/queue contract | Audit and selective completion required |
+| Conflict/idempotency guarantees | Existing queue compaction and IDs are present, but every offline write type is not yet proven conflict-safe | Verification required |
+| Supabase usage reduction | Delta sync exists, but manager pulse fallback runs every 20 seconds and teacher fallback every 60 seconds | Measure real request volume before changing |
+
+### Additional implementation completed in this pass
+- Changed offline credential identity from role + username to tenant ID + school key + role + username.
+- Changed definitive-membership-revocation cleanup so it removes only the credential for the affected school, not another school's same-named account.
+- Added automated regression coverage for two schools using the same username and role on one device.
+- Kept the work on feat/offline-first-from-v79-20261216 and draft PR #17. No production Pages publish, main merge, or Supabase schema change was made.
+
+### Remaining implementation and acceptance gates
+1. Audit every manager/teacher data read and write path, including direct fetch, storage downloads, and feature-specific RPC calls.
+2. Ensure downloaded school documents needed offline are actually retained locally; distinguish already downloaded files from files that have never been opened.
+3. Prove queue durability after Android PWA force-close/reopen, including attendance and document upload/delete queues.
+4. Verify idempotency and conflict behavior for each queued mutation before automatic replay.
+5. Test same-school two-device synchronization and two-school isolation on real devices.
+6. Measure Supabase REST/RPC/Realtime reads and writes before and after any polling or query optimization.
+7. Only then remove draft status, merge, publish and verify the live Pages version separately.
