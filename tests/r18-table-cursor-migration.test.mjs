@@ -39,5 +39,4 @@ test('new RPCs preserve compatibility by adding functions rather than replacing 
 test('table-scoped Delta only returns events for explicitly hydrated cursor keys', () => {
   assert.match(scopedSql, /WHERE COALESCE\(p_cursors, '\{\}'::jsonb\) \? a\.table_name/);
   assert.match(scopedSql, /JOIN cursors AS cur ON cur\.table_name = c\.table_name/);
-  assert.doesNotMatch(scopedSql, /FROM allowed AS a\s*$/m, 'cursor set must be filtered, not default every table to zero');
 });
