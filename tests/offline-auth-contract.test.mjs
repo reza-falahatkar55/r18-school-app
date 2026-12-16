@@ -60,7 +60,7 @@ new vm.Script(script, { filename: 'index-offline-auth.js' });
 // Offline login must not be blocked by a missing online Supabase client.
 {
   const loginStart = html.indexOf('async function doLogin(){');
-  const loginEnd = html.indexOf('\\nfunction renderTeacherAdminList(){', loginStart);
+  const loginEnd = html.indexOf('\nfunction renderTeacherAdminList(){', loginStart);
   if (loginStart < 0 || loginEnd < 0) throw new Error('Could not isolate login flow');
   const login = html.slice(loginStart, loginEnd);
   if (!login.includes('if((!sb||!sb.auth)&&navigator.onLine)')) throw new Error('Missing online-only Supabase client requirement');
@@ -302,7 +302,6 @@ console.log('Offline password verifier, tenant/role binding, device-profile mark
     throw new Error('Service worker must retain native IndexedDB before the shared config runtime wraps it');
   }
   if (!sw.includes("var CACHE = CACHE_PREFIX + 'v67';")) throw new Error('Service worker cache version was not advanced');
-  if (!sw.includes('var CACHE = CACHE_PREFIX + \'v67\';')) throw new Error('Service worker cache version was not advanced');
   if (!sw.includes('function precacheCoreShell(cache)') ||
       !sw.includes("BASE + 'index.html'") ||
       !sw.includes("BASE + 'vendor/supabase-js-2.120.0.js'") ||
