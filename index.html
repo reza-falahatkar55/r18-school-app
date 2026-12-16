@@ -43,7 +43,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.16.78</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.16.80</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -619,7 +619,7 @@
     return removed;
   }
 
-async function syncQueue(){if(!global.navigator.onLine)return;if(forceLocal){scheduleServerRecoveryRetry(serverRecoveryDelay);return;}if(syncRunning){syncRequested=true;return;}syncRunning=true;try{var queuedBeforeProbe=await allQueue();if(!queuedBeforeProbe.length){updateOfflineBadge();return;}
+async function syncQueue(){if(!global.navigator.onLine)return;if(global.__r18OfflineSessionActive&&!global.__r18OfflineReconnectValidated)return;if(forceLocal){scheduleServerRecoveryRetry(serverRecoveryDelay);return;}if(syncRunning){syncRequested=true;return;}syncRunning=true;try{var queuedBeforeProbe=await allQueue();if(!queuedBeforeProbe.length){updateOfflineBadge();return;}
       // موفقیت هر write واقعی وضعیت سرور را تأیید می‌کند؛ probe جداگانه لازم نیست.
       /* فقط فشرده‌سازی محلی صف در مسیر سریع انجام می‌شود. پاک‌سازی قبلی برای تک‌تک ردیف‌ها GET ترتیبی می‌زد و ارسال را بسیار کند می‌کرد؛ تکراری‌های POST هنگام ارسال با شناسهٔ اصلی و پاسخ 23505 ایمن مدیریت می‌شوند. */
       try{await compactQueue();}catch(e){console.warn('فشرده‌سازی صف انجام نشد؛ ادامه با حفظ صف:',e);}
@@ -4127,6 +4127,171 @@ function togglePasswordVisibility(inputId,button){
   button.innerHTML=showing?"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 3l18 18\"/><path d=\"M10.6 10.6a2 2 0 0 0 2.8 2.8\"/><path d=\"M9.9 5.2A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a15.7 15.7 0 0 1-3.1 3.8\"/><path d=\"M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7c1.2 0 2.3-.2 3.3-.6\"/></svg>":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/></svg>";
   button.setAttribute('aria-label',showing?'مخفی‌کردن رمز عبور':'نمایش رمز عبور');
 }
+async function r18OfflineAuthDeviceId(){
+  const key='r18_offline_device_id_v1';
+  let id='';
+  try{id=String(localStorage.getItem(key)||'');}catch(e){}
+  if(id)return id;
+  if(!window.crypto||!crypto.getRandomValues)throw new Error('شناسه امن این دستگاه در دسترس نیست.');
+  const bytes=crypto.getRandomValues(new Uint8Array(24));
+  id=Array.from(bytes).map(function(x){return x.toString(16).padStart(2,'0');}).join('');
+  localStorage.setItem(key,id);
+  return id;
+}
+function r18OfflineHex(bytes){
+  return Array.from(new Uint8Array(bytes)).map(function(x){return x.toString(16).padStart(2,'0');}).join('');
+}
+async function r18OfflinePasswordDigest(password,saltHex){
+  if(!window.crypto||!crypto.subtle||typeof TextEncoder!=='function')throw new Error('رمزگذاری آفلاین در این مرورگر پشتیبانی نمی‌شود.');
+  const salt=new Uint8Array((String(saltHex).match(/.{2}/g)||[]).map(function(x){return parseInt(x,16);}));
+  if(salt.length!==16)throw new Error('نمک رمز آفلاین معتبر نیست.');
+  const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(String(password)),'PBKDF2',false,['deriveBits']);
+  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:salt,iterations:210000,hash:'SHA-256'},material,256);
+  return r18OfflineHex(bits);
+}
+function r18OfflineConstantTimeEqual(a,b){
+  a=String(a||'');b=String(b||'');
+  if(a.length!==b.length)return false;
+  let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);
+  return diff===0;
+}
+async function r18SaveOfflineCredential(username,password,metadata,tenantId,tenantKey,role){
+  const deviceId=await r18OfflineAuthDeviceId();
+  const safeMetadata={
+    r18_account_id:String(metadata&&metadata.r18_account_id||''),
+    tenant_id:String(metadata&&metadata.tenant_id||''),
+    tenant_key:String(metadata&&metadata.tenant_key||''),
+    role:String(metadata&&metadata.role||''),
+    legacy_user_id:String(metadata&&metadata.legacy_user_id||''),
+    username:String(metadata&&metadata.username||username||''),
+    full_name:String(metadata&&metadata.full_name||username||''),
+    class_ids:Array.isArray(metadata&&metadata.class_ids)?metadata.class_ids.map(String):[]
+  };
+  if(!safeMetadata.r18_account_id||!safeMetadata.legacy_user_id||safeMetadata.tenant_id!==String(tenantId)||safeMetadata.tenant_key!==String(tenantKey)||safeMetadata.role!==String(role))throw new Error('اطلاعات هویت برای ورود آفلاین کامل نیست.');
+  const salt=r18OfflineHex(crypto.getRandomValues(new Uint8Array(16)));
+  const verifier=await r18OfflinePasswordDigest(password,salt);
+  let container={version:1,deviceId:deviceId,records:[]};
+  try{const saved=JSON.parse(localStorage.getItem('r18_offline_auth_v1')||'null');if(saved&&saved.version===1&&saved.deviceId===deviceId&&Array.isArray(saved.records))container=saved;}catch(e){}
+  const accountKey=[tenantId,tenantKey,role,username].map(function(value){return encodeURIComponent(String(value==null?'':value));}).join('|');
+  container.records=container.records.filter(function(row){return row&&String(row.accountKey||'')!==accountKey;});
+  container.records.push({
+    accountKey:accountKey,username:String(username),role:String(role),
+    tenantId:String(tenantId),tenantKey:String(tenantKey),
+    salt:salt,verifier:verifier,metadata:safeMetadata,
+    savedAt:Date.now(),expiresAt:Date.now()+14*24*60*60*1000
+  });
+  container.records=container.records.slice(-50);
+  localStorage.setItem('r18_offline_auth_v1',JSON.stringify(container));
+}
+async function r18VerifyOfflineCredential(username,password,tenantId,tenantKey,role){
+  try{
+    const deviceId=await r18OfflineAuthDeviceId();
+    const container=JSON.parse(localStorage.getItem('r18_offline_auth_v1')||'null');
+    if(!container||container.version!==1||container.deviceId!==deviceId||!Array.isArray(container.records))return null;
+    const accountKey=[tenantId,tenantKey,role,username].map(function(value){return encodeURIComponent(String(value==null?'':value));}).join('|');
+    const record=container.records.find(function(row){
+      return row&&String(row.accountKey||'')===accountKey&&String(row.username||'')===String(username)&&String(row.role||'')===String(role)&&String(row.tenantId||'')===String(tenantId)&&String(row.tenantKey||'')===String(tenantKey)&&Number(row.expiresAt)>Date.now();
+    });
+    if(!record||!record.metadata)return null;
+    const snapshot=window.DastyarOffline&&typeof window.DastyarOffline.loadSnapshot==='function'?await window.DastyarOffline.loadSnapshot():null;
+    let localSnapshot=snapshot;
+    if(!localSnapshot){try{localSnapshot=JSON.parse(localStorage.getItem('dastyar_school_snapshot_v1')||'null');}catch(e){}}
+    if(!localSnapshot||!Array.isArray(localSnapshot.users)||!Array.isArray(localSnapshot.classes)||!Array.isArray(localSnapshot.students)||!Array.isArray(localSnapshot.attendance))return null;
+    const localUser=localSnapshot.users.find(function(row){return row&&String(row.username||'')===String(username)&&String(row.role||'')===String(role);});
+    if(!localUser)return null;
+    const actual=await r18OfflinePasswordDigest(password,record.salt);
+    if(!r18OfflineConstantTimeEqual(actual,record.verifier))return null;
+    return record;
+  }catch(e){console.warn('ورود آفلاین امن در دسترس نیست:',e);return null;}
+}
+
+function r18RemoveOfflineCredential(username,role,tenantId,tenantKey){
+  try{
+    const container=JSON.parse(localStorage.getItem('r18_offline_auth_v1')||'null');
+    if(!container||!Array.isArray(container.records))return;
+    const accountKey=[tenantId,tenantKey,role,username].map(function(value){return encodeURIComponent(String(value==null?'':value));}).join('|');
+    container.records=container.records.filter(function(row){return row&&String(row.accountKey||'')!==accountKey;});
+    if(container.records.length)localStorage.setItem('r18_offline_auth_v1',JSON.stringify(container));
+    else localStorage.removeItem('r18_offline_auth_v1');
+  }catch(e){}
+}
+function r18OfflineSyncBlocked(){
+  return !!(window.__r18OfflineSessionActive&&!window.__r18OfflineReconnectValidated);
+}
+async function r18ValidateOfflineSessionOnReconnect(){
+  if(!window.__r18OfflineSessionActive)return true;
+  if(!navigator.onLine||!sb||!sb.auth)return false;
+  if(window.__r18OfflineReconnectPromise)return window.__r18OfflineReconnectPromise;
+  window.__r18OfflineReconnectPromise=(async function(){
+    let currentSession=null;
+    const current=await sb.auth.getSession();
+    if(current&&current.error)throw current.error;
+    currentSession=current&&current.data&&current.data.session||null;
+    if(!currentSession||!currentSession.access_token||Number(currentSession.expires_at||0)<=Math.floor(Date.now()/1000)+30){
+      const refreshed=await sb.auth.refreshSession();
+      if(refreshed&&refreshed.error)throw refreshed.error;
+      currentSession=refreshed&&refreshed.data&&refreshed.data.session||null;
+    }
+    if(!currentSession)throw Object.assign(new Error('نشست سرور برای تأیید دوباره در دسترس نیست.'),{code:'OFFLINE_AUTH_REQUIRED'});
+    const metadata=currentSession.user&&currentSession.user.app_metadata||{};
+    const expectedTenantId=String(DASTYAR_CONFIG.school.tenantId||'');
+    const expectedTenantKey=String(DASTYAR_CONFIG.school.id||'');
+    if(!metadata.r18_account_id||String(metadata.tenant_id||'')!==expectedTenantId||String(metadata.tenant_key||'')!==expectedTenantKey||!['admin','teacher'].includes(String(metadata.role||''))||String(metadata.username||'')!==String(window.__r18OfflineUsername||metadata.username||'')||(window.__r18OfflineRole&&String(metadata.role||'')!==String(window.__r18OfflineRole))){
+      throw Object.assign(new Error('هویت ذخیره‌شده با مدرسه یا حساب فعال مطابقت ندارد.'),{code:'OFFLINE_IDENTITY_MISMATCH'});
+    }
+    const contextResult=await withTimeout(sb.rpc('get_school_user_context'),5000,'مهلت تأیید مجدد عضویت مدرسه تمام شد.');
+    if(contextResult&&contextResult.error)throw contextResult.error;
+    const context=contextResult&&contextResult.data||null;
+    if(!context||!context.user_record_id||String(context.user_record_id)!==String(metadata.legacy_user_id||'')||String(context.app_role||'')!==String(metadata.role||'')||String(context.tenant_id||'')!==expectedTenantId||(context.tenant_key&&String(context.tenant_key)!==expectedTenantKey)){
+      throw Object.assign(new Error('عضویت این حساب در مدرسه دیگر فعال یا معتبر نیست.'),{code:'OFFLINE_MEMBERSHIP_REVOKED'});
+    }
+    const refreshedUser={
+      id:String(context.user_record_id),
+      username:String(context.username||metadata.username||''),
+      full_name:String(context.full_name||metadata.full_name||''),
+      role:String(context.app_role||metadata.role||''),
+      class_ids:Array.isArray(context.class_ids)?context.class_ids:(Array.isArray(metadata.class_ids)?metadata.class_ids:[]),
+      tenant_id:String(context.tenant_id||metadata.tenant_id||''),
+      account_id:String(metadata.r18_account_id||'')
+    };
+    if(!refreshedUser.username)throw Object.assign(new Error('اطلاعات حساب مدرسه کامل نیست.'),{code:'OFFLINE_IDENTITY_MISMATCH'});
+    user=refreshedUser;window.user=refreshedUser;
+    window.__r18OfflineSessionActive=false;
+    window.__r18OfflineReconnectValidated=true;
+    window.__r18OfflineReconnectPromise=null;
+    try{if(window.DastyarOffline&&typeof DastyarOffline.noteServerProbeSuccess==='function')DastyarOffline.noteServerProbeSuccess();}catch(e){}
+    try{if(window.DastyarOffline&&typeof DastyarOffline.setLocalOnly==='function')DastyarOffline.setLocalOnly(false);}catch(e){}
+    try{if(typeof globalStatus==='function')globalStatus(false);}catch(e){}
+    try{if(typeof saveRememberedLogin==='function')saveRememberedLogin(refreshedUser.role,refreshedUser.username);}catch(e){}
+    return true;
+  })().catch(async function(error){
+    const code=String(error&&error.code||error&&error.status||'');
+    const message=String(error&&error.message||error||'').toLowerCase();
+    const definitive=['28000','42501','401','403','OFFLINE_AUTH_REQUIRED','OFFLINE_IDENTITY_MISMATCH','OFFLINE_MEMBERSHIP_REVOKED'].includes(code)||
+      /invalid refresh token|refresh token not found|permission denied|not authorized|unauthorized|membership.*inactive|عضویت.*فعال نیست|مطابقت ندارد|هویت.*معتبر نیست/.test(message);
+    if(definitive){
+      r18RemoveOfflineCredential(window.__r18OfflineUsername||'',window.__r18OfflineRole||'',window.__r18OfflineTenantId||DASTYAR_CONFIG.school.tenantId||'',window.__r18OfflineTenantKey||DASTYAR_CONFIG.school.id||'');
+      try{await sb.auth.signOut({scope:'local'});}catch(e){}
+      window.__r18OfflineSessionActive=false;
+      window.__r18OfflineReconnectValidated=false;
+      window.__r18OfflineReconnectPromise=null;
+      window.__r18SessionHandled=false;
+      user=null;window.user=null;
+      const app=document.getElementById('app'),login=document.getElementById('login-screen'),errorBox=document.getElementById('login-error');
+      if(app)app.classList.add('hidden');
+      if(login)login.classList.remove('hidden');
+      try{document.body.classList.remove('app-ready');}catch(e){}
+      if(errorBox){errorBox.textContent='برای ادامه، ورود آنلاین لازم است؛ اعتبار یا عضویت قبلی این حساب تأیید نشد.';errorBox.classList.remove('hidden');}
+    }else{
+      console.warn('تأیید مجدد نشست آفلاین انجام نشد؛ صف تغییرات تا تأیید سرور محفوظ می‌ماند.',error);
+      window.__r18OfflineReconnectValidated=false;
+      window.__r18OfflineReconnectPromise=null;
+    }
+    return false;
+  });
+  return window.__r18OfflineReconnectPromise;
+}
+
 async function doLogin(){
   const err=document.getElementById('login-error');
   if(err){err.classList.add('hidden');err.textContent='';}
@@ -4157,13 +4322,24 @@ async function doLogin(){
     session=sessionResult&&sessionResult.data&&sessionResult.data.session||null;
   }catch(e){}
 
-  // Every new login, including a login after switching roles, uses the same
-  // credential endpoint and the account's already-linked Auth user.
-  if(username&&password){
-    if(!navigator.onLine){
-      if(err){err.textContent='برای ورود دوباره اتصال اینترنت لازم است.';err.classList.remove('hidden');}
+  // An offline login is allowed only after a successful online login on this
+  // same school/device profile, with a locally cached roster and an unexpired lease.
+  if(username&&password&&!navigator.onLine){
+    const offlineRecord=await r18VerifyOfflineCredential(username,password,expectedTenantId,expectedTenantKey,loginRole);
+    if(!offlineRecord){
+      if(err){err.textContent='ورود آفلاین برای این حساب آماده نیست یا اعتبار آن پایان یافته است؛ پس از اتصال اینترنت یک‌بار وارد شوید.';err.classList.remove('hidden');}
       return;
     }
+    session={expires_at:Math.floor(Number(offlineRecord.expiresAt)/1000),user:{app_metadata:offlineRecord.metadata}};
+    window.__r18OfflineTenantId=String(offlineRecord.tenantId||expectedTenantId);
+    window.__r18OfflineTenantKey=String(offlineRecord.tenantKey||expectedTenantKey);
+    const offlinePasswordInput=document.getElementById(loginRole==='admin'?'p-admin':'p-teacher');
+    if(offlinePasswordInput)offlinePasswordInput.value='';
+    password='';
+  }
+
+  // Every online login continues to use the existing server-verified credential endpoint.
+  if(username&&password&&navigator.onLine){
     const button=document.querySelector('#login-screen .btn.btn-p');
     try{
       if(button)button.disabled=true;
@@ -4201,6 +4377,11 @@ async function doLogin(){
          String(metadata.role||'')!==loginRole){
         await sb.auth.signOut({scope:'local'}).catch(()=>undefined);
         throw new Error('هویت حساب با مدرسه یا پنل انتخاب‌شده مطابقت ندارد.');
+      }
+      try{
+        await r18SaveOfflineCredential(username,password,metadata,expectedTenantId,expectedTenantKey,loginRole);
+      }catch(offlineCredentialError){
+        console.warn('ذخیره اعتبار ورود آفلاین انجام نشد؛ ورود آنلاین همچنان معتبر است.',offlineCredentialError);
       }
       const passwordInput=document.getElementById(loginRole==='admin'?'p-admin':'p-teacher');
       if(passwordInput)passwordInput.value='';
@@ -4278,6 +4459,12 @@ async function doLogin(){
   }
 
   let metadata=(authUser&&authUser.app_metadata)||{};
+  if(!navigator.onLine){
+    window.__r18OfflineSessionActive=true;
+    window.__r18OfflineReconnectValidated=false;
+    window.__r18OfflineUsername=String(metadata.username||username||'');
+    window.__r18OfflineRole=String(metadata.role||loginRole||'');
+  }
   if(!metadata.r18_account_id||String(metadata.tenant_id||'')!==expectedTenantId||String(metadata.tenant_key||'')!==expectedTenantKey){
     if(err){err.textContent='این حساب به مدرسه انتخاب‌شده تعلق ندارد یا عضویت آن فعال نیست.';err.classList.remove('hidden');}
     try{await sb.auth.signOut();}catch(ignore){}
@@ -4311,6 +4498,12 @@ async function doLogin(){
     }
   }
 
+  if(navigator.onLine&&context){
+    window.__r18OfflineSessionActive=false;
+    window.__r18OfflineReconnectValidated=true;
+    window.__r18OfflineUsername='';
+    window.__r18OfflineRole='';
+  }
   const role=String((context&&context.app_role)||metadata.role||'');
   if(!['admin','teacher'].includes(role)){
     if(err){err.textContent='نقش این حساب برای ورود مدیر یا معلم معتبر نیست.';err.classList.remove('hidden');}
@@ -10169,11 +10362,13 @@ async function syncPendingSchoolDocuments(){
     const verifyRow=await sb.from('sa_documents').select('id,storage_path').eq('id',row.id).limit(1);
     if(!verifyRow||verifyRow.error||!Array.isArray(verifyRow.data)||!verifyRow.data.some(function(x){return String(x.id)===String(row.id)&&String(x.storage_path||'')===String(path);}))throw new Error((verifyRow&&verifyRow.error&&verifyRow.error.message)||'ثبت نهایی مشخصات فایل در سرور تأیید نشد.');
     row.pending_upload=false;row.sync_status='synced';
-    if(window.dastyarDocumentArchive)await window.dastyarDocumentArchive.put(Object.assign({},row,{local_archive_data_url:source}));
+    var archivedSyncedRow=Object.assign({},row,{local_archive_data_url:source});
+    if(window.dastyarDocumentArchive)await window.dastyarDocumentArchive.put(archivedSyncedRow);
     if(window.DastyarOffline&&DastyarOffline.removePendingDocument)await DastyarOffline.removePendingDocument(row.id);
     cache.documents=cache.documents||[];
     const ix=cache.documents.findIndex(function(x){return String(x.id)===String(row.id);});
-    if(ix>=0)cache.documents[ix]=Object.assign({},row,{local_archive_data_url:source});else cache.documents.unshift(Object.assign({},row,{local_archive_data_url:source}));
+    var cacheSyncedRow=Object.assign({},row,{local_archive_available:true});delete cacheSyncedRow.local_archive_data_url;
+    if(ix>=0)cache.documents[ix]=cacheSyncedRow;else cache.documents.unshift(cacheSyncedRow);
     done++;
    }catch(e){console.warn('pending document upload',oldRow&&oldRow.id,e);}
   }
@@ -10192,7 +10387,8 @@ async function persistPendingSchoolDocumentLocally(row){
  row.pending_upload=true;row.sync_status='pending_upload';
  cache.documents=cache.documents||[];
  cache.documents=cache.documents.filter(function(x){return String(x.id)!==String(row.id);});
- cache.documents.unshift(Object.assign({},row));
+ var cacheRow=Object.assign({},row,{local_archive_available:true});delete cacheRow.local_archive_data_url;
+ cache.documents.unshift(cacheRow);
  if(!window.dastyarDocumentArchive||typeof window.dastyarDocumentArchive.put!=='function')
   throw new Error('آرشیو محلی فایل در دسترس نیست؛ فایل در صف تأییدنشده باقی نماند.');
  await window.dastyarDocumentArchive.put(Object.assign({},row));
@@ -10282,15 +10478,17 @@ async function uploadSchoolDocument(){
      if(!verify||verify.error||!Array.isArray(verify.data)||!verify.data.some(function(x){return String(x.id)===String(id)&&String(x.storage_path||'')===String(path);}))throw new Error((verify&&verify.error&&verify.error.message)||'رکورد فایل در فهرست سرور تأیید نشد');
     }catch(e){serverOk=false;serverError=e.message||String(e);activateDocumentLocalOnlyOnServerFailure(e);}
    }
-   if(serverOk&&queued&&!dataUrl){
-    try{dataUrl=await readSchoolDocumentAsDataUrl(f);}catch(readErr){serverOk=false;serverError=readErr.message||String(readErr);}
+   if(serverOk&&!dataUrl){
+    try{dataUrl=await readSchoolDocumentAsDataUrl(f);}catch(readErr){console.warn('نسخه آفلاین این فایل ذخیره نشد؛ نسخه سرور موجود است.',readErr);}
    }
    if(serverOk){
     row.pending_upload=!!queued; row.sync_status=queued?'pending_upload':'synced';
     const archivedRow=Object.assign({},row);
     if(dataUrl)archivedRow.local_archive_data_url=dataUrl;
     try{
-     cache.documents=(cache.documents||[]).map(function(x){return String(x.id)===String(id)?Object.assign({},x,archivedRow):x;});
+     const cacheRow=Object.assign({},archivedRow,{local_archive_available:!!dataUrl});
+     delete cacheRow.local_archive_data_url;
+     cache.documents=(cache.documents||[]).map(function(x){return String(x.id)===String(id)?cacheRow:x;});
      if(window.dastyarDocumentArchive)await window.dastyarDocumentArchive.put(archivedRow);
      if(queued&&window.DastyarOffline&&DastyarOffline.putPendingDocument)await DastyarOffline.putPendingDocument(archivedRow);
      if(!queued&&window.DastyarOffline&&DastyarOffline.removePendingDocument)await DastyarOffline.removePendingDocument(id);
@@ -10330,6 +10528,7 @@ var __dastyarRealtimeRetryTimer=null;
 var __dastyarRealtimeWanted=false;
 var __dastyarRealtimeLifecycleVersion=0;
 function pauseSchoolDocumentRealtimeSync(){
+  __dastyarRealtimeSubscribed=false;
   __dastyarRealtimeLifecycleVersion++;
   if(__dastyarRealtimeRetryTimer){clearTimeout(__dastyarRealtimeRetryTimer);__dastyarRealtimeRetryTimer=null;}
   if(typeof __dastyarPulseSyncTimer!=='undefined'&&__dastyarPulseSyncTimer){clearTimeout(__dastyarPulseSyncTimer);__dastyarPulseSyncTimer=null;}
@@ -10583,9 +10782,11 @@ async function flushDastyarDashboardRealtimeChanges(){
 var __dastyarPulseSeqFallbackTimer=null;
 var __dastyarPulseSeqFallbackBusy=false;
 var __dastyarPulseSeqFallbackLast=null;
+var __dastyarRealtimeSubscribed=false;
 function startDastyarPulseSeqFallback(){
   if(__dastyarPulseSeqFallbackTimer)return;
   var check=async function(){
+    if(__dastyarRealtimeSubscribed)return;
     if(__dastyarPulseSeqFallbackBusy||!window.user||!window.sb||!navigator.onLine||window.isOffline||document.visibilityState!=='visible')return;
     if(window.user.role==='admin'||window.user.role==='manager'){
       var activePage=document.querySelector('.page.on');
@@ -10608,9 +10809,9 @@ function startDastyarPulseSeqFallback(){
     finally{__dastyarPulseSeqFallbackBusy=false;}
   };
   check();
-  // مدیر هنگام مشاهده داشبورد/حضور و غیاب، شمارنده سبک را هر ۲۰ ثانیه بررسی می‌کند؛
-  // معلم و سایر حالت‌ها همان فاصله کم‌مصرف ۶۰ ثانیه را حفظ می‌کنند.
-  var pulseInterval=(window.user&&(window.user.role==='admin'||window.user.role==='manager'))?20000:60000;
+  // Realtime مسیر اصلی اعلان تغییرات است. فقط هنگام قطع Realtime، پشتیبان کم‌تواتر فعال می‌ماند.
+  // این فاصله جای polling پرتکرار را می‌گیرد و درخواست‌های تکراری Supabase را کاهش می‌دهد.
+  var pulseInterval=(window.user&&(window.user.role==='admin'||window.user.role==='manager'))?180000:300000;
   __dastyarPulseSeqFallbackTimer=setInterval(check,pulseInterval);
 }
 // اتصال Realtime مستقل و تنبل بارگذاری می‌شود؛ کلاینت REST/آفلاین فعلی برنامه تغییر نمی‌کند.
@@ -10642,10 +10843,12 @@ function ensureSchoolDocumentRealtimeSync(){
     __dastyarRealtimeRole=user.role;
     __dastyarDocumentsRealtimeChannel=channel.subscribe(function(status,error){
       if(status==='SUBSCRIBED'){
+        __dastyarRealtimeSubscribed=true;
         console.info('دریافت زنده اعلان تغییرات داشبورد فعال شد');
         // پس از اتصال، یک Delta محدود اجرا می‌شود تا رویدادهای زمان قطع ارتباط جا نمانند.
         queueDastyarMinimalRealtimeSync();
       }else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){
+        __dastyarRealtimeSubscribed=false;
         console.warn('اتصال زنده داشبورد برقرار نماند؛ تلاش مجدد انجام می‌شود.',error||status);
         if(__dastyarDocumentsRealtimeChannel===channel){
           __dastyarDocumentsRealtimeChannel=null;
@@ -10844,10 +11047,10 @@ async function loadSchoolDocuments(forceServerRefresh){
       '<p>نام امتحان/برگه: '+safe(d.exam_name||d.title||'—')+' | تاریخ امتحان: '+safe(d.exam_date||'—')+'</p>'+
       '<p style="font-weight:700">تعداد برگه: '+safe(papers)+' | نوع چاپ: '+sides+' | نسخه: '+safe(d.copies_count||1)+'</p>'+
             '<div class="doc-actions" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">'+
-      (displayUrl?('<a class="btn btn-o btn-sm" href="'+safe(displayUrl)+'" target="_self" rel="noopener">باز کردن</a>'):'')+
-      (displayUrl?('<a class="btn btn-o btn-sm" href="'+safe(displayUrl)+'" download>دانلود</a>'):'')+
-      (displayUrl?('<button type="button" class="btn btn-s btn-sm" onclick="printSchoolDocument(\''+String(displayUrl||'').replace(/'/g,'')+'\',\''+(isImage?'image':'document')+'\',\''+String(d.file_name||'فایل').replace(/'/g,'')+'\')">🖨️ چاپ</button>'):'')+
-      (user&&user.role==='admin'&&displayUrl&&(isImage||/pdf/i.test(mime)||/\.pdf$/i.test(d.file_name||''))?('<button type="button" class="btn btn-p btn-sm" onclick="openTeacherFileAsWord(\''+String(d.id).replace(/'/g,'')+'\',\''+String(displayUrl||'').replace(/'/g,'')+'\',\''+String(d.file_name||'فایل').replace(/'/g,'')+'\',\''+String(d.mime_type||'').replace(/'/g,'')+'\')">📝 تبدیل به Word و ویرایش</button>'):'')+(user&&user.role==='admin'&&displayUrl?('<button type="button" class="btn btn-p btn-sm" style="background:#0f766e;border-color:#0f766e" onclick="sfeOpenFromUrl(\''+String(displayUrl||'').replace(/'/g,'')+'\',\''+String(d.file_name||'فایل').replace(/'/g,'')+'\')">🛠️ ویرایشگر قدرتمند</button>'):'')+
+      (displayUrl?('<button type="button" class="btn btn-o btn-sm" onclick="openSchoolDocumentOffline(\''+String(d.id).replace(/'/g,'')+'\')">باز کردن</button>'):'')+
+      (displayUrl?('<button type="button" class="btn btn-o btn-sm" onclick="downloadSchoolDocumentOffline(\''+String(d.id).replace(/'/g,'')+'\')">دانلود</button>'):'')+
+      (displayUrl?('<button type="button" class="btn btn-s btn-sm" onclick="printSchoolDocumentOffline(\''+String(d.id).replace(/'/g,'')+'\',\''+(isImage?'image':'document')+'\',\''+String(d.file_name||'فایل').replace(/'/g,'')+'\')">🖨️ چاپ</button>'):'')+
+      (user&&user.role==='admin'&&displayUrl&&(isImage||/pdf/i.test(mime)||/\.pdf$/i.test(d.file_name||''))?('<button type="button" class="btn btn-p btn-sm" onclick="openTeacherFileAsWord(\''+String(d.id).replace(/'/g,'')+'\',\''+String(displayUrl||'').replace(/'/g,'')+'\',\''+String(d.file_name||'فایل').replace(/'/g,'')+'\',\''+String(d.mime_type||'').replace(/'/g,'')+'\')">📝 تبدیل به Word و ویرایش</button>'):'')+(user&&user.role==='admin'&&displayUrl?('<button type="button" class="btn btn-p btn-sm" style="background:#0f766e;border-color:#0f766e" onclick="sfeOpenSchoolDocumentOffline(\''+String(d.id).replace(/'/g,'')+'\')">🛠️ ویرایشگر قدرتمند</button>'):'')+
       '</div>'+adminBlock+
       (user&&user.role==='admin'?('<button type="button" class="btn" style="margin-top:8px;background:#fee2e2;color:#991b1b" onclick="deleteSchoolDocumentAdmin(\''+String(d.id).replace(/'/g,'')+'\',\''+String(d.storage_path||'').replace(/'/g,'')+'\')">🗑 حذف فایل (مدیر)</button>'):'')+
       (own?('<button type="button" class="btn" style="margin-top:8px" onclick="deleteSchoolDocument(\''+String(d.id).replace(/'/g,'')+'\',\''+String(d.storage_path||'').replace(/'/g,'')+'\')">حذف فایل من</button>'):'')+
@@ -12927,7 +13130,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 #dastyar-version-tag{position:fixed;z-index:99998;bottom:8px;right:8px;background:#f3f4f6;color:#4b5563;border:1px solid #e5e7eb;border-radius:8px;padding:3px 7px;font:10px Tahoma,Arial,sans-serif;opacity:.82}
 @media print{#dastyar-update-box,#dastyar-version-tag,#dastyar-update-check{display:none!important}}
 </style>
-<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.16.79</div>
+<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.16.80</div>
 <button aria-label="بررسی به‌روزرسانی" id="dastyar-update-check" type="button">↻ بررسی به‌روزرسانی</button>
 <div aria-live="polite" id="dastyar-update-box" role="status">
 <div class="du-row"><div><strong id="dastyar-update-title">بررسی نسخه برنامه</strong><div id="dastyar-update-message">در حال بررسی…</div><ul id="dastyar-update-changes"></ul></div>
@@ -12936,7 +13139,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.16.79';
+    const CURRENT_VERSION = '2026.12.16.80';
     const CURRENT_BUILD = '20261216-logo-persian-type-v3';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
@@ -15490,24 +15693,80 @@ window.printSchoolDocument=function(url,kind,name){
  function transact(mode,fn){return openDB().then(function(db){return new Promise(function(resolve,reject){var tx=db.transaction(STORE,mode),st=tx.objectStore(STORE),result;try{result=fn(st);}catch(e){reject(e);return;}tx.oncomplete=function(){db.close();resolve(result);};tx.onerror=function(){db.close();reject(tx.error||new Error('ذخیره آرشیو ناموفق بود'));};tx.onabort=function(){db.close();reject(tx.error||new Error('عملیات آرشیو لغو شد'));};});});}
  function put(row){if(!row||!row.id)return Promise.resolve();return transact('readwrite',function(st){st.put(row);});}
  function all(){return openDB().then(function(db){return new Promise(function(resolve,reject){var tx=db.transaction(STORE,'readonly'),r=tx.objectStore(STORE).getAll();r.onsuccess=function(){resolve(r.result||[]);};r.onerror=function(){reject(r.error);};tx.oncomplete=function(){db.close();};});});}
+ function get(id){return openDB().then(function(db){return new Promise(function(resolve,reject){var tx=db.transaction(STORE,'readonly'),r=tx.objectStore(STORE).get(String(id));r.onsuccess=function(){resolve(r.result||null);};r.onerror=function(){reject(r.error||new Error('خواندن فایل از آرشیو محلی ناموفق بود'));};tx.oncomplete=function(){db.close();};});});}
  function del(id){return transact('readwrite',function(st){st.delete(String(id));});}
- window.dastyarDocumentArchive={put:put,all:all,delete:del};
- var originalUpload=window.uploadSchoolDocument;
- if(typeof originalUpload==='function')window.uploadSchoolDocument=async function(){
-  var input=document.getElementById('doc-file'),file=input&&input.files&&input.files[0],data='';
-  if(file){try{data=await new Promise(function(resolve,reject){var r=new FileReader();r.onload=function(){resolve(r.result);};r.onerror=function(){reject(r.error);};r.readAsDataURL(file);});}catch(e){}}
-  var result=await originalUpload.apply(this,arguments);
+ window.dastyarDocumentArchive={put:put,all:all,get:get,delete:del};
+ async function getSchoolDocumentLocalSource(id){
+  var rows=(window.cache&&Array.isArray(cache.documents))?cache.documents:[];
+  var row=rows.find(function(item){return item&&String(item.id)===String(id);})||null;
+  var archived=null;
+  try{if(window.dastyarDocumentArchive&&typeof window.dastyarDocumentArchive.get==='function')archived=await window.dastyarDocumentArchive.get(id);}catch(e){console.warn('خواندن آرشیو فایل ناموفق بود؛ مسیر آنلاین بررسی می‌شود.',e);}
+  if(!row&&archived)row=archived;
+  if(!row)throw new Error('رکورد فایل مدرسه پیدا نشد.');
+  var local=String(row.local_archive_data_url||(archived&&archived.local_archive_data_url)||'');
+  if(!local&&String(row.file_url||'').indexOf('data:')===0)local=String(row.file_url);
+  if(local.indexOf('data:')===0)return {row:Object.assign({},row,{local_archive_available:true}),url:local,cached:true};
+  if(!navigator.onLine||window.isOffline)throw new Error('این فایل قبلاً روی این گوشی ذخیره نشده است؛ برای دریافت اولیه آن اینترنت لازم است.');
+  var remote=String(row.file_url||'');
+  if(!remote)throw new Error('لینک دریافت فایل موجود نیست.');
+  var response=await fetch(remote,{cache:'no-store',credentials:'omit'});
+  if(!response.ok)throw new Error('دریافت فایل ناموفق بود؛ HTTP '+response.status);
+  var blob=await response.blob();
+  if(!blob||!blob.size)throw new Error('فایل دریافت‌شده خالی است.');
+  if(blob.size>15*1024*1024)return {row:row,url:remote,cached:false};
+  var dataUrl=await new Promise(function(resolve,reject){
+   var reader=new FileReader();reader.onload=function(){resolve(String(reader.result||''));};reader.onerror=function(){reject(reader.error||new Error('خواندن فایل برای ذخیره محلی ناموفق بود.'));};reader.readAsDataURL(blob);
+  });
+  var updated=Object.assign({},row,{local_archive_data_url:dataUrl,local_archive_saved_at:new Date().toISOString()});
   try{
-   if(file&&data){
-    var list=(window.cache&&Array.isArray(cache.documents))?cache.documents:[];
-    var targetId=String(window.__lastUploadedDocumentId||'');
-    var row=list.find(function(x){return targetId&&String(x.id)===targetId;});
-    if(!row)row=list.filter(function(x){return x.file_name===file.name&&String(x.teacher_username||'')===String(window.user&&user.username||'');}).sort(function(a,b){return String(b.uploaded_at||'').localeCompare(String(a.uploaded_at||''));})[0];
-    if(row)await put(Object.assign({},row,{local_archive_data_url:data,local_archive_saved_at:new Date().toISOString()}));
-   }
-  }catch(e){console.warn('Document local archive could not be saved',e);if(typeof toast==='function')toast('فایل ارسال شد، اما پشتیبان محلی ذخیره نشد؛ فضای مرورگر را بررسی کنید.');}
-  return result;
+   await put(updated);
+   var light=Object.assign({},row,{local_archive_available:true,local_archive_saved_at:updated.local_archive_saved_at});
+   delete light.local_archive_data_url;
+   if(window.cache&&Array.isArray(cache.documents))cache.documents=cache.documents.map(function(item){return String(item.id)===String(id)?light:item;});
+   return {row:light,url:dataUrl,cached:true};
+  }catch(storageError){
+   console.warn('ذخیره نسخه محلی فایل ناموفق بود؛ فایل آنلاین همچنان قابل استفاده است.',storageError);
+   return {row:row,url:remote,cached:false};
+  }
+ }
+ window.openSchoolDocumentOffline=async function(id){
+  var target=window.open('about:blank','_blank');
+  if(!target){if(typeof toast==='function')toast('اجازه باز شدن پنجره فایل را بدهید.');return false;}
+  try{
+   var source=await getSchoolDocumentLocalSource(id);
+   if(source.url.indexOf('data:')===0){
+    var blob=await (await fetch(source.url)).blob(),objectUrl=URL.createObjectURL(blob);
+    target.location.href=objectUrl;setTimeout(function(){try{URL.revokeObjectURL(objectUrl);}catch(e){}},600000);
+   }else target.location.href=source.url;
+  }catch(error){try{target.close();}catch(e){}if(typeof toast==='function')toast(error&&error.message||'بازکردن فایل ناموفق بود.');}
+  return false;
  };
+ window.downloadSchoolDocumentOffline=async function(id){
+  try{
+   var source=await getSchoolDocumentLocalSource(id),blob;
+   if(source.url.indexOf('data:')===0)blob=await (await fetch(source.url)).blob();
+   else{var response=await fetch(source.url,{cache:'no-store',credentials:'omit'});if(!response.ok)throw new Error('دانلود فایل ناموفق بود؛ HTTP '+response.status);blob=await response.blob();}
+   var objectUrl=URL.createObjectURL(blob),anchor=document.createElement('a');
+   anchor.href=objectUrl;anchor.download=String(source.row.file_name||'school-file');document.body.appendChild(anchor);anchor.click();anchor.remove();
+   setTimeout(function(){try{URL.revokeObjectURL(objectUrl);}catch(e){}},60000);
+   if(source.cached&&typeof toast==='function')toast('فایل روی همین گوشی هم ذخیره شد و بعداً آفلاین در دسترس است.');
+  }catch(error){if(typeof toast==='function')toast(error&&error.message||'دانلود فایل ناموفق بود.');}
+ };
+ var originalPrintSchoolDocument=window.printSchoolDocument;
+ if(typeof originalPrintSchoolDocument==='function')window.printSchoolDocumentOffline=async function(id,kind,name){
+  try{var source=await getSchoolDocumentLocalSource(id);return originalPrintSchoolDocument(source.url,kind,name);}
+  catch(error){if(typeof toast==='function')toast(error&&error.message||'آماده‌سازی فایل برای چاپ ناموفق بود.');}
+ };
+ var originalOpenTeacherFileAsWord=window.openTeacherFileAsWord;
+ if(typeof originalOpenTeacherFileAsWord==='function')window.openTeacherFileAsWord=async function(id,url,name,mime){
+  try{var source=await getSchoolDocumentLocalSource(id);return originalOpenTeacherFileAsWord(id,source.url,name,mime);}
+  catch(error){if(typeof toast==='function')toast(error&&error.message||'آماده‌سازی فایل برای ویرایش ناموفق بود.');}
+ };
+ window.sfeOpenSchoolDocumentOffline=async function(id){
+  try{var source=await getSchoolDocumentLocalSource(id);return window.sfeOpenFromUrl(source.url,source.row.file_name||'school-file');}
+  catch(error){if(typeof toast==='function')toast(error&&error.message||'آماده‌سازی فایل برای ویرایش ناموفق بود.');}
+ };
+
  var originalLoad=window.loadSchoolDocuments;
  if(typeof originalLoad==='function')window.loadSchoolDocuments=async function(){
   async function mergeArchive(){
@@ -15519,9 +15778,15 @@ window.printSchoolDocument=function(url,kind,name){
     cache.documents=cache.documents.filter(function(a){return !deletedNow.includes(String(a.id));});
     archived.forEach(function(a){
      var i=cache.documents.findIndex(function(x){return String(x.id)===String(a.id);});
-     var localRow=Object.assign({},a,{file_url:a.local_archive_data_url||a.file_url});
+     var localRow=Object.assign({},a,{local_archive_available:!!a.local_archive_data_url});
+     delete localRow.local_archive_data_url;
      if(i<0)cache.documents.push(localRow);
-     else if(a.local_archive_data_url)cache.documents[i]=Object.assign({},cache.documents[i],{local_archive_data_url:a.local_archive_data_url,file_url:a.local_archive_data_url});
+     else{
+      var current=cache.documents[i];
+      if(a.local_archive_data_url){current.local_archive_available=true;current.local_archive_saved_at=a.local_archive_saved_at||current.local_archive_saved_at;}
+      if(a.pending_upload){current.pending_upload=true;current.sync_status='pending_upload';}
+      delete current.local_archive_data_url;
+     }
     });
    }
    return archived;
@@ -20712,5 +20977,62 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
 })();
 </script>
 
+<script id="r18-offline-reconnect-gate-v1">
+(function(){
+ 'use strict';
+ if(window.__r18OfflineReconnectGateInstalled)return;
+ window.__r18OfflineReconnectGateInstalled=true;
+ function blocked(){return typeof r18OfflineSyncBlocked==='function'&&r18OfflineSyncBlocked();}
+ function wrapGlobal(name,emptyValue){
+  var original=window[name];
+  if(typeof original!=='function')return;
+  window[name]=async function(){
+   if(blocked())return emptyValue;
+   return original.apply(this,arguments);
+  };
+ }
+ wrapGlobal('flushPendingAttendanceToServer',{ok:false,queued:true});
+ wrapGlobal('syncPendingSchoolDocuments',0);
+ wrapGlobal('syncPendingSchoolDocumentDeletes',0);
+ var originalSchoolRestHeaders=window.schoolRestHeaders;
+ if(typeof originalSchoolRestHeaders==='function')window.schoolRestHeaders=async function(){if(blocked())throw new Error('نشست آفلاین هنوز از طرف سرور تأیید نشده است.');return originalSchoolRestHeaders.apply(this,arguments);};
+ var originalDelta=window.__dastyarDeltaSyncNow;
+ if(typeof originalDelta==='function')window.__dastyarDeltaSyncNow=async function(){
+  if(blocked())return false;
+  return originalDelta.apply(this,arguments);
+ };
+ var originalReconnect=window.refreshDastyarAfterReconnect;
+ if(typeof originalReconnect==='function')window.refreshDastyarAfterReconnect=async function(){
+  if(blocked())return false;
+  return originalReconnect.apply(this,arguments);
+ };
+ if(window.addEventListener)window.addEventListener('online',function(){
+  if(!blocked())return;
+  setTimeout(async function(){
+   var ok=await r18ValidateOfflineSessionOnReconnect();
+   if(!ok||blocked())return;
+   try{if(window.DastyarOffline&&typeof DastyarOffline.sync==='function')await DastyarOffline.sync();}catch(e){}
+   try{if(typeof window.flushPendingAttendanceToServer==='function')await window.flushPendingAttendanceToServer();}catch(e){}
+   try{if(typeof window.syncPendingSchoolDocumentDeletes==='function')await window.syncPendingSchoolDocumentDeletes();}catch(e){}
+   try{if(typeof window.syncPendingSchoolDocuments==='function')await window.syncPendingSchoolDocuments();}catch(e){}
+   try{if(typeof window.__dastyarDeltaSyncNow==='function')await window.__dastyarDeltaSyncNow();}catch(e){}
+   try{if(typeof window.refreshDastyarAfterReconnect==='function')await window.refreshDastyarAfterReconnect();}catch(e){}
+  },500);
+ });
+ if(window.addEventListener)window.addEventListener('visibilitychange',function(){
+  if(document.hidden||!blocked()||!navigator.onLine)return;
+  setTimeout(async function(){
+   var ok=await r18ValidateOfflineSessionOnReconnect();
+   if(!ok||blocked())return;
+   try{if(window.DastyarOffline&&typeof DastyarOffline.sync==='function')await DastyarOffline.sync();}catch(e){}
+   try{if(typeof window.flushPendingAttendanceToServer==='function')await window.flushPendingAttendanceToServer();}catch(e){}
+   try{if(typeof window.syncPendingSchoolDocumentDeletes==='function')await window.syncPendingSchoolDocumentDeletes();}catch(e){}
+   try{if(typeof window.syncPendingSchoolDocuments==='function')await window.syncPendingSchoolDocuments();}catch(e){}
+   try{if(typeof window.__dastyarDeltaSyncNow==='function')await window.__dastyarDeltaSyncNow();}catch(e){}
+   try{if(typeof window.refreshDastyarAfterReconnect==='function')await window.refreshDastyarAfterReconnect();}catch(e){}
+  },250);
+ });
+})();
+</script>
 </body>
 </html>
