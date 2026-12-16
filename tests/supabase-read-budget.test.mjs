@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const html = fs.readFileSync('index.html', 'utf8');
+
+test('offline attendance baseline never attempts a Supabase request', () => {
+  const start = html.indexOf('async function fetchAllAttendanceRows(');
+  assert.notEqual(start, -1, 'attendance loader must exist');
+  const offlineStart = html.indexOf('if(!navigator.onLine || window.isOffline){', start);
+  const onlineStart = html.indexOf('const classScope=', offlineStart);
+  assert.ok(offlineStart > start && onlineStart > offlineStart, 'offline and online paths must remain separate');
+  const offline = html.slice(offlineStart, onlineStart);
+  assert.match(offline, /useLocalAttendanceSnapshot\(/);
+  assert.doesNotMatch(offline, /sb\.from\(/, 'offline path must not issue REST reads');
+});
+
+test('hydrated document list uses tenant-scoped Delta cache instead of full list reads', () => {
+  const start = html.indexOf('async function loadSchoolDocuments(');
+  assert.notEqual(start, -1, 'document loader must exist');
+  const readyStart = html.indexOf('var deltaDocumentCacheReady=!!(', start);
+  const localStart = html.indexOf('var localCacheOnly=!!(', readyStart);
+  const branchStart = html.indexOf('if(localCacheOnly){', localStart);
+  const networkStart = html.indexOf("else if(typeof sb!=='undefined'&&sb&&navigator.onLine&&!window.isOffline){", branchStart);
+  assert.ok(readyStart > start && localStart > readyStart && branchStart > localStart && networkStart > branchStart);
+  const ready = html.slice(readyStart, localStart);
+  assert.match(ready, /window\.__dastyarDeltaSyncReady/);
+  assert.match(ready, /dastyar_delta_docs_hydrated_v1/);
+  assert.match(ready, /currentSchoolTenantId\(\)/, 'cache identity must include tenant');
+  assert.match(ready, /Array\.isArray\(cache\.documents\)/);
+  const localBranch = html.slice(branchStart, networkStart);
+  assert.match(localBranch, /data=\(cache\.documents\|\|\[\]\)\.slice\(\)/);
+  assert.match(localBranch, /__dastyarIsDeltaCircuitOpen/, 'Delta outage must retain local cache rather than force a full read');
+  const localCondition = html.slice(localStart, branchStart);
+  assert.match(localCondition, /!forceServerRefresh/, 'explicit refresh must bypass the local-only path');
+  assert.match(html.slice(networkStart, networkStart + 1800), /sb\.from\('sa_documents'\)/, 'full fetch remains available for initial hydration and explicit recovery');
+  assert.match(html, /loadSchoolDocuments\(true\)/, 'manual refresh control must remain available');
+});
+
+test('document and photo cache scopes include the active tenant', () => {
+  const scope = "String(currentSchoolTenantId()||'')+'|'+String(user&&user.role||'')+'|'+String(user&&(user.username||user.full_name)||'')";
+  assert.ok(html.includes(scope), 'document cache scope must include tenant, role and user');
+  assert.match(html, /var photoScope=String\(currentSchoolTenantId\(\)\|\|'\)\+'/);
+});
+
+test('Delta keeps its cursor safe when a changed row cannot be read', () => {
+  const start = html.indexOf('async function applyDeltaPage(events)');
+  const end = html.indexOf('async function fetchAuthorizedDeltaPage(after)', start);
+  assert.ok(start !== -1 && end > start);
+  const delta = html.slice(start, end);
+  assert.match(delta, /Delta row is not visible/);
+  assert.match(delta, /cursor retained for safe retry/);
+  assert.match(html.slice(html.indexOf('async function syncDelta()'), html.indexOf('window.__dastyarDeltaSyncNow=syncDelta;')), /setCursor\(cursor\)/);
+});
