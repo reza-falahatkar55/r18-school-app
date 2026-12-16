@@ -4,15 +4,23 @@ var DASTYAR_NATIVE_IDB_OPEN = self.indexedDB && self.indexedDB.open.bind(self.in
 var DASTYAR_CONFIG = self.DASTYAR_SCHOOL_CONFIG_API.activate();
 var SCHOOL_ID = DASTYAR_CONFIG.school.id;
 var CACHE_PREFIX = 'dastyar-shell-' + SCHOOL_ID + '-';
-var CACHE = CACHE_PREFIX + 'v66';
+var CACHE = CACHE_PREFIX + 'v67';
 var BASE = DASTYAR_CONFIG.deployment.basePath;
 
 
 self.addEventListener('install', function (event) {
-  // Activate the new worker immediately. Large app assets are cached lazily
-  // as the browser requests them; an update must not wait for a multi-megabyte precache.
+  // Warm only the generic, token-free app shell. It contains no tenant records or
+  // credentials; each school's validated tenant context is restored by index.html.
+  // This guarantees that an installed app has a canonical shell to open offline.
   event.waitUntil(
-    caches.open(CACHE).then(function () {
+    caches.open(CACHE).then(function (cache) {
+      var shellUrl = new URL(BASE + 'index.html', self.location.origin).href;
+      return fetchNavigationWithTimeout(shellUrl, 8000).then(function (response) {
+        if (response && response.ok) {
+          return cache.put(shellUrl, response.clone()).catch(function () {});
+        }
+      }).catch(function () {});
+    }).catch(function () {}).then(function () {
       return self.skipWaiting();
     })
   );
@@ -210,7 +218,7 @@ function getCachedShellOrUnavailable(cacheKey) {
       if (settled) return;
       settled = true;
       resolve(null);
-    }, 1500);
+    }, 10000);
     caches.open(CACHE).then(function (cache) {
       return matchSchoolCache(cache, cacheKey);
     }).then(function (cached) {
@@ -310,14 +318,18 @@ self.addEventListener('fetch', function (event) {
       }));
       return;
     }
-    event.respondWith(fetchNavigationWithTimeout(event.request, 8000).then(function (response) {
+    var shellNetworkResponse = fetchNavigationWithTimeout(event.request, 8000);
+    // Register the cache write while the FetchEvent is still being dispatched.
+    // The page response remains network-first and is not delayed by CacheStorage.
+    event.waitUntil(shellNetworkResponse.then(function (response) {
       if (response && response.ok) {
-        var backgroundCacheWrite = caches.open(CACHE).then(function (shellCache) {
+        return caches.open(CACHE).then(function (shellCache) {
           return cacheSuccessfulResponse(shellCache, shellPageKey, response);
-        }).catch(function () {});
-        event.waitUntil(backgroundCacheWrite);
-        return response;
+        });
       }
+    }).catch(function () {}));
+    event.respondWith(shellNetworkResponse.then(function (response) {
+      if (response && response.ok) return response;
       return getCachedShellOrUnavailable(shellPageKey).then(function (cached) {
         return cached || response || navigationUnavailableResponse();
       });
