@@ -20158,6 +20158,20 @@ function readR18TableSyncState(){
 function saveR18TableSyncState(state){
  try{localStorage.setItem(R18_TABLE_STATE_KEY,JSON.stringify(state));localStorage.setItem(R18_TABLE_STATE_SCOPE_KEY,r18TableSyncScope());}catch(e){}
 }
+async function r18TableSyncRpc(functionName,args){
+ var token=await ensureStudentPhotoSession();
+ if(!token)throw new Error('نشست همگام‌سازی جدول‌ها در دسترس نیست');
+ var payload=Object.assign({},args||{},{p_token:token});
+ var response=await sb.rpc(functionName,payload);
+ if(response&&response.error&&((response.error.code==='28000')||/SYNC_AUTH_(REQUIRED|INVALID_OR_EXPIRED)/.test(String(response.error.message||'')))){
+  studentPhotoSessionToken='';
+  token=await ensureStudentPhotoSession();
+  if(!token)throw new Error('تمدید نشست همگام‌سازی جدول‌ها ناموفق بود');
+  payload.p_token=token;
+  response=await sb.rpc(functionName,payload);
+ }
+ return response;
+}
 async function ensureR18TableWatermarks(){
  var existing=readR18TableSyncState();
  if(existing)return existing;
@@ -20171,9 +20185,7 @@ async function ensureR18TableWatermarks(){
    if(window.__dastyarSnapshotTablePresence&&window.__dastyarSnapshotTablePresence[key])hydrated.push(table);
   });
  }else{
-  var token=await ensureStudentPhotoSession();
-  if(!token)throw new Error('نشست همگام‌سازی برای دریافت نقطه شروع جدول‌ها آماده نیست');
-  var response=await sb.rpc('get_sa_sync_table_watermarks',{p_token:token});
+  var response=await r18TableSyncRpc('get_sa_sync_table_watermarks',{});
   if(!response||response.error||!Array.isArray(response.data))throw new Error(response&&response.error&&response.error.message||'دریافت نقطه شروع جدول‌ها ناموفق بود');
   response.data.forEach(function(row){if(row&&R18_TABLE_SCOPED_NAMES.indexOf(String(row.table_name))>=0)cursors[String(row.table_name)]=Math.max(0,Number(row.high_watermark)||0)});
   R18_TABLE_SCOPED_NAMES.forEach(function(table){if(!Number.isFinite(cursors[table]))throw new Error('نقطه شروع جدول '+table+' دریافت نشد')});
@@ -20189,12 +20201,10 @@ async function syncR18TableScopedDelta(){
   var state=await ensureR18TableWatermarks();
   var active=state.hydrated.filter(function(table){return R18_TABLE_SCOPED_NAMES.indexOf(table)>=0});
   if(!active.length)return true;
-  var token=await ensureStudentPhotoSession();
-  if(!token)throw new Error('نشست همگام‌سازی جدول‌ها در دسترس نیست');
   var changed=false,allTables=Object.create(null),total=0;
   for(var page=0;page<40;page++){
    var cursors={};active.forEach(function(table){cursors[table]=Math.max(0,Number(state.cursors[table])||0)});
-   var response=await sb.rpc('get_sa_sync_changes_by_table',{p_token:token,p_cursors:cursors,p_limit_per_table:100});
+   var response=await r18TableSyncRpc('get_sa_sync_changes_by_table',{p_cursors:cursors,p_limit_per_table:100});
    if(!response||response.error||!Array.isArray(response.data))throw new Error(response&&response.error&&response.error.message||'دریافت تغییرات جدول‌ها ناموفق بود');
    var events=response.data;
    if(!events.length)break;
