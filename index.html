@@ -21259,6 +21259,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   if(attendanceRetryPaused())return false;
   attendanceRetryBusy=true;
   try{
+   var didRevalidate=false;
    if(blocked()){
     if(typeof r18ValidateOfflineSessionOnReconnect!=='function')return false;
     var validated=await r18ValidateOfflineSessionOnReconnect();
@@ -21266,9 +21267,19 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
      scheduleAttendanceRetry();
      return false;
     }
+    didRevalidate=true;
    }
    if(!navigator.onLine||blocked())return false;
+   if(didRevalidate){
+    try{if(window.DastyarOffline&&typeof DastyarOffline.sync==='function')await DastyarOffline.sync();}catch(e){console.warn('همگام‌سازی صف اصلی پس از تأیید نشست ناموفق بود؛ صف حفظ شد.',e);}
+   }
    var result=await window.flushPendingAttendanceToServer();
+   if(didRevalidate){
+    try{if(typeof window.syncPendingSchoolDocumentDeletes==='function')await window.syncPendingSchoolDocumentDeletes();}catch(e){}
+    try{if(typeof window.syncPendingSchoolDocuments==='function')await window.syncPendingSchoolDocuments();}catch(e){}
+    try{if(typeof window.__dastyarDeltaSyncNow==='function')await window.__dastyarDeltaSyncNow();}catch(e){}
+    try{if(typeof window.refreshDastyarAfterReconnect==='function')await window.refreshDastyarAfterReconnect();}catch(e){}
+   }
    if(!pendingAttendanceCount()||(result&&result.ok===true&&Number(result.left||0)===0)){
     clearAttendanceRetry();
     attendanceRetryDelay=15000;
