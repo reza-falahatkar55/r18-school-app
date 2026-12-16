@@ -43,6 +43,17 @@ test('document and photo cache scopes include the active tenant', () => {
   assert.ok(html.includes("var photoScope=String(currentSchoolTenantId()||'')+'|'+String(user.role||'')+'|'+String(user.username||user.full_name||''),savedPhotoScope='';"));
 });
 
+test('manager attendance reuses authoritative Delta cache after baseline', () => {
+  const start = html.indexOf('async function refreshManagerAttendanceFromServer(');
+  const fastPath = html.indexOf('if(window.__dastyarDeltaSyncReady&&!deltaCircuitOpen&&!forceServerRefresh){', start);
+  const query = html.indexOf("var query=sb.from('sa_attendance')", start);
+  assert.ok(start !== -1 && fastPath > start && query > fastPath);
+  const fast = html.slice(fastPath, query);
+  assert.match(fast, /return true;/);
+  assert.match(fast, /refreshDash\(\)/);
+  assert.match(html.slice(start, fastPath), /forceServerRefresh/);
+});
+
 test('Delta keeps its cursor safe when a changed row cannot be read', () => {
   const start = html.indexOf('async function applyDeltaPage(events)');
   const end = html.indexOf('async function fetchAuthorizedDeltaPage(after)', start);
