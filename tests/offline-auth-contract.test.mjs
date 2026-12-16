@@ -55,6 +55,21 @@ new vm.Script(script, { filename: 'index-offline-auth.js' });
   }
 }
 
+
+
+// Offline login must not be blocked by a missing online Supabase client.
+{
+  const loginStart = html.indexOf('async function doLogin(){');
+  const loginEnd = html.indexOf('\\nfunction renderTeacherAdminList(){', loginStart);
+  if (loginStart < 0 || loginEnd < 0) throw new Error('Could not isolate login flow');
+  const login = html.slice(loginStart, loginEnd);
+  if (!login.includes('if((!sb||!sb.auth)&&navigator.onLine)')) throw new Error('Missing online-only Supabase client requirement');
+  if (!login.includes('if(sb&&sb.auth){')) throw new Error('Offline login must skip getSession when Supabase client is unavailable');
+  const offlineBranch = login.indexOf('if(username&&password&&!navigator.onLine)');
+  const onlineClientGuard = login.indexOf('if((!sb||!sb.auth)&&navigator.onLine)');
+  if (offlineBranch < 0 || onlineClientGuard < 0 || onlineClientGuard > offlineBranch) throw new Error('Offline password verification must remain reachable without Supabase');
+}
+
 for (const token of [
   'async function r18SaveOfflineCredential',
   'async function r18VerifyOfflineCredential',
@@ -286,8 +301,18 @@ console.log('Offline password verifier, tenant/role binding, device-profile mark
   if (!sw.includes('var DASTYAR_NATIVE_IDB_OPEN = self.indexedDB && self.indexedDB.open.bind(self.indexedDB);')) {
     throw new Error('Service worker must retain native IndexedDB before the shared config runtime wraps it');
   }
-  if (!sw.includes("var CACHE = CACHE_PREFIX + 'v66';")) throw new Error('Service worker cache version was not advanced');
-  if (!sw.includes('self.navigator.onLine === false') || !sw.includes('getCachedShellOrUnavailable(shellPageKey)')) throw new Error('Offline app-shell navigation must use the school cache immediately when offline');
+  if (!sw.includes("var CACHE = CACHE_PREFIX + 'v67';")) throw new Error('Service worker cache version was not advanced');
+  if (!sw.includes('var CACHE = CACHE_PREFIX + \'v67\';')) throw new Error('Service worker cache version was not advanced');
+  if (!sw.includes('function precacheCoreShell(cache)') ||
+      !sw.includes("BASE + 'index.html'") ||
+      !sw.includes("BASE + 'vendor/supabase-js-2.120.0.js'") ||
+      !sw.includes('return precacheCoreShell(cache);')) {
+    throw new Error('Service worker must precache the app shell and local Supabase client before activation');
+  }
+  if (!sw.includes('var refreshShell = Promise.resolve(null);') ||
+      !sw.includes('getCachedShellOrUnavailable(shellPageKey)')) {
+    throw new Error('App-shell navigation must be cache-first even when Android reports online without internet');
+  }
   const start = sw.indexOf('function openSharedInboxDB(tenantKey)');
   const end = sw.indexOf('async function handleSharedInboxPost', start);
   if (start < 0 || end < 0) throw new Error('Tenant-scoped service-worker inbox helper is missing');
