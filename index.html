@@ -4172,7 +4172,7 @@ async function r18SaveOfflineCredential(username,password,metadata,tenantId,tena
   const verifier=await r18OfflinePasswordDigest(password,salt);
   let container={version:1,deviceId:deviceId,records:[]};
   try{const saved=JSON.parse(localStorage.getItem('r18_offline_auth_v1')||'null');if(saved&&saved.version===1&&saved.deviceId===deviceId&&Array.isArray(saved.records))container=saved;}catch(e){}
-  const accountKey=String(role)+'|'+String(username);
+  const accountKey=[tenantId,tenantKey,role,username].map(function(value){return encodeURIComponent(String(value==null?'':value));}).join('|');
   container.records=container.records.filter(function(row){return row&&String(row.accountKey||'')!==accountKey;});
   container.records.push({
     accountKey:accountKey,username:String(username),role:String(role),
@@ -4188,7 +4188,7 @@ async function r18VerifyOfflineCredential(username,password,tenantId,tenantKey,r
     const deviceId=await r18OfflineAuthDeviceId();
     const container=JSON.parse(localStorage.getItem('r18_offline_auth_v1')||'null');
     if(!container||container.version!==1||container.deviceId!==deviceId||!Array.isArray(container.records))return null;
-    const accountKey=String(role)+'|'+String(username);
+    const accountKey=[tenantId,tenantKey,role,username].map(function(value){return encodeURIComponent(String(value==null?'':value));}).join('|');
     const record=container.records.find(function(row){
       return row&&String(row.accountKey||'')===accountKey&&String(row.username||'')===String(username)&&String(row.role||'')===String(role)&&String(row.tenantId||'')===String(tenantId)&&String(row.tenantKey||'')===String(tenantKey)&&Number(row.expiresAt)>Date.now();
     });
@@ -4205,11 +4205,11 @@ async function r18VerifyOfflineCredential(username,password,tenantId,tenantKey,r
   }catch(e){console.warn('ورود آفلاین امن در دسترس نیست:',e);return null;}
 }
 
-function r18RemoveOfflineCredential(username,role){
+function r18RemoveOfflineCredential(username,role,tenantId,tenantKey){
   try{
     const container=JSON.parse(localStorage.getItem('r18_offline_auth_v1')||'null');
     if(!container||!Array.isArray(container.records))return;
-    const accountKey=String(role)+'|'+String(username);
+    const accountKey=[tenantId,tenantKey,role,username].map(function(value){return encodeURIComponent(String(value==null?'':value));}).join('|');
     container.records=container.records.filter(function(row){return row&&String(row.accountKey||'')!==accountKey;});
     if(container.records.length)localStorage.setItem('r18_offline_auth_v1',JSON.stringify(container));
     else localStorage.removeItem('r18_offline_auth_v1');
@@ -4270,7 +4270,7 @@ async function r18ValidateOfflineSessionOnReconnect(){
     const definitive=['28000','42501','401','403','OFFLINE_AUTH_REQUIRED','OFFLINE_IDENTITY_MISMATCH','OFFLINE_MEMBERSHIP_REVOKED'].includes(code)||
       /invalid refresh token|refresh token not found|permission denied|not authorized|unauthorized|membership.*inactive|عضویت.*فعال نیست|مطابقت ندارد|هویت.*معتبر نیست/.test(message);
     if(definitive){
-      r18RemoveOfflineCredential(window.__r18OfflineUsername||'',window.__r18OfflineRole||'');
+      r18RemoveOfflineCredential(window.__r18OfflineUsername||'',window.__r18OfflineRole||'',window.__r18OfflineTenantId||DASTYAR_CONFIG.school.tenantId||'',window.__r18OfflineTenantKey||DASTYAR_CONFIG.school.id||'');
       try{await sb.auth.signOut({scope:'local'});}catch(e){}
       window.__r18OfflineSessionActive=false;
       window.__r18OfflineReconnectValidated=false;
@@ -4331,6 +4331,8 @@ async function doLogin(){
       return;
     }
     session={expires_at:Math.floor(Number(offlineRecord.expiresAt)/1000),user:{app_metadata:offlineRecord.metadata}};
+    window.__r18OfflineTenantId=String(offlineRecord.tenantId||expectedTenantId);
+    window.__r18OfflineTenantKey=String(offlineRecord.tenantKey||expectedTenantKey);
     const offlinePasswordInput=document.getElementById(loginRole==='admin'?'p-admin':'p-teacher');
     if(offlinePasswordInput)offlinePasswordInput.value='';
     password='';
