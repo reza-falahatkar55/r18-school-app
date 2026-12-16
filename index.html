@@ -20394,7 +20394,7 @@ function r18WrapLazyLoader(name,tables,after){
 }
 r18WrapLazyLoader('loadFinance',['sa_finance']);
 r18WrapLazyLoader('loadEvals',['sa_scores','sa_competencies'],function(){try{if(typeof syncQaReportCardAverages==='function')syncQaReportCardAverages()}catch(e){}});
-r18WrapLazyLoader('loadChartStudents',['sa_scores','sa_competencies'],function(){try{if(typeof renderChartView==='function')renderChartView()}catch(e){}});
+r18WrapLazyLoader('loadChartStudents',['sa_scores','sa_competencies']);
 r18WrapLazyLoader('loadReportStudents',['sa_scores','sa_competencies','sa_finance','sa_student_guidance']);
 r18WrapLazyLoader('openStudentDossier',['sa_scores','sa_competencies','sa_finance','sa_student_guidance']);
 r18WrapLazyLoader('initMonthlyReportPage',['sa_scores','sa_competencies','sa_finance','sa_student_guidance']);
