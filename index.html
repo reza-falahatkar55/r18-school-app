@@ -19950,6 +19950,13 @@ async function applyDeltaPage(events){
  var work=Object.keys(grouped).map(async function(table){
   var cfg=TABLES[table],items=Object.keys(grouped[table]).map(function(id){return grouped[table][id]});
   if(!cfg){special[table]=true;return}
+  // Teachers are permitted to read only their own sa_users row. Ignore unrelated
+  // user-profile change events instead of issuing guaranteed 403 reads that break Delta.
+  if(table==='sa_users'&&user&&user.role==='teacher'){
+   var ownUserId=String(user.id||'');
+   items=items.filter(function(item){return ownUserId&&String(item.id)===ownUserId;});
+   if(!items.length)return;
+  }
   var ids=items.filter(function(x){return x.op!=='DELETE'}).map(function(x){return x.id});
   var found=[];
   for(var off=0;off<ids.length;off+=100){
