@@ -279,3 +279,37 @@ console.log('Offline password verifier, tenant/role binding, device-profile mark
     throw new Error('Shared-inbox POST must bind every item to the validated school key');
   }
 }
+
+
+{
+  const runtime = fs.readFileSync('master-package/runtime/school-config-runtime.js', 'utf8');
+  for (const token of ['function installIndexedDBNamespace', 'function installWebStorageNamespace',
+    'function scopedName', 'Cannot access browser storage already namespaced to another school']) {
+    if (!runtime.includes(token)) throw new Error('Tenant storage namespace guard is missing: ' + token);
+  }
+  if (!html.includes('config.storage.namespace=context.tenantKey;') ||
+      !html.includes('config.school.tenantId=context.tenantId;config.school.id=context.tenantKey;')) {
+    throw new Error('Active tenant context is not applied before school storage is activated');
+  }
+  if (!html.includes('window.dastyarDocumentArchive={put:put,all:all,get:get,delete:del};')) {
+    throw new Error('Local school-document archive does not expose direct per-ID lookup');
+  }
+  const uploadStart = html.indexOf('async function uploadSchoolDocument()');
+  const uploadEnd = html.indexOf('var __dastyarDocumentsRealtimeChannel', uploadStart);
+  if (uploadStart < 0 || uploadEnd < 0) throw new Error('School document upload flow could not be isolated');
+  const uploadSource = html.slice(uploadStart, uploadEnd);
+  for (const token of ['for(let fi=0; fi<files.length; fi++)', 'if(serverOk&&!dataUrl)',
+    'readSchoolDocumentAsDataUrl(f)', 'local_archive_available', 'window.dastyarDocumentArchive.put(archivedRow)']) {
+    if (!uploadSource.includes(token)) throw new Error('Multi-file offline archive contract is missing: ' + token);
+  }
+  if (!html.includes('if(__dastyarRealtimeSubscribed)return;') ||
+      !html.includes('?180000:300000')) {
+    throw new Error('Realtime-first low-polling fallback contract is missing');
+  }
+  const reconnectGate = html.slice(html.indexOf('<script id="r18-offline-reconnect-gate-v1">'),
+    html.indexOf('</script>', html.indexOf('<script id="r18-offline-reconnect-gate-v1">')));
+  for (const token of ["wrapGlobal('flushPendingAttendanceToServer'", "wrapGlobal('syncPendingSchoolDocuments'",
+    "wrapGlobal('syncPendingSchoolDocumentDeletes'", 'if(blocked())']) {
+    if (!reconnectGate.includes(token)) throw new Error('Offline reconnect write gate is missing: ' + token);
+  }
+}
