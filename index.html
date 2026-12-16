@@ -4225,6 +4225,7 @@ async function r18ValidateOfflineSessionOnReconnect(){
   window.__r18OfflineReconnectPromise=(async function(){
     let currentSession=null;
     const current=await sb.auth.getSession();
+    if(current&&current.error)throw current.error;
     currentSession=current&&current.data&&current.data.session||null;
     if(!currentSession||!currentSession.access_token||Number(currentSession.expires_at||0)<=Math.floor(Date.now()/1000)+30){
       const refreshed=await sb.auth.refreshSession();
@@ -20943,6 +20944,19 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
    try{if(typeof window.__dastyarDeltaSyncNow==='function')await window.__dastyarDeltaSyncNow();}catch(e){}
    try{if(typeof window.refreshDastyarAfterReconnect==='function')await window.refreshDastyarAfterReconnect();}catch(e){}
   },500);
+ });
+ if(window.addEventListener)window.addEventListener('visibilitychange',function(){
+  if(document.hidden||!blocked()||!navigator.onLine)return;
+  setTimeout(async function(){
+   var ok=await r18ValidateOfflineSessionOnReconnect();
+   if(!ok||blocked())return;
+   try{if(window.DastyarOffline&&typeof DastyarOffline.sync==='function')await DastyarOffline.sync();}catch(e){}
+   try{if(typeof window.flushPendingAttendanceToServer==='function')await window.flushPendingAttendanceToServer();}catch(e){}
+   try{if(typeof window.syncPendingSchoolDocumentDeletes==='function')await window.syncPendingSchoolDocumentDeletes();}catch(e){}
+   try{if(typeof window.syncPendingSchoolDocuments==='function')await window.syncPendingSchoolDocuments();}catch(e){}
+   try{if(typeof window.__dastyarDeltaSyncNow==='function')await window.__dastyarDeltaSyncNow();}catch(e){}
+   try{if(typeof window.refreshDastyarAfterReconnect==='function')await window.refreshDastyarAfterReconnect();}catch(e){}
+  },250);
  });
 })();
 </script>
