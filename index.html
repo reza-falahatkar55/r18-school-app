@@ -4196,7 +4196,7 @@ async function r18VerifyOfflineCredential(username,password,tenantId,tenantKey,r
     const snapshot=window.DastyarOffline&&typeof window.DastyarOffline.loadSnapshot==='function'?await window.DastyarOffline.loadSnapshot():null;
     let localSnapshot=snapshot;
     if(!localSnapshot){try{localSnapshot=JSON.parse(localStorage.getItem('dastyar_school_snapshot_v1')||'null');}catch(e){}}
-    if(!localSnapshot||!Array.isArray(localSnapshot.users)||!Array.isArray(localSnapshot.classes))return null;
+    if(!localSnapshot||!Array.isArray(localSnapshot.users)||!Array.isArray(localSnapshot.classes)||!Array.isArray(localSnapshot.students)||!Array.isArray(localSnapshot.attendance))return null;
     const localUser=localSnapshot.users.find(function(row){return row&&String(row.username||'')===String(username)&&String(row.role||'')===String(role);});
     if(!localUser)return null;
     const actual=await r18OfflinePasswordDigest(password,record.salt);
