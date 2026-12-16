@@ -51,8 +51,8 @@ jobs:
             if (!html.includes(token)) throw new Error('Missing update-flow token: ' + token);
           }
           const editor = fs.readFileSync('master-package/runtime/school-file-editor.js', 'utf8');
-if (!editor.includes('assets/school-crest-base.svg') || !editor.includes('schoolNameArc')) throw new Error('Dynamic school crest renderer is missing');
-const crest = fs.readFileSync('assets/school-crest-base.svg', 'utf8');
-if (!crest.includes('schoolNameArc') && !crest.includes('1000')) throw new Error('School crest base asset is missing or invalid');
+          if (!editor.includes('assets/school-crest-base.svg') || !editor.includes('schoolNameArc')) throw new Error('Dynamic school crest renderer is missing');
+          const crest = fs.readFileSync('assets/school-crest-base.svg', 'utf8');
+          if (!crest.includes('schoolNameArc') && !crest.includes('1000')) throw new Error('School crest base asset is missing or invalid');
 console.log('School-specific PWA boot, dynamic school crest, manifest fallback, release version, and update flow verified.');
           NODE
