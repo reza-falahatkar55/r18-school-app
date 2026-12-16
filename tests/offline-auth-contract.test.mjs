@@ -273,7 +273,7 @@ console.log('Offline password verifier, tenant/role binding, device-profile mark
   if (!sw.includes('var DASTYAR_NATIVE_IDB_OPEN = self.indexedDB && self.indexedDB.open.bind(self.indexedDB);')) {
     throw new Error('Service worker must retain native IndexedDB before the shared config runtime wraps it');
   }
-  if (!sw.includes("var CACHE = CACHE_PREFIX + 'v64';")) throw new Error('Service worker cache version was not advanced');
+  if (!sw.includes("var CACHE = CACHE_PREFIX + 'v65';")) throw new Error('Service worker cache version was not advanced');
   const start = sw.indexOf('function openSharedInboxDB(tenantKey)');
   const end = sw.indexOf('async function handleSharedInboxPost', start);
   if (start < 0 || end < 0) throw new Error('Tenant-scoped service-worker inbox helper is missing');
