@@ -43,7 +43,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.17.84</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.17.85</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -13166,7 +13166,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 #dastyar-version-tag{position:fixed;z-index:99998;bottom:8px;right:8px;background:#f3f4f6;color:#4b5563;border:1px solid #e5e7eb;border-radius:8px;padding:3px 7px;font:10px Tahoma,Arial,sans-serif;opacity:.82}
 @media print{#dastyar-update-box,#dastyar-version-tag,#dastyar-update-check{display:none!important}}
 </style>
-<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.17.84</div>
+<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.17.85</div>
 <button aria-label="بررسی به‌روزرسانی" id="dastyar-update-check" type="button">↻ بررسی به‌روزرسانی</button>
 <div aria-live="polite" id="dastyar-update-box" role="status">
 <div class="du-row"><div><strong id="dastyar-update-title">بررسی نسخه برنامه</strong><div id="dastyar-update-message">در حال بررسی…</div><ul id="dastyar-update-changes"></ul></div>
@@ -13175,8 +13175,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.17.84';
-    const CURRENT_BUILD = '20261217-supabase-read-optimization-v84';
+    const CURRENT_VERSION = '2026.12.17.85';
+    const CURRENT_BUILD = '20261217-offline-attendance-auto-retry-v85';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -15692,7 +15692,7 @@ window.printSchoolDocument=function(url,kind,name){
   if(!pending){
    pending=loadEditorFonts().then(function(){return new Promise(function(resolve,reject){
     var script=document.createElement('script');
-    script.src=new URL('./master-package/runtime/school-file-editor.js?v=20261217-supabase-read-optimization-v84',document.baseURI).href;
+    script.src=new URL('./master-package/runtime/school-file-editor.js?v=20261217-offline-attendance-auto-retry-v85',document.baseURI).href;
     script.onload=function(){
       var originalAddText=window.sfeAddText;
       if(typeof originalAddText==='function'&&!originalAddText.__dastyarLazyFontWrapped){
@@ -21216,32 +21216,89 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   if(blocked())return false;
   return originalReconnect.apply(this,arguments);
  };
- if(window.addEventListener)window.addEventListener('online',function(){
-  if(!blocked())return;
-  setTimeout(async function(){
-   var ok=await r18ValidateOfflineSessionOnReconnect();
-   if(!ok||blocked())return;
-   try{if(window.DastyarOffline&&typeof DastyarOffline.sync==='function')await DastyarOffline.sync();}catch(e){}
-   try{if(typeof window.flushPendingAttendanceToServer==='function')await window.flushPendingAttendanceToServer();}catch(e){}
-   try{if(typeof window.syncPendingSchoolDocumentDeletes==='function')await window.syncPendingSchoolDocumentDeletes();}catch(e){}
-   try{if(typeof window.syncPendingSchoolDocuments==='function')await window.syncPendingSchoolDocuments();}catch(e){}
-   try{if(typeof window.__dastyarDeltaSyncNow==='function')await window.__dastyarDeltaSyncNow();}catch(e){}
-   try{if(typeof window.refreshDastyarAfterReconnect==='function')await window.refreshDastyarAfterReconnect();}catch(e){}
-  },500);
- });
- if(window.addEventListener)window.addEventListener('visibilitychange',function(){
-  if(document.hidden||!blocked()||!navigator.onLine)return;
-  setTimeout(async function(){
-   var ok=await r18ValidateOfflineSessionOnReconnect();
-   if(!ok||blocked())return;
-   try{if(window.DastyarOffline&&typeof DastyarOffline.sync==='function')await DastyarOffline.sync();}catch(e){}
-   try{if(typeof window.flushPendingAttendanceToServer==='function')await window.flushPendingAttendanceToServer();}catch(e){}
-   try{if(typeof window.syncPendingSchoolDocumentDeletes==='function')await window.syncPendingSchoolDocumentDeletes();}catch(e){}
-   try{if(typeof window.syncPendingSchoolDocuments==='function')await window.syncPendingSchoolDocuments();}catch(e){}
-   try{if(typeof window.__dastyarDeltaSyncNow==='function')await window.__dastyarDeltaSyncNow();}catch(e){}
-   try{if(typeof window.refreshDastyarAfterReconnect==='function')await window.refreshDastyarAfterReconnect();}catch(e){}
-  },250);
- });
+ var attendanceRetryTimer=null;
+ var attendanceRetryDelay=15000;
+ var attendanceRetryBusy=false;
+ var attendanceRetryMax=120000;
+ function pendingAttendanceCount(){
+  try{
+   var queue=JSON.parse(localStorage.getItem('dastyar_pending_attendance_v1')||'[]');
+   if(!Array.isArray(queue))return 0;
+   return queue.filter(function(item){
+    return item&&((Array.isArray(item.rows)&&item.rows.length)||(Array.isArray(item.deleteStudentIds)&&item.deleteStudentIds.length)||item.deleteAll);
+   }).length;
+  }catch(e){return 0;}
+ }
+ function attendanceRetryPaused(){
+  if(!navigator.onLine||!window.user||!window.sb||document.visibilityState!=='visible')return true;
+  try{
+   if(localStorage.getItem('dastyar_manual_offline')==='1'||localStorage.getItem('dastyar_server_restricted_v1')==='1')return true;
+   if(window.DastyarOffline&&typeof DastyarOffline.isLocalOnly==='function'&&DastyarOffline.isLocalOnly())return true;
+  }catch(e){}
+  return false;
+ }
+ function clearAttendanceRetry(){
+  if(attendanceRetryTimer){clearTimeout(attendanceRetryTimer);attendanceRetryTimer=null;}
+ }
+ function scheduleAttendanceRetry(){
+  if(attendanceRetryTimer||!pendingAttendanceCount()||attendanceRetryPaused())return;
+  var wait=attendanceRetryDelay;
+  attendanceRetryDelay=Math.min(attendanceRetryDelay*2,attendanceRetryMax);
+  attendanceRetryTimer=setTimeout(function(){
+   attendanceRetryTimer=null;
+   attemptPendingAttendanceSync('backoff');
+  },wait);
+ }
+ async function attemptPendingAttendanceSync(reason){
+  if(attendanceRetryBusy)return false;
+  if(!pendingAttendanceCount()){
+   clearAttendanceRetry();
+   attendanceRetryDelay=15000;
+   return true;
+  }
+  if(attendanceRetryPaused())return false;
+  attendanceRetryBusy=true;
+  try{
+   if(blocked()){
+    if(typeof r18ValidateOfflineSessionOnReconnect!=='function')return false;
+    var validated=await r18ValidateOfflineSessionOnReconnect();
+    if(!validated||blocked()){
+     scheduleAttendanceRetry();
+     return false;
+    }
+   }
+   if(!navigator.onLine||blocked())return false;
+   var result=await window.flushPendingAttendanceToServer();
+   if(!pendingAttendanceCount()||(result&&result.ok===true&&Number(result.left||0)===0)){
+    clearAttendanceRetry();
+    attendanceRetryDelay=15000;
+    try{if(typeof refreshSyncStatusPanel==='function')refreshSyncStatusPanel();}catch(e){}
+    return true;
+   }
+   scheduleAttendanceRetry();
+   return false;
+  }catch(error){
+   console.warn('تلاش خودکار برای ارسال حضور و غیاب ناموفق بود؛ صف محلی محفوظ می‌ماند.',reason,error);
+   scheduleAttendanceRetry();
+   return false;
+  }finally{
+   attendanceRetryBusy=false;
+  }
+ }
+ window.__r18RetryPendingAttendance=attemptPendingAttendanceSync;
+ if(window.addEventListener){
+  window.addEventListener('online',function(){
+   setTimeout(function(){attemptPendingAttendanceSync('online');},900);
+  });
+  window.addEventListener('focus',function(){
+   if(document.visibilityState==='visible')setTimeout(function(){attemptPendingAttendanceSync('focus');},250);
+  });
+  window.addEventListener('visibilitychange',function(){
+   if(document.hidden||document.visibilityState!=='visible')return;
+   setTimeout(function(){attemptPendingAttendanceSync('visible');},300);
+  });
+ }
+ setTimeout(function(){attemptPendingAttendanceSync('startup');},1500);
 })();
 </script><script id="r18-reloadall-singleflight-v1">
 (function(){
