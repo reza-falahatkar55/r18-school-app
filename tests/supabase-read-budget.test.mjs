@@ -144,3 +144,25 @@ test('simultaneous full reloads are coalesced only within the same tenant and us
   assert.match(guard, /finally\{if\(inFlight\[key\]===request\)delete inFlight\[key\];\}/);
   assert.match(guard, /if\(!key\)return original\.apply\(this,arguments\)/, 'never coalesce before tenant/user scope is known');
 });
+
+
+test('the 11-table cold-start baseline remains complete and every source is covered by Delta', () => {
+  const reloadStart = html.indexOf('async function reloadAll()');
+  const reloadEnd = html.indexOf('const previous={users:', reloadStart);
+  assert.ok(reloadStart >= 0 && reloadEnd > reloadStart, 'full baseline must remain present');
+  const baseline = html.slice(reloadStart, reloadEnd);
+  const required = [
+    "sb.from('sa_users')", "sb.from('sa_classes')", "sb.from('sa_students')",
+    'fetchAllAttendanceRows()', "sb.from('sa_scores')", "sb.from('sa_competencies')",
+    "sb.from('sa_activities')", "sb.from('sa_evaluations')", "sb.from('sa_discipline')",
+    "sb.from('sa_finance')", "sb.from('sa_student_guidance')"
+  ];
+  for (const source of required) assert.ok(baseline.includes(source), 'missing baseline source: ' + source);
+  const deltaStart = html.indexOf('var TABLES={', html.indexOf('dastyar-persistent-delta-sync-20261205'));
+  const deltaEnd = html.indexOf('\n};', deltaStart);
+  assert.ok(deltaStart >= 0 && deltaEnd > deltaStart, 'Delta table map must remain present');
+  const deltaMap = html.slice(deltaStart, deltaEnd);
+  for (const table of ['sa_users','sa_classes','sa_students','sa_attendance','sa_scores','sa_competencies','sa_activities','sa_evaluations','sa_discipline','sa_finance','sa_student_guidance']) {
+    assert.ok(deltaMap.includes(table + ':'), 'missing Delta mapping: ' + table);
+  }
+});
