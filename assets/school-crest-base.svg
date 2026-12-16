@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1200" viewBox="0 0 1000 1200">
+<defs>
+ <linearGradient id="gold" x1="0" y1="0" x2="0.8" y2="1"><stop stop-color="#fff3b0"/><stop offset=".35" stop-color="#e6ad32"/><stop offset=".68" stop-color="#fff0a0"/><stop offset="1" stop-color="#b87512"/></linearGradient>
+ <linearGradient id="blue" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#2877c7"/><stop offset="1" stop-color="#082d63"/></linearGradient>
+ <linearGradient id="green" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#a7e65a"/><stop offset="1" stop-color="#167a36"/></linearGradient>
+ <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#dcecff"/></linearGradient>
+ <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feGaussianBlur stdDeviation="9"/></filter>
+</defs>
+<ellipse cx="500" cy="1110" rx="420" ry="28" fill="#6b7280" opacity=".14" filter="url(#shadow)"/>
+<!-- outer seal -->
+<path d="M500 54 C745 54 930 220 944 455 L944 760 C944 880 820 978 500 1000 C180 978 56 880 56 760 L56 455 C70 220 255 54 500 54Z" fill="#fff" stroke="url(#gold)" stroke-width="24"/>
+<path d="M500 82 C730 82 902 236 916 458 L916 746 C916 854 795 941 500 965 C205 941 84 854 84 746 L84 458 C98 236 270 82 500 82Z" fill="none" stroke="#0d3d76" stroke-width="9"/>
+<!-- upper title arch blank area reserved for dynamic curved school name -->
+<path d="M180 248 Q500 38 820 248" fill="none" stroke="url(#gold)" stroke-width="7" opacity=".9"/>
+<!-- flag pole and Iranian flag -->
+<path d="M265 170 L265 510" stroke="url(#gold)" stroke-width="15" stroke-linecap="round"/>
+<circle cx="265" cy="160" r="20" fill="url(#gold)" stroke="#a5680e" stroke-width="5"/>
+<path d="M280 176 Q465 124 725 184 L748 375 Q520 322 280 394Z" fill="#fff" stroke="#0b376c" stroke-width="5"/>
+<path d="M280 176 Q465 124 725 184 L733 246 Q510 196 280 260Z" fill="#159447"/>
+<path d="M280 310 Q520 246 740 310 L748 375 Q520 322 280 394Z" fill="#d92332"/>
+<path d="M280 260 Q510 196 733 246 L740 310 Q520 246 280 310Z" fill="#fff"/>
+<g fill="none" stroke="#fff" stroke-width="5" opacity=".95"><path d="M305 251 q8 10 16 0 q8 -10 16 0 q8 10 16 0"/><path d="M640 246 q8 10 16 0 q8 -10 16 0 q8 10 16 0"/></g>
+<g transform="translate(510 278)" fill="#d92332"><path d="M0 -34 C-30 -8 -22 22 0 38 C22 22 30 -8 0 -34Z"/><path d="M-5 -43 L5 -43 L5 45 L-5 45Z"/><path d="M-28 -22 Q-50 0 -28 24 M28 -22 Q50 0 28 24" fill="none" stroke="#d92332" stroke-width="6"/></g>
+<!-- school building -->
+<path d="M225 585 L500 430 L775 585" fill="url(#gold)" stroke="#8a5412" stroke-width="15" stroke-linejoin="round"/>
+<path d="M260 585 L500 455 L740 585 L740 830 L260 830Z" fill="#fff1c8" stroke="#a66b19" stroke-width="12"/>
+<path d="M430 560 Q500 490 570 560 L570 620 L430 620Z" fill="url(#blue)" stroke="#c28a24" stroke-width="9"/>
+<circle cx="500" cy="565" r="39" fill="#fff" stroke="#c28a24" stroke-width="8"/>
+<path d="M500 530 L500 600 M465 565 L535 565" stroke="#0b376c" stroke-width="7"/>
+<path d="M390 830 L390 680 Q500 625 610 680 L610 830Z" fill="url(#blue)" stroke="#b57a1c" stroke-width="12"/>
+<path d="M475 830 L475 705 Q500 680 525 705 L525 830" fill="#fff0c8" stroke="#c28a24" stroke-width="8"/>
+<g fill="url(#blue)" stroke="#b57a1c" stroke-width="7"><rect x="295" y="650" width="62" height="82" rx="5"/><rect x="643" y="650" width="62" height="82" rx="5"/><rect x="295" y="748" width="62" height="62" rx="5"/><rect x="643" y="748" width="62" height="62" rx="5"/></g>
+<g stroke="#fff" stroke-width="5"><path d="M326 650 V732 M295 691 H357 M674 650 V732 M643 691 H705"/></g>
+<!-- laurel branches -->
+<g fill="url(#green)" stroke="#176c32" stroke-width="6">
+ <path d="M188 850 Q90 710 118 480 Q144 655 218 760" fill="none" stroke="#267b36" stroke-width="12"/>
+ <path d="M153 735 Q82 700 92 640 Q145 650 153 735Z"/><path d="M170 660 Q105 610 125 555 Q177 580 170 660Z"/><path d="M184 580 Q138 520 175 470 Q220 520 184 580Z"/><path d="M204 785 Q145 780 135 730 Q190 725 204 785Z"/>
+ <path d="M812 850 Q910 710 882 480 Q856 655 782 760" fill="none" stroke="#267b36" stroke-width="12"/>
+ <path d="M847 735 Q918 700 908 640 Q855 650 847 735Z"/><path d="M830 660 Q895 610 875 555 Q823 580 830 660Z"/><path d="M816 580 Q862 520 825 470 Q780 520 816 580Z"/><path d="M796 785 Q855 780 865 730 Q810 725 796 785Z"/>
+</g>
+<!-- open book foreground -->
+<path d="M150 895 Q310 800 492 905 Q500 912 508 905 Q690 800 850 895 L820 1000 Q660 930 500 1010 Q340 930 180 1000Z" fill="url(#blue)" stroke="#c18a24" stroke-width="14" stroke-linejoin="round"/>
+<path d="M185 900 Q335 830 492 930 L492 982 Q335 900 205 970Z" fill="url(#paper)" stroke="#0b376c" stroke-width="6"/>
+<path d="M815 900 Q665 830 508 930 L508 982 Q665 900 795 970Z" fill="url(#paper)" stroke="#0b376c" stroke-width="6"/>
+<g stroke="#8aaed3" stroke-width="5" fill="none"><path d="M245 915 Q360 875 455 945 M230 944 Q350 905 455 968 M755 915 Q640 875 545 945 M770 944 Q650 905 545 968"/></g>
+<path d="M500 915 L500 1000" stroke="#c18a24" stroke-width="10"/>
+<!-- blank gold year ribbon -->
+<path d="M125 1010 Q500 955 875 1010 L850 1130 Q500 1085 150 1130Z" fill="url(#gold)" stroke="#9b6215" stroke-width="13"/>
+<path d="M150 1025 Q500 980 850 1025 L835 1100 Q500 1060 165 1100Z" fill="#fff4cc" stroke="#fff" stroke-width="5"/>
+<path d="M125 1020 L42 1060 L115 1110 L155 1102 L145 1018Z" fill="url(#gold)" stroke="#9b6215" stroke-width="10"/>
+<path d="M875 1020 L958 1060 L885 1110 L845 1102 L855 1018Z" fill="url(#gold)" stroke="#9b6215" stroke-width="10"/>
+</svg>
