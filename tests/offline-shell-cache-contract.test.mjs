@@ -3,7 +3,7 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
 const source = fs.readFileSync('sw.js', 'utf8');
-assert.match(source, /var CACHE = CACHE_PREFIX \+ 'v67';/);
+assert.match(source, /var CACHE = CACHE_PREFIX \+ 'v68';/);
 assert.match(source, /fetchNavigationWithTimeout\(shellUrl, 8000\)/);
 assert.match(source, /event\.waitUntil\(shellNetworkResponse\.then/);
 assert.match(source, /\}, 10000\);/);
@@ -76,8 +76,8 @@ listeners.get('install')({
   waitUntil(promise) { installWaits.push(promise); }
 });
 await Promise.all(installWaits);
-assert.ok(cacheStores.has('dastyar-shell-r18-master-shared-v67'), 'v67 shell cache should be created');
-const installedShell = await (await caches.open('dastyar-shell-r18-master-shared-v67')).match(canonicalShell);
+assert.ok(cacheStores.has('dastyar-shell-r18-master-shared-v68'), 'v68 shell cache should be created');
+const installedShell = await (await caches.open('dastyar-shell-r18-master-shared-v68')).match(canonicalShell);
 assert.ok(installedShell, 'worker installation must pre-cache the canonical generic shell');
 assert.equal(await installedShell.text(), '<html>generic R18 shell</html>');
 
