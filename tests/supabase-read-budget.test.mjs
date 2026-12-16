@@ -75,7 +75,7 @@ test('manager class panel reuses tenant baseline and Delta cache', () => {
 });
 
 test('Delta keeps its cursor safe when a changed row cannot be read', () => {
-  const start = html.indexOf('async function applyDeltaPage(events)');
+  const start = html.indexOf('async function applyDeltaPage(events,includeTableScoped)');
   const end = html.indexOf('async function fetchAuthorizedDeltaPage(after)', start);
   assert.ok(start !== -1 && end > start);
   const delta = html.slice(start, end);
@@ -110,7 +110,7 @@ test('successful full photo-list metadata is reused for 30 minutes while targete
 
 
 test('teacher Delta sync never selects other teachers user rows outside the self-only RLS policy', () => {
-  const start = html.indexOf('async function applyDeltaPage(events)');
+  const start = html.indexOf('async function applyDeltaPage(events,includeTableScoped)');
   const gate = html.indexOf("if(table==='sa_users'&&user&&user.role==='teacher')", start);
   const ids = html.indexOf('var ids=items.filter', gate);
   assert.ok(start >= 0 && gate > start && ids > gate);
@@ -123,7 +123,7 @@ test('teacher Delta sync never selects other teachers user rows outside the self
 
 test('Delta sa_users reads only the same safe profile columns used by the login baseline', () => {
   assert.match(html, /sa_users:\{key:'users',pk:'id',select:'tenant_id,id,username,full_name,role,class_ids'\}/);
-  const start = html.indexOf('async function applyDeltaPage(events)');
+  const start = html.indexOf('async function applyDeltaPage(events,includeTableScoped)');
   const query = html.indexOf("sb.from(table).select(cfg.select||'*').in(cfg.pk,batch)", start);
   assert.ok(start >= 0 && query > start, 'Delta fetch must honor the per-table safe projection');
 });
@@ -146,23 +146,55 @@ test('simultaneous full reloads are coalesced only within the same tenant and us
 });
 
 
-test('the 11-table cold-start baseline remains complete and every source is covered by Delta', () => {
+test('cold-start baseline keeps seven dashboard-critical tables and defers four secondary tables', () => {
   const reloadStart = html.indexOf('async function reloadAll()');
   const reloadEnd = html.indexOf('const previous={users:', reloadStart);
-  assert.ok(reloadStart >= 0 && reloadEnd > reloadStart, 'full baseline must remain present');
+  assert.ok(reloadStart >= 0 && reloadEnd > reloadStart, 'core baseline must remain present');
   const baseline = html.slice(reloadStart, reloadEnd);
-  const required = [
+  const core = [
     "sb.from('sa_users')", "sb.from('sa_classes')", "sb.from('sa_students')",
-    'fetchAllAttendanceRows()', "sb.from('sa_scores')", "sb.from('sa_competencies')",
-    "sb.from('sa_activities')", "sb.from('sa_evaluations')", "sb.from('sa_discipline')",
-    "sb.from('sa_finance')", "sb.from('sa_student_guidance')"
+    'fetchAllAttendanceRows()', "sb.from('sa_activities')", "sb.from('sa_evaluations')",
+    "sb.from('sa_discipline')"
   ];
-  for (const source of required) assert.ok(baseline.includes(source), 'missing baseline source: ' + source);
+  for (const source of core) assert.ok(baseline.includes(source), 'missing core baseline source: ' + source);
+  for (const deferred of ['sa_scores','sa_competencies','sa_finance','sa_student_guidance']) {
+    assert.ok(baseline.includes("Promise.resolve({data:null,error:null,deferred:true})"), 'deferred table placeholders must preserve the baseline result shape');
+    assert.ok(html.includes("R18_TABLE_SCOPED_NAMES=['sa_scores','sa_competencies','sa_finance','sa_student_guidance']"));
+    assert.ok(html.includes(deferred), 'deferred table must remain represented in the sync contract: ' + deferred);
+  }
+  assert.match(html, /window\.__dastyarDeltaBaselineTablesSuccess=!!\(u&&!u\.error&&c&&!c\.error&&s&&!s\.error&&a&&!a\.error&&ac&&!ac\.error&&ev&&!ev\.error&&di&&!di\.error\)/);
   const deltaStart = html.indexOf('var TABLES={', html.indexOf('dastyar-persistent-delta-sync-20261205'));
-  const deltaEnd = html.indexOf('\n};', deltaStart);
+  const deltaEnd = html.indexOf('\\n};', deltaStart);
   assert.ok(deltaStart >= 0 && deltaEnd > deltaStart, 'Delta table map must remain present');
   const deltaMap = html.slice(deltaStart, deltaEnd);
   for (const table of ['sa_users','sa_classes','sa_students','sa_attendance','sa_scores','sa_competencies','sa_activities','sa_evaluations','sa_discipline','sa_finance','sa_student_guidance']) {
     assert.ok(deltaMap.includes(table + ':'), 'missing Delta mapping: ' + table);
   }
+});
+
+test('deferred tables are hydrated only when their feature loader is opened', () => {
+  const lazyStart = html.indexOf('async function ensureR18TableHydrated(table)');
+  const lazyEnd = html.indexOf('var r18LegacySyncDelta=syncDelta;', lazyStart);
+  assert.ok(lazyStart >= 0 && lazyEnd > lazyStart);
+  const lazy = html.slice(lazyStart, lazyEnd);
+  assert.match(lazy, /get_sa_sync_changes_by_table/);
+  assert.match(lazy, /state\.hydrated\.push\(table\)/);
+  assert.match(lazy, /cache\[key\]=result\.data/);
+  assert.match(lazy, /if\(user\.role==='teacher'\)/);
+  for (const loader of ["r18WrapLazyLoader('loadFinance',['sa_finance'])","r18WrapLazyLoader('loadEvals',['sa_scores','sa_competencies'])","r18WrapLazyLoader('loadChartStudents',['sa_scores','sa_competencies'])","r18WrapLazyLoader('loadReportStudents',['sa_scores','sa_competencies','sa_finance','sa_student_guidance'])","r18WrapLazyLoader('searchStudentFile',['sa_scores','sa_competencies','sa_finance','sa_student_guidance'])","r18WrapLazyLoader('initMonthlyReportPage',['sa_scores','sa_competencies','sa_finance','sa_student_guidance'])"]) {
+    assert.ok(html.includes(loader), 'missing lazy loader wiring: ' + loader);
+  }
+});
+
+test('per-table watermark is captured before baseline and legacy global Delta cannot consume deferred-table events', () => {
+  const wrapper = html.indexOf("var hasLocal=await loadLocalSnapshot();");
+  const watermark = html.indexOf("await ensureR18TableWatermarks()", wrapper);
+  const cursor = html.indexOf("var cursorPresent=", watermark);
+  assert.ok(wrapper >= 0 && watermark > wrapper && cursor > watermark, 'watermark must be established before baseline or delta');
+  const applyStart = html.indexOf('async function applyDeltaPage(events,includeTableScoped)');
+  const filter = html.indexOf('if(!includeTableScoped&&tableScopedNames.indexOf(table)>=0)return;', applyStart);
+  assert.ok(applyStart >= 0 && filter > applyStart, 'legacy global Delta must leave deferred tables for their own cursors');
+  assert.match(html, /var R18_TABLE_STATE_KEY='dastyar_table_sync_state_v1'/);
+  assert.match(html, /get_sa_sync_table_watermarks/);
+  assert.match(html, /p_cursors:cursors,p_limit_per_table:100/);
 });
