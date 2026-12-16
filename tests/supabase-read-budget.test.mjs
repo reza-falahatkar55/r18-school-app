@@ -107,3 +107,15 @@ test('successful full photo-list metadata is reused for 30 minutes while targete
   assert.match(photo, /studentPhotoJson\('list',targeted\?\{student_ids:targetIds\}:\{\}\)/);
   assert.match(photo, /dastyar_student_photo_list_cache_scope_v1/);
 });
+
+
+test('teacher Delta sync never selects other teachers user rows outside the self-only RLS policy', () => {
+  const start = html.indexOf('async function applyDeltaPage(events)');
+  const gate = html.indexOf("if(table==='sa_users'&&user&&user.role==='teacher')", start);
+  const ids = html.indexOf('var ids=items.filter', gate);
+  assert.ok(start >= 0 && gate > start && ids > gate);
+  const guard = html.slice(gate, ids);
+  assert.match(guard, /String\(user\.id\|\|''\)/);
+  assert.match(guard, /String\(item\.id\)===ownUserId/);
+  assert.match(guard, /if\(!items\.length\)return;/);
+});
