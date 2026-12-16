@@ -219,3 +219,34 @@ test('table-scoped RPC renews expired sync tokens before retrying', () => {
   assert.match(rpc, /SYNC_AUTH_\(REQUIRED\|INVALID_OR_EXPIRED\)/);
   assert.match(rpc, /response=await sb\.rpc\(functionName,payload\)/);
 });
+
+test('new per-table state always starts from a fresh watermark, never an old global cursor', () => {
+  const start = html.indexOf('async function ensureR18TableWatermarks()');
+  const end = html.indexOf('async function syncR18TableScopedDelta()', start);
+  assert.ok(start >= 0 && end > start);
+  const section = html.slice(start, end);
+  assert.match(section, /r18TableSyncRpc\('get_sa_sync_table_watermarks',\{\}\)/);
+  assert.doesNotMatch(section, /legacyCursor|CURSOR_KEY/);
+  assert.match(section, /hydrated=\[\]/);
+});
+
+test('deferred baseline preserves pending local edits without merging every stale snapshot row', () => {
+  const start = html.indexOf('async function ensureR18TableHydrated(table)');
+  const end = html.indexOf('var r18LegacySyncDelta=syncDelta;', start);
+  const section = html.slice(start, end);
+  assert.match(section, /pendingLocalRows=previousRows\.filter/);
+  assert.match(section, /_offline\|\|row\._savedAt\|\|row\._local_import/);
+  assert.match(section, /cache\[key\]=mergeById\(cache\[key\],pendingLocalRows\)/);
+  assert.doesNotMatch(section, /mergeLocalSchoolCacheIntoMemory\(\)/, 'old non-pending snapshot rows must not resurrect server-deleted records');
+});
+
+test('reload single-flight guard is an actual top-level script, not part of generated print HTML', () => {
+  const marker = '<script id="r18-reloadall-singleflight-v1">';
+  const start = html.indexOf(marker);
+  const end = html.indexOf('</script>', start);
+  const bodyEnd = html.lastIndexOf('</body>');
+  assert.ok(start >= 0 && end > start && bodyEnd > end);
+  assert.match(html.slice(start - 40, start), /<\/script>\s*$/);
+  assert.match(html.slice(start, end), /window\.reloadAll=async function\(\)/);
+  assert.match(html.slice(start, end), /currentSchoolTenantId\(\)/);
+});
