@@ -22,7 +22,7 @@
   margin:12px auto 96px!important;z-index:20!important;
 }
 </style>
-<link rel="manifest" href="./manifest.webmanifest?v=share-target-58"/>
+<link rel="manifest" href="./manifest.webmanifest?v=pwa-tenant-69"/>
 <link rel="apple-touch-icon" href="./apple-touch-icon.png"/>
 <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png"/>
 <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png"/>
@@ -43,7 +43,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.15.66</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.16.69</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -2004,6 +2004,14 @@ body.app-ready #dastyar-update-box.is-open { display:block !important; }
    }
   }catch(error){console.warn('بازیابی زمینه مدرسه از نشست مرورگر انجام نشد:',error);}
  }
+ // An installed shared PWA starts from the generic manifest URL. Restore only
+ // the last validated tenant identity saved on this browser profile.
+ if(!context&&params.get('source')==='pwa'){
+  try{
+   const saved=JSON.parse(localStorage.getItem('r18_pwa_tenant_context_v1')||'null');
+   if(valid(saved))context=saved;
+  }catch(error){console.warn('بازیابی مدرسه برنامه نصب‌شده انجام نشد:',error);}
+ }
  if(!context){
   if(params.get('r18_auth_return')==='1')throw new Error('اطلاعات بازگشت ورود امن ناقص است و زمینه تأییدشده مدرسه برای بازیابی وجود ندارد.');
   if(params.has('t'))throw new Error('اطلاعات مدرسه در لینک مستقیم ناقص است و زمینه تأییدشده مدرسه برای بازیابی وجود ندارد.');
@@ -2012,6 +2020,12 @@ body.app-ready #dastyar-update-box.is-open { display:block !important; }
  if(!valid(context))throw new Error('اطلاعات مدرسه معتبر نیست؛ ورود برای جلوگیری از اختلاط اطلاعات متوقف شد.');
  context.expiresAt=Date.now()+12*60*60*1000;
  try{sessionStorage.setItem(pendingKey,JSON.stringify(context));}catch(error){console.warn('ذخیره موقت زمینه مدرسه ممکن نشد:',error);}
+ // Keep non-secret, validated school routing data so the generic PWA start_url
+ // returns to the correct tenant instead of the default pilot school.
+ try{localStorage.setItem('r18_pwa_tenant_context_v1',JSON.stringify({
+  tenantId:context.tenantId,tenantKey:context.tenantKey,tenantName:context.tenantName,
+  principalName:context.principalName||'',academicYear:context.academicYear||''
+ }));}catch(error){console.warn('ذخیره زمینه مدرسه برای اجرای مستقل ممکن نشد:',error);}
  const config=JSON.parse(JSON.stringify(window.DASTYAR_SCHOOL_CONFIG||{}));
  if(!config.school||!config.storage||!config.pwa)throw new Error('پیکربندی پایه مدرسه ناقص است.');
  config.school.tenantId=context.tenantId;config.school.id=context.tenantKey;config.school.displayName=context.tenantName;
@@ -2074,12 +2088,9 @@ try {
 // The build-time school-config.js and root-scoped service worker belong to the
 // default pilot school, so they must never control a tenant-resolved school page.
 if ('serviceWorker' in navigator && window.DASTYAR_CONFIG && window.DASTYAR_CONFIG.school && window.DASTYAR_CONFIG.school.tenantId) {
+  // Tenant pages share one installable app shell; tenant identity is restored
+  // from the validated local context when the installed app starts.
   document.documentElement.classList.add('dastyar-shared-tenant-mode');
-  var tenantModeStyle = document.createElement('style');
-  tenantModeStyle.textContent = '#dastyar-install-bar,#dastyar-install-bar.show{display:none!important}';
-  document.head.appendChild(tenantModeStyle);
-  var appManifest = document.querySelector('link[rel="manifest"]');
-  if (appManifest) appManifest.remove();
 }
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   // Shared-tenant pages reuse only the generic static shell; tenant data remains isolated.
@@ -15497,7 +15508,7 @@ window.printSchoolDocument=function(url,kind,name){
     <img src="./icon-192.png" alt="آیکون برنامه" width="52" height="52"/>
     <div>
       <b>نصب اپلیکیشن دستیار مدرسه</b>
-      <span>با نصب، برنامه مثل واتساپ در لیست برنامه‌ها می‌آید و اطلاعات همان لینک را دارد.</span>
+      <span>با نصب، برنامه به‌صورت مستقل باز می‌شود و آخرین مدرسه‌ای را که با لینک اختصاصی در این گوشی باز کرده‌اید حفظ می‌کند.</span>
     </div>
   </div>
   <div id="dastyar-install-status" role="status" aria-live="polite"></div>
@@ -15600,7 +15611,18 @@ window.printSchoolDocument=function(url,kind,name){
     }
 
     if(!deferredPrompt){
-      setStatus('Chrome هنوز فرمان نصب مستقل را در اختیار برنامه نگذاشته است؛ بنابراین نصب از این دکمه شروع نشده است. «افزودن به صفحه اصلی» ممکن است فقط میانبر بسازد.', true);
+      var ua=String(navigator.userAgent||'');
+      var message;
+      if(/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/i.test(ua)&&navigator.maxTouchPoints>1)){
+        message='برای نصب مستقل در iPhone یا iPad، صفحه را در Safari باز کنید، دکمه اشتراک‌گذاری را بزنید و «Add to Home Screen / افزودن به صفحه اصلی» را انتخاب کنید.';
+      }else if(/Android/i.test(ua)&&/Chrome\//i.test(ua)){
+        message='برای نصب مستقل در Chrome، منوی سه‌نقطه را باز کنید و «Install app / نصب برنامه» را بزنید. اگر هنوز فعال نیست، صفحه را باز نگه دارید، یک بار با آن کار کنید و پس از حدود ۳۰ ثانیه منو را دوباره بررسی کنید. اگر فقط «Add to Home screen» دیدید، نوع نصب به نسخه Chrome و دستگاه بستگی دارد.';
+      }else if(/Chrome\//i.test(ua)||/Edg\//i.test(ua)){
+        message='برای نصب، از آیکون نصب کنار نوار نشانی یا منوی مرورگر گزینه «Install app / Install page as app» را انتخاب کنید.';
+      }else{
+        message='منوی مرورگر را باز کنید و گزینه «Install app» را انتخاب کنید. اگر فقط «Add to Home Screen» وجود دارد، ممکن است میانبر مرورگر باشد و نصب مستقل را تضمین نمی‌کند.';
+      }
+      setStatus(message, true);
       if(bar) bar.classList.add('show');
       return;
     }
@@ -15674,7 +15696,9 @@ window.printSchoolDocument=function(url,kind,name){
       doInstall();
     });
 
-    if(deferredPrompt) show();
+    // Always show the in-app reminder when the page is not already installed.
+    // The browser prompt remains available only when the browser supplies it.
+    show();
   }
 
   if(document.readyState === 'loading'){
