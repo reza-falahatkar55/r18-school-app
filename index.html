@@ -10831,9 +10831,9 @@ function startDastyarPulseSeqFallback(){
     }catch(error){console.warn('بررسی پشتیبان همگام‌سازی انجام نشد؛ اتصال زنده همچنان فعال می‌ماند.',error);}
     finally{__dastyarPulseSeqFallbackBusy=false;}
   };
-  check();
-  // Realtime مسیر اصلی اعلان تغییرات است. فقط هنگام قطع Realtime، پشتیبان کم‌تواتر فعال می‌ماند.
-  // این فاصله جای polling پرتکرار را می‌گیرد و درخواست‌های تکراری Supabase را کاهش می‌دهد.
+  // Do not issue an eager REST pulse read while Realtime is still connecting.
+  // A successful SUBSCRIBED event immediately queues Delta; if Realtime stays unavailable,
+  // the first scoped pulse fallback runs on the normal low-frequency interval below.
   var pulseInterval=(window.user&&(window.user.role==='admin'||window.user.role==='manager'))?180000:300000;
   __dastyarPulseSeqFallbackTimer=setInterval(check,pulseInterval);
 }
