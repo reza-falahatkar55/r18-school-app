@@ -5,6 +5,7 @@ on:
     branches:
       - fix/dynamic-school-crest-20261216
       - feat/offline-first-from-v79-20261216
+      - fix/offline-pwa-launch-v82-20261216
   pull_request:
     branches:
       - main
