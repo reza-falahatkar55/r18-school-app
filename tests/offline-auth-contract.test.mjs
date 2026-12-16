@@ -46,7 +46,7 @@ const localStorage = {
 };
 let snapshot = {
   users: [{ username: 'manager-one', role: 'admin' }],
-  classes: [{ id: 'class-a' }]
+  classes: [{ id: 'class-a' }], students: [], attendance: []
 };
 const context = {
   window: { crypto: webcrypto, DastyarOffline: { async loadSnapshot() { return snapshot; } } },
