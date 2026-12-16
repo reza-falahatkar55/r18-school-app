@@ -6113,8 +6113,17 @@ async function refreshTodayAttendanceFromServer(){
 
 // به‌روزرسانی هدفمند حضور و غیاب مدیر: فقط تاریخِ داشبورد یا تاریخ/کلاسِ باز را از سرور می‌خواند.
 var __dastyarManagerAttendanceRefreshPromise=null;
-async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId){
+async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId,forceServerRefresh){
  if(!user||(user.role!=='admin'&&user.role!=='manager')||!sb||!navigator.onLine||window.isOffline)return false;
+ var deltaCircuitOpen=!!(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen());
+ // پس از baseline معتبر، داده حضور و غیاب از Delta/Realtime در cache به‌روز می‌شود.
+ // از خواندن دوباره کل حضور و غیاب امروز/کلاس در هر بار ورود به صفحه جلوگیری کن.
+ if(window.__dastyarDeltaSyncReady&&!deltaCircuitOpen&&!forceServerRefresh){
+  try{if(typeof refreshDash==='function')refreshDash();}catch(e){}
+  try{var absentBox=document.getElementById('absent-dash-list');if(absentBox&&absentBox.style.display==='block'&&typeof renderAbsentDashList==='function')renderAbsentDashList();}catch(e){}
+  try{var classBox=document.getElementById('attendance-class-list');if(classBox&&classBox.style.display==='block'&&typeof renderAttendanceClassList==='function')renderAttendanceClassList();}catch(e){}
+  return true;
+ }
  if(__dastyarManagerAttendanceRefreshPromise)return __dastyarManagerAttendanceRefreshPromise;
  var task=(async function(){
   var page=document.querySelector('.page.on');
