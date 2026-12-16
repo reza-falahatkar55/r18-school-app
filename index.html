@@ -43,7 +43,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.16.81</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.16.82</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -1982,7 +1982,7 @@ body.app-ready #dastyar-update-box.is-open { display:block !important; }
    (!c.academicYear||/^[0-9۰-۹]{4}[-–—][0-9۰-۹]{4}$/.test(String(c.academicYear)));
  };
  let context=null;
- if(params.get('r18_auth_return')==='1'||params.has('t')){
+ if(params.get('r18_auth_return')==='1'||params.get('r18_tenant_context')==='1'||params.has('t')){
   const urlContext={tenantId:params.get('r18_tenant_id')||params.get('i')||'',tenantKey:params.get('r18_tenant_key')||params.get('k')||'',
    tenantName:params.get('r18_tenant_name')||params.get('n')||'',principalName:params.get('r18_principal_name')||'',
    academicYear:params.get('r18_academic_year')||''};
@@ -4899,7 +4899,7 @@ async function doLogout(){
     // Carry only the already-validated tenant identity across origins.
     // The destination revalidates this context before activating school storage.
     if(school.tenantId&&school.id&&school.displayName){
-      target.searchParams.set('r18_auth_return','1');
+      target.searchParams.set('r18_tenant_context','1');
       target.searchParams.set('r18_tenant_id',String(school.tenantId));
       target.searchParams.set('r18_tenant_key',String(school.id));
       target.searchParams.set('r18_tenant_name',String(school.displayName));
@@ -13142,7 +13142,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 #dastyar-version-tag{position:fixed;z-index:99998;bottom:8px;right:8px;background:#f3f4f6;color:#4b5563;border:1px solid #e5e7eb;border-radius:8px;padding:3px 7px;font:10px Tahoma,Arial,sans-serif;opacity:.82}
 @media print{#dastyar-update-box,#dastyar-version-tag,#dastyar-update-check{display:none!important}}
 </style>
-<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.16.81</div>
+<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.16.82</div>
 <button aria-label="بررسی به‌روزرسانی" id="dastyar-update-check" type="button">↻ بررسی به‌روزرسانی</button>
 <div aria-live="polite" id="dastyar-update-box" role="status">
 <div class="du-row"><div><strong id="dastyar-update-title">بررسی نسخه برنامه</strong><div id="dastyar-update-message">در حال بررسی…</div><ul id="dastyar-update-changes"></ul></div>
@@ -13151,8 +13151,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.16.81';
-    const CURRENT_BUILD = '20261216-login-first-attempt-v81';
+    const CURRENT_VERSION = '2026.12.16.82';
+    const CURRENT_BUILD = '20261216-offline-pwa-launch-v82';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -15668,7 +15668,7 @@ window.printSchoolDocument=function(url,kind,name){
   if(!pending){
    pending=loadEditorFonts().then(function(){return new Promise(function(resolve,reject){
     var script=document.createElement('script');
-    script.src=new URL('./master-package/runtime/school-file-editor.js?v=20261216-login-first-attempt-v81',document.baseURI).href;
+    script.src=new URL('./master-package/runtime/school-file-editor.js?v=20261216-offline-pwa-launch-v82',document.baseURI).href;
     script.onload=function(){
       var originalAddText=window.sfeAddText;
       if(typeof originalAddText==='function'&&!originalAddText.__dastyarLazyFontWrapped){
