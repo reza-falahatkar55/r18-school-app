@@ -35,7 +35,7 @@ jobs:
           const close = html.indexOf('</script>', at);
           if (open < 0 || tagEnd < 0 || close < 0) throw new Error('Could not isolate tenant boot script');
           new vm.Script(html.slice(tagEnd + 1, close), { filename: 'index-tenant-boot.js' });
-          for (const token of ['r18_pwa_tenant_contexts_v2', 'r18-school-pwa-manifest', 'source=pwa', 'share-target']) {
+          for (const token of ['r18_pwa_tenant_contexts_v2', 'r18-school-pwa-manifest', "params.get('source')==='pwa'", 'share-target']) {
             if (!html.includes(token)) throw new Error('Missing PWA feature token: ' + token);
           }
           const version = JSON.parse(fs.readFileSync('version.json', 'utf8'));
