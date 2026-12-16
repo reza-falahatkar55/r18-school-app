@@ -17,7 +17,7 @@ new vm.Script(script, { filename: 'index-offline-auth.js' });
 // the next app-shell navigation as an OIDC/auth callback that bypasses the worker.
 {
   const logoutStart = html.indexOf('async function doLogout(){');
-  const logoutEnd = html.indexOf('\\nfunction go(p){', logoutStart);
+  const logoutEnd = html.indexOf('\nfunction go(p){', logoutStart);
   if (logoutStart < 0 || logoutEnd < 0) throw new Error('Could not isolate logout flow');
   const logout = html.slice(logoutStart, logoutEnd);
   if (!logout.includes("target.searchParams.set('r18_tenant_context','1');")) throw new Error('Logout must preserve the validated tenant context');
