@@ -54,6 +54,15 @@ test('manager attendance reuses authoritative Delta cache after baseline', () =>
   assert.match(html.slice(start, fastPath), /forceServerRefresh/);
 });
 
+test('manager attendance class/date changes check Delta before fallback reads', () => {
+  const start = html.indexOf('async function loadAttendance(skipServerReload)');
+  const manager = html.indexOf("if(user&&(user.role==='admin'||user.role==='manager')&&navigator.onLine&&!window.isOffline&&typeof refreshManagerAttendanceFromServer==='function'){", start);
+  const delta = html.indexOf("window.__dastyarDeltaSyncNow()", manager);
+  const read = html.indexOf("refreshManagerAttendanceFromServer(date,classId)", manager);
+  assert.ok(start !== -1 && manager > start && delta > manager && read > delta);
+  assert.match(html.slice(manager, read), /__dastyarDeltaSyncReady/);
+});
+
 test('Delta keeps its cursor safe when a changed row cannot be read', () => {
   const start = html.indexOf('async function applyDeltaPage(events)');
   const end = html.indexOf('async function fetchAuthorizedDeltaPage(after)', start);
