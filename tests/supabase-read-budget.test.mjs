@@ -173,7 +173,7 @@ test('cold-start baseline keeps seven dashboard-critical tables and defers four 
 });
 
 test('deferred tables are hydrated only when their feature loader is opened', () => {
-  const lazyStart = html.indexOf('async function ensureR18TableHydrated(table)');
+  const lazyStart = html.indexOf('var R18_TABLE_SCOPED_NAMES=');
   const lazyEnd = html.indexOf('var r18LegacySyncDelta=syncDelta;', lazyStart);
   assert.ok(lazyStart >= 0 && lazyEnd > lazyStart);
   const lazy = html.slice(lazyStart, lazyEnd);
