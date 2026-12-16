@@ -1,6 +1,6 @@
 # R18 Offline-First Implementation Roadmap
 
-Status: IN PROGRESS — source baseline aligned, encrypted database backup completed, first offline-login milestone implemented on a draft branch; no production merge or publish.
+Status: IN PROGRESS — source baseline aligned, encrypted database backup completed, offline-login and reconnect-validation milestones implemented on a draft branch; no production merge or publish.
 Date: 2026-12-16
 
 ## Authoritative baseline (user decision)
@@ -54,8 +54,9 @@ Date: 2026-12-16
 - Added a device-profile marker and PBKDF2-SHA-256 verifier (210,000 iterations); raw passwords are not stored.
 - Offline login is bound to the exact school tenant key/id, username, role, local user roster, and local snapshot.
 - Offline credential lease is 14 days and is renewed only after a successful online credential login.
+- When internet returns after offline login, queued writes, attendance, documents, and delta sync remain blocked until the saved Supabase session is refreshed and get_school_user_context confirms the same tenant, account, and role. A transient server outage preserves the queue; a definitive membership/auth denial removes that local credential and returns to login.
 - Existing online direct-login endpoint, UI, owner panel, school creation, account creation, routes, database schema, and RLS were not changed.
-- Automated checks passed on run 49825293358, including inline-script syntax, PBKDF2 verifier behavior, wrong-password rejection, tenant/role mismatch rejection, lease expiry rejection, and existing v79 PWA/branding checks.
+- Automated checks passed on run 49827068965, including inline-script syntax, PBKDF2 verifier behavior, wrong-password rejection, tenant/role mismatch rejection, incomplete-snapshot rejection, lease expiry, successful reconnect validation, transient-outage queue gating, revoked-membership cleanup, and existing v79 PWA/branding checks.
 - This remains a draft and is not merged or published. Real Android/PWA airplane-mode and server-down testing is still required.
 
 ## Backups
