@@ -260,3 +260,14 @@ test('healthy Realtime plus Delta suppresses legacy full-table active-section po
   assert.match(section, /if\(Array\.isArray\(requestedTables\)\)/, 'explicit table refreshes must remain available');
   assert.match(section, /__dastyarIsDeltaCircuitOpen/, 'the legacy fallback must remain available when Delta circuit is open');
 });
+
+test('Realtime startup does not issue an unnecessary eager sa_sync_pulse REST read', () => {
+  const start = html.indexOf('function startDastyarPulseSeqFallback()');
+  const end = html.indexOf('// اتصال Realtime مستقل', start);
+  assert.ok(start >= 0 && end > start);
+  const section = html.slice(start, end);
+  assert.doesNotMatch(section, /\n\s*check\(\);/, 'initial change catch-up is handled by the Realtime SUBSCRIBED Delta');
+  assert.match(section, /setInterval\(check,pulseInterval\)/, 'low-frequency fallback remains active if Realtime is unavailable');
+  assert.match(section, /__dastyarRealtimeSubscribed\)return/, 'fallback stops polling once Realtime is healthy');
+  assert.match(html, /if\(status==='SUBSCRIBED'\)[\s\S]{0,250}queueDastyarMinimalRealtimeSync\(\)/, 'successful Realtime subscription immediately catches up through Delta');
+});
