@@ -11037,10 +11037,10 @@ async function loadSchoolDocuments(forceServerRefresh){
       '<p>نام امتحان/برگه: '+safe(d.exam_name||d.title||'—')+' | تاریخ امتحان: '+safe(d.exam_date||'—')+'</p>'+
       '<p style="font-weight:700">تعداد برگه: '+safe(papers)+' | نوع چاپ: '+sides+' | نسخه: '+safe(d.copies_count||1)+'</p>'+
             '<div class="doc-actions" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">'+
-      (displayUrl?('<a class="btn btn-o btn-sm" href="'+safe(displayUrl)+'" target="_self" rel="noopener">باز کردن</a>'):'')+
-      (displayUrl?('<a class="btn btn-o btn-sm" href="'+safe(displayUrl)+'" download>دانلود</a>'):'')+
-      (displayUrl?('<button type="button" class="btn btn-s btn-sm" onclick="printSchoolDocument(\''+String(displayUrl||'').replace(/'/g,'')+'\',\''+(isImage?'image':'document')+'\',\''+String(d.file_name||'فایل').replace(/'/g,'')+'\')">🖨️ چاپ</button>'):'')+
-      (user&&user.role==='admin'&&displayUrl&&(isImage||/pdf/i.test(mime)||/\.pdf$/i.test(d.file_name||''))?('<button type="button" class="btn btn-p btn-sm" onclick="openTeacherFileAsWord(\''+String(d.id).replace(/'/g,'')+'\',\''+String(displayUrl||'').replace(/'/g,'')+'\',\''+String(d.file_name||'فایل').replace(/'/g,'')+'\',\''+String(d.mime_type||'').replace(/'/g,'')+'\')">📝 تبدیل به Word و ویرایش</button>'):'')+(user&&user.role==='admin'&&displayUrl?('<button type="button" class="btn btn-p btn-sm" style="background:#0f766e;border-color:#0f766e" onclick="sfeOpenFromUrl(\''+String(displayUrl||'').replace(/'/g,'')+'\',\''+String(d.file_name||'فایل').replace(/'/g,'')+'\')">🛠️ ویرایشگر قدرتمند</button>'):'')+
+      (displayUrl?('<button type="button" class="btn btn-o btn-sm" onclick="openSchoolDocumentOffline(\''+String(d.id).replace(/'/g,'')+'\')">باز کردن</button>'):'')+
+      (displayUrl?('<button type="button" class="btn btn-o btn-sm" onclick="downloadSchoolDocumentOffline(\''+String(d.id).replace(/'/g,'')+'\')">دانلود</button>'):'')+
+      (displayUrl?('<button type="button" class="btn btn-s btn-sm" onclick="printSchoolDocumentOffline(\''+String(d.id).replace(/'/g,'')+'\',\''+(isImage?'image':'document')+'\',\''+String(d.file_name||'فایل').replace(/'/g,'')+'\')">🖨️ چاپ</button>'):'')+
+      (user&&user.role==='admin'&&displayUrl&&(isImage||/pdf/i.test(mime)||/\.pdf$/i.test(d.file_name||''))?('<button type="button" class="btn btn-p btn-sm" onclick="openTeacherFileAsWord(\''+String(d.id).replace(/'/g,'')+'\',\''+String(displayUrl||'').replace(/'/g,'')+'\',\''+String(d.file_name||'فایل').replace(/'/g,'')+'\',\''+String(d.mime_type||'').replace(/'/g,'')+'\')">📝 تبدیل به Word و ویرایش</button>'):'')+(user&&user.role==='admin'&&displayUrl?('<button type="button" class="btn btn-p btn-sm" style="background:#0f766e;border-color:#0f766e" onclick="sfeOpenSchoolDocumentOffline(\''+String(d.id).replace(/'/g,'')+'\')">🛠️ ویرایشگر قدرتمند</button>'):'')+
       '</div>'+adminBlock+
       (user&&user.role==='admin'?('<button type="button" class="btn" style="margin-top:8px;background:#fee2e2;color:#991b1b" onclick="deleteSchoolDocumentAdmin(\''+String(d.id).replace(/'/g,'')+'\',\''+String(d.storage_path||'').replace(/'/g,'')+'\')">🗑 حذف فایل (مدیر)</button>'):'')+
       (own?('<button type="button" class="btn" style="margin-top:8px" onclick="deleteSchoolDocument(\''+String(d.id).replace(/'/g,'')+'\',\''+String(d.storage_path||'').replace(/'/g,'')+'\')">حذف فایل من</button>'):'')+
@@ -15685,6 +15685,73 @@ window.printSchoolDocument=function(url,kind,name){
  function all(){return openDB().then(function(db){return new Promise(function(resolve,reject){var tx=db.transaction(STORE,'readonly'),r=tx.objectStore(STORE).getAll();r.onsuccess=function(){resolve(r.result||[]);};r.onerror=function(){reject(r.error);};tx.oncomplete=function(){db.close();};});});}
  function del(id){return transact('readwrite',function(st){st.delete(String(id));});}
  window.dastyarDocumentArchive={put:put,all:all,delete:del};
+ async function getSchoolDocumentLocalSource(id){
+  var rows=(window.cache&&Array.isArray(cache.documents))?cache.documents:[];
+  var row=rows.find(function(item){return item&&String(item.id)===String(id);});
+  if(!row)throw new Error('رکورد فایل مدرسه پیدا نشد.');
+  var local=String(row.local_archive_data_url||'');
+  if(!local&&String(row.file_url||'').indexOf('data:')===0)local=String(row.file_url);
+  if(local.indexOf('data:')===0)return {row:row,url:local,cached:true};
+  if(!navigator.onLine||window.isOffline)throw new Error('این فایل قبلاً روی این گوشی ذخیره نشده است؛ برای دریافت اولیه آن اینترنت لازم است.');
+  var remote=String(row.file_url||'');
+  if(!remote)throw new Error('لینک دریافت فایل موجود نیست.');
+  var response=await fetch(remote,{cache:'no-store',credentials:'omit'});
+  if(!response.ok)throw new Error('دریافت فایل ناموفق بود؛ HTTP '+response.status);
+  var blob=await response.blob();
+  if(!blob||!blob.size)throw new Error('فایل دریافت‌شده خالی است.');
+  if(blob.size>15*1024*1024)return {row:row,url:remote,cached:false};
+  var dataUrl=await new Promise(function(resolve,reject){
+   var reader=new FileReader();reader.onload=function(){resolve(String(reader.result||''));};reader.onerror=function(){reject(reader.error||new Error('خواندن فایل برای ذخیره محلی ناموفق بود.'));};reader.readAsDataURL(blob);
+  });
+  var updated=Object.assign({},row,{local_archive_data_url:dataUrl,local_archive_saved_at:new Date().toISOString()});
+  try{
+   await put(updated);
+   if(window.cache&&Array.isArray(cache.documents))cache.documents=cache.documents.map(function(item){return String(item.id)===String(id)?updated:item;});
+   try{if(window.DastyarOffline&&typeof DastyarOffline.saveSnapshot==='function')await DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache)));}catch(snapshotError){console.warn('ذخیره نسخه محلی فایل در snapshot ناموفق بود؛ آرشیو فایل حفظ شد.',snapshotError);}
+   return {row:updated,url:dataUrl,cached:true};
+  }catch(storageError){
+   console.warn('ذخیره نسخه محلی فایل ناموفق بود؛ فایل آنلاین همچنان قابل استفاده است.',storageError);
+   return {row:row,url:remote,cached:false};
+  }
+ }
+ window.openSchoolDocumentOffline=async function(id){
+  var target=window.open('about:blank','_blank');
+  if(!target){if(typeof toast==='function')toast('اجازه باز شدن پنجره فایل را بدهید.');return false;}
+  try{
+   var source=await getSchoolDocumentLocalSource(id);
+   if(source.url.indexOf('data:')===0){
+    var blob=await (await fetch(source.url)).blob(),objectUrl=URL.createObjectURL(blob);
+    target.location.href=objectUrl;setTimeout(function(){try{URL.revokeObjectURL(objectUrl);}catch(e){}},600000);
+   }else target.location.href=source.url;
+  }catch(error){try{target.close();}catch(e){}if(typeof toast==='function')toast(error&&error.message||'بازکردن فایل ناموفق بود.');}
+  return false;
+ };
+ window.downloadSchoolDocumentOffline=async function(id){
+  try{
+   var source=await getSchoolDocumentLocalSource(id),blob;
+   if(source.url.indexOf('data:')===0)blob=await (await fetch(source.url)).blob();
+   else{var response=await fetch(source.url,{cache:'no-store',credentials:'omit'});if(!response.ok)throw new Error('دانلود فایل ناموفق بود؛ HTTP '+response.status);blob=await response.blob();}
+   var objectUrl=URL.createObjectURL(blob),anchor=document.createElement('a');
+   anchor.href=objectUrl;anchor.download=String(source.row.file_name||'school-file');document.body.appendChild(anchor);anchor.click();anchor.remove();
+   setTimeout(function(){try{URL.revokeObjectURL(objectUrl);}catch(e){}},60000);
+   if(source.cached&&typeof toast==='function')toast('فایل روی همین گوشی هم ذخیره شد و بعداً آفلاین در دسترس است.');
+  }catch(error){if(typeof toast==='function')toast(error&&error.message||'دانلود فایل ناموفق بود.');}
+ };
+ var originalPrintSchoolDocument=window.printSchoolDocument;
+ if(typeof originalPrintSchoolDocument==='function')window.printSchoolDocumentOffline=async function(id,kind,name){
+  try{var source=await getSchoolDocumentLocalSource(id);return originalPrintSchoolDocument(source.url,kind,name);}
+  catch(error){if(typeof toast==='function')toast(error&&error.message||'آماده‌سازی فایل برای چاپ ناموفق بود.');}
+ };
+ var originalOpenTeacherFileAsWord=window.openTeacherFileAsWord;
+ if(typeof originalOpenTeacherFileAsWord==='function')window.openTeacherFileAsWord=async function(id,url,name,mime){
+  try{var source=await getSchoolDocumentLocalSource(id);return originalOpenTeacherFileAsWord(id,source.url,name,mime);}
+  catch(error){if(typeof toast==='function')toast(error&&error.message||'آماده‌سازی فایل برای ویرایش ناموفق بود.');}
+ };
+ window.sfeOpenSchoolDocumentOffline=async function(id){
+  try{var source=await getSchoolDocumentLocalSource(id);return window.sfeOpenFromUrl(source.url,source.row.file_name||'school-file');}
+  catch(error){if(typeof toast==='function')toast(error&&error.message||'آماده‌سازی فایل برای ویرایش ناموفق بود.');}
+ };
+
  var originalUpload=window.uploadSchoolDocument;
  if(typeof originalUpload==='function')window.uploadSchoolDocument=async function(){
   var input=document.getElementById('doc-file'),file=input&&input.files&&input.files[0],data='';
