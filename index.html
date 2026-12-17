@@ -13071,6 +13071,7 @@ let weeklyServerRecords=[],weeklyLoadPromise=null,weeklyLastLoadAt=0,weeklyLastS
 function weeklyRecordKey(r){return String(r&&r.class_id||'')+'::'+String(r&&r.owner||'');}
 async function loadWeeklySchedules(force){
  if(!sb||!user||!navigator.onLine||window.isOffline||window.__dastyarDeltaBaselinePending||(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen()))return;
+ const weeklyLoadTenantId=String(currentSchoolTenantId()||'');
  if(weeklyLoadPromise)return weeklyLoadPromise;
  if(!force&&Date.now()-weeklyLastLoadAt<15000)return;
  const classes=user.role==='admin'?(cache.classes||[]):myClasses();
@@ -13107,7 +13108,7 @@ async function loadWeeklySchedules(force){
    if(Array.isArray(localRows))localWrite(weeklyKey(),merged);
    else console.warn('داده محلی برنامه هفتگی قالب مورد انتظار ندارد؛ برای جلوگیری از بازنویسی حفظ شد');
    weeklyLastLoadAt=Date.now();
-   if(weeklyRefreshConfirmed){weeklyLastSuccessfulLoadAt=weeklyLastLoadAt;weeklyLastSuccessfulLoadTenantId=String(currentSchoolTenantId()||'');}
+   if(weeklyRefreshConfirmed){weeklyLastSuccessfulLoadAt=weeklyLastLoadAt;weeklyLastSuccessfulLoadTenantId=weeklyLoadTenantId;}
    renderWeeklyEditor();
    if(user&&user.role==='teacher')renderTeacherTodaySchedule();
   }catch(e){console.warn('دریافت/همگام‌سازی برنامه هفتگی',e);}
@@ -21262,7 +21263,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   }
   if(!force&&window.__dastyarLastFullReloadServerSuccess&&String(window.__dastyarLastFullReloadTenantId||'')===tenantId&&Date.now()-Number(window.__dastyarLastFullReloadAt||0)<120000&&Array.isArray(cache.classes)){
    // Reuse the just-completed same-school full baseline instead of immediately reading sa_classes again.
-   managerRows=cache.classes.slice();managerCacheTenantId=tenantId;managerCacheAt=Date.now();render();return true;
+   managerRows=cache.classes.slice();managerCacheTenantId=tenantId;managerCacheAt=Number(window.__dastyarLastFullReloadAt||Date.now());render();return true;
   }
   if(!force&&window.__dastyarDeltaSyncReady&&!(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen())&&Array.isArray(cache.classes)){
    // پس از baseline معتبر، فهرست کلاس‌ها از cache همگام‌شده Delta/Realtime خوانده می‌شود؛ query کامل فقط برای force یا بازیابی باقی می‌ماند.
