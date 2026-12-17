@@ -274,7 +274,7 @@ test('Realtime startup does not issue an unnecessary eager sa_sync_pulse REST re
 
 
 test('weekly reconnect retries only when the first refresh has not fully succeeded', () => {
-  const declaration = html.indexOf('let weeklyServerRecords=[],weeklyLoadPromise=null,weeklyLastLoadAt=0,weeklyLastSuccessfulLoadAt=0,weeklyLastSuccessfulLoadTenantId='',weeklyOnlineRefreshGeneration=0;');
+  const declaration = html.indexOf("let weeklyServerRecords=[],weeklyLoadPromise=null,weeklyLastLoadAt=0,weeklyLastSuccessfulLoadAt=0,weeklyLastSuccessfulLoadTenantId='',weeklyOnlineRefreshGeneration=0;");
   assert.notEqual(declaration, -1, 'weekly refresh success and reconnect generation must be tracked');
   const loaderStart = html.indexOf('async function loadWeeklySchedules(force)');
   const loaderEnd = html.indexOf('function selectedWeekly()', loaderStart);
