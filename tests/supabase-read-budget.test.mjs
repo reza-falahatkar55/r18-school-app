@@ -283,7 +283,8 @@ test('weekly reconnect retries only when the first refresh has not fully succeed
   assert.match(loader, /var weeklyRefreshConfirmed=true/);
   assert.match(loader, /if\(!uploaded\|\|uploaded\.error\)\{\s*weeklyRefreshConfirmed=false/);
   assert.match(loader, /else \{weeklyRefreshConfirmed=false;serverRows=serverRows\.concat\(pending\);\}/);
-  assert.match(loader, /if\(weeklyRefreshConfirmed\)\{weeklyLastSuccessfulLoadAt=weeklyLastLoadAt;weeklyLastSuccessfulLoadTenantId=String\(currentSchoolTenantId\(\)\|\|''\);\}/);
+  assert.match(loader, /const weeklyLoadTenantId=String\(currentSchoolTenantId\(\)\|\|''\);/);
+  assert.match(loader, /if\(weeklyRefreshConfirmed\)\{weeklyLastSuccessfulLoadAt=weeklyLastLoadAt;weeklyLastSuccessfulLoadTenantId=weeklyLoadTenantId;\}/);
   const onlineMarker = html.indexOf('var refreshGeneration=++weeklyOnlineRefreshGeneration;');
   const onlineStart = html.lastIndexOf("window.addEventListener('online',function(){", onlineMarker);
   const onlineEnd = html.indexOf("window.addEventListener('dastyar:weekly-sync-complete'", onlineMarker);
@@ -322,4 +323,5 @@ test('manager class refresh reuses a recent successful full baseline only for th
   assert.match(guard, /String\(window\.__dastyarLastFullReloadTenantId\|\|''\)===tenantId/);
   assert.match(guard, /Date\.now\(\)-Number\(window\.__dastyarLastFullReloadAt\|\|0\)<120000/);
   assert.match(guard, /managerRows=cache\.classes\.slice\(\)/);
+  assert.match(guard, /managerCacheAt=Number\(window\.__dastyarLastFullReloadAt\|\|Date\.now\(\)\)/);
 });
