@@ -13063,7 +13063,7 @@ function renderTeacherTodaySchedule(){
   });
   content.innerHTML=html;
 }
-let weeklyServerRecords=[],weeklyLoadPromise=null,weeklyLastLoadAt=0;
+let weeklyServerRecords=[],weeklyLoadPromise=null,weeklyLastLoadAt=0,weeklyLastSuccessfulLoadAt=0,weeklyOnlineRefreshGeneration=0;
 function weeklyRecordKey(r){return String(r&&r.class_id||'')+'::'+String(r&&r.owner||'');}
 async function loadWeeklySchedules(force){
  if(!sb||!user||!navigator.onLine||window.isOffline||window.__dastyarDeltaBaselinePending||(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen()))return;
@@ -13073,6 +13073,7 @@ async function loadWeeklySchedules(force){
  const classIds=classes.filter(c=>c&&c.id!=null).map(c=>String(c.id));
  if(!classIds.length)return;
  weeklyLoadPromise=(async function(){
+  var weeklyRefreshConfirmed=true;
   try{
    const result=await sb.from('sa_weekly_schedules').select('*').in('class_id',classIds);
    if(!result||result.error||!Array.isArray(result.data)){console.warn('دریافت برنامه هفتگی ناموفق بود',result&&result.error);return;}
@@ -13089,11 +13090,12 @@ async function loadWeeklySchedules(force){
    if(pending.length){
     const uploaded=await sb.from('sa_weekly_schedules').upsert(pending,{onConflict:'class_id,owner'});
     if(!uploaded||uploaded.error){
+      weeklyRefreshConfirmed=false;
       console.warn('انتقال برنامه محلی به سرور ناموفق بود؛ نسخه محلی حفظ شد',uploaded&&uploaded.error);
     }else{
       const verified=await sb.from('sa_weekly_schedules').select('*').in('class_id',classIds);
       if(verified&&!verified.error&&Array.isArray(verified.data))serverRows=verified.data.slice();
-      else serverRows=serverRows.concat(pending);
+      else {weeklyRefreshConfirmed=false;serverRows=serverRows.concat(pending);}
     }
    }
    weeklyServerRecords=serverRows;
@@ -13101,6 +13103,7 @@ async function loadWeeklySchedules(force){
    if(Array.isArray(localRows))localWrite(weeklyKey(),merged);
    else console.warn('داده محلی برنامه هفتگی قالب مورد انتظار ندارد؛ برای جلوگیری از بازنویسی حفظ شد');
    weeklyLastLoadAt=Date.now();
+   if(weeklyRefreshConfirmed)weeklyLastSuccessfulLoadAt=weeklyLastLoadAt;
    renderWeeklyEditor();
    if(user&&user.role==='teacher')renderTeacherTodaySchedule();
   }catch(e){console.warn('دریافت/همگام‌سازی برنامه هفتگی',e);}
@@ -13168,9 +13171,17 @@ async function saveWeekly(){
 if(!window.__dastyarWeeklySyncListeners){
  window.__dastyarWeeklySyncListeners=true;
  window.addEventListener('online',function(){
+  var refreshGeneration=++weeklyOnlineRefreshGeneration;
+  var onlineStartedAt=Date.now();
   weeklyLastLoadAt=0;
-  setTimeout(function(){if(user)loadWeeklySchedules(true);},1200);
-  setTimeout(function(){if(user)loadWeeklySchedules(true);},5500);
+  // Retry at 5.5s only when the first reconnect refresh did not fully confirm.
+  // An in-flight request is already single-flight guarded by weeklyLoadPromise.
+  setTimeout(function(){
+   if(refreshGeneration===weeklyOnlineRefreshGeneration&&user&&weeklyLastSuccessfulLoadAt<onlineStartedAt)loadWeeklySchedules(true);
+  },1200);
+  setTimeout(function(){
+   if(refreshGeneration===weeklyOnlineRefreshGeneration&&user&&weeklyLastSuccessfulLoadAt<onlineStartedAt)loadWeeklySchedules(true);
+  },5500);
  });
  window.addEventListener('dastyar:weekly-sync-complete',function(){
   weeklyLastLoadAt=0;
