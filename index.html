@@ -8207,7 +8207,7 @@ async function saveAttendance(){
         const delRaw=await attendanceAwaitWithTimeout(delResponse.text(),10000,'دریافت پاسخ حذف سوابق بیش از ۱۰ ثانیه طول کشید.');
         if(!delResponse.ok)throw new Error(delRaw||('حذف وضعیت‌های خالی از سرور ناموفق بود؛ HTTP '+delResponse.status));
       }
-      rows.forEach(function(r){removePendingAttendanceRows(classId,date,String(r.student_id),true);});
+      if(!attendanceQueuedAfterNetworkFailure)rows.forEach(function(r){removePendingAttendanceRows(classId,date,String(r.student_id),true);});
     }else{
       // در حالت آفلاین، ثبت‌ها و حذف‌ها هر دو برای همگام‌سازی بعدی نگهداری می‌شوند.
       saved=rows.map(function(r){return Object.assign({},r,{_offline:true,_savedAt:Date.now()});});
