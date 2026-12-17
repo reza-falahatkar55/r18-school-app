@@ -89,8 +89,8 @@ listeners.get('install')({
   waitUntil(promise) { installWaits.push(promise); }
 });
 await Promise.all(installWaits);
-assert.ok(cacheStores.has('dastyar-shell-r18-master-shared-v74'), 'v74 shell cache should be created');
-const installedShell = await (await caches.open('dastyar-shell-r18-master-shared-v74')).match(canonicalShell);
+assert.ok(cacheStores.has('dastyar-shell-r18-master-shared-v75'), 'v75 shell cache should be created');
+const installedShell = await (await caches.open('dastyar-shell-r18-master-shared-v75')).match(canonicalShell);
 assert.ok(installedShell, 'worker installation must pre-cache the canonical generic shell');
 assert.equal(await installedShell.text(), '<html>generic R18 shell 2026.12.17.89 20261217-attendance-save-timeout-v89</html>');
 
