@@ -43,7 +43,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.17.88</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.17.89</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -8046,6 +8046,31 @@ function loadAttendanceUI(){
   const box=document.getElementById('alist');
   if(box)box.innerHTML=students.map(s=>attendanceStudentCard(s,attState[String(s.id)]||'')).join('');
 }
+function attendanceAwaitWithTimeout(promise,ms,label){
+  var timer=null;
+  var timeout=new Promise(function(resolve,reject){
+    timer=setTimeout(function(){reject(new Error(label||'مهلت عملیات حضور و غیاب تمام شد؛ دوباره تلاش کنید.'));},ms);
+  });
+  return Promise.race([Promise.resolve(promise),timeout]).finally(function(){if(timer!==null)clearTimeout(timer);});
+}
+async function attendanceFetchWithTimeout(url,options,ms,label){
+  var controller=typeof AbortController!=='undefined'?new AbortController():null;
+  var requestOptions=Object.assign({},options||{});
+  if(controller)requestOptions.signal=controller.signal;
+  var timer=null,expired=false;
+  var timeout=new Promise(function(resolve,reject){
+    timer=setTimeout(function(){
+      expired=true;
+      try{if(controller)controller.abort();}catch(e){}
+      reject(new Error(label||'پاسخ سرور در مهلت مقرر دریافت نشد؛ وضعیت ذخیره را دوباره بررسی کنید.'));
+    },ms);
+  });
+  try{return await Promise.race([fetch(url,requestOptions),timeout]);}
+  catch(error){
+    if(expired)throw new Error(label||'پاسخ سرور در مهلت مقرر دریافت نشد؛ وضعیت ذخیره را دوباره بررسی کنید.');
+    throw error;
+  }finally{if(timer!==null)clearTimeout(timer);}
+}
 async function schoolRestHeaders(extra){
  const client=(typeof sb!=='undefined'&&sb)?sb:(window.DASTYAR_AUTH_CLIENT||null);
  if(!client||!client.auth||typeof client.auth.getSession!=='function')throw new Error('نشست امن مدرسه در دسترس نیست؛ دوباره وارد برنامه شوید.');
@@ -8100,17 +8125,17 @@ async function saveAttendance(){
       var hasPendingDeleteAll=Array.isArray(pendingAttendanceQueue)&&pendingAttendanceQueue.some(function(item){return item&&String(item.class_id)===classId&&String(item.date)===date&&item.deleteAll;});
       if(hasPendingDeleteAll){
         if(typeof flushPendingAttendanceToServer!=='function'){toast('صف حذف قبلی هنوز قابل بررسی نیست؛ ثبت جدید انجام نشد.');return;}
-        var pendingFlush=await flushPendingAttendanceToServer();
+        var pendingFlush=await attendanceAwaitWithTimeout(flushPendingAttendanceToServer(),65000,'تکمیل صف قبلی حضور و غیاب بیش از ۶۵ ثانیه طول کشید؛ تغییر جدید ثبت نشد.');
         if(!pendingFlush||pendingFlush.ok!==true){toast('عملیات قبلی حضور و غیاب هنوز به سرور نرسیده است؛ ثبت جدید برای جلوگیری از تداخل انجام نشد.');return;}
       }
     }
     let saved=[];
     if(navigator.onLine&&!window.isOffline){
       const base=String(SB_URL).replace(/\/$/,'')+'/rest/v1/sa_attendance';
-      const headers=await schoolRestHeaders({'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=representation'});
+      const headers=await attendanceAwaitWithTimeout(schoolRestHeaders({'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=representation'}),15000,'آماده‌سازی نشست ذخیره حضور و غیاب بیش از ۱۵ ثانیه طول کشید.');
       if(rows.length){
-        const response=await fetch(base+'?on_conflict=tenant_id,id',{method:'POST',headers:headers,body:JSON.stringify(rows)});
-        const raw=await response.text();let body=null;try{body=raw?JSON.parse(raw):null;}catch(e){}
+        const response=await attendanceFetchWithTimeout(base+'?on_conflict=tenant_id,id',{method:'POST',headers:headers,body:JSON.stringify(rows)},20000,'ارسال حضور و غیاب به سرور بیش از ۲۰ ثانیه طول کشید؛ وضعیت ذخیره تأیید نشد.');
+        const raw=await attendanceAwaitWithTimeout(response.text(),10000,'دریافت پاسخ ذخیره حضور و غیاب از سرور بیش از ۱۰ ثانیه طول کشید.');let body=null;try{body=raw?JSON.parse(raw):null;}catch(e){}
         if(!response.ok)throw new Error((body&&(body.message||body.details||body.hint))||raw||('HTTP '+response.status));
         saved=Array.isArray(body)?body:[];
         function attendanceRowsConfirmed(list){
@@ -8126,10 +8151,10 @@ async function saveAttendance(){
         }
         if(!attendanceRowsConfirmed(saved)){
           // فقط در پاسخ ناقص، یک خواندن هدفمند برای تأیید ثبت واقعی انجام می‌شود.
-          var verifyResult=await sb.from('sa_attendance')
+          var verifyResult=await attendanceAwaitWithTimeout(sb.from('sa_attendance')
             .select('tenant_id,id,student_id,class_id,date,status')
             .eq('tenant_id',tenantId).eq('class_id',classId).eq('date',date)
-            .in('student_id',rows.map(function(r){return String(r.student_id);}));
+            .in('student_id',rows.map(function(r){return String(r.student_id);})),15000,'تأیید ثبت حضور و غیاب از سرور بیش از ۱۵ ثانیه طول کشید.');
           if(verifyResult&&verifyResult.error)throw new Error('ثبت ارسال شد اما تأیید سرور ناموفق بود: '+verifyResult.error.message);
           saved=verifyResult&&Array.isArray(verifyResult.data)?verifyResult.data:[];
         }
@@ -8140,8 +8165,9 @@ async function saveAttendance(){
       if(deleteStudentIds.length){
         const filter='in.('+deleteStudentIds.map(function(id){return '"'+String(id).replace(/"/g,'\\"')+'"';}).join(',')+')';
         const delUrl=base+'?tenant_id=eq.'+encodeURIComponent(tenantId)+'&class_id=eq.'+encodeURIComponent(classId)+'&date=eq.'+encodeURIComponent(date)+'&student_id='+encodeURIComponent(filter);
-        const delResponse=await fetch(delUrl,{method:'DELETE',headers:await schoolRestHeaders({'Prefer':'return=minimal'})});
-        const delRaw=await delResponse.text();
+        const delHeaders=await attendanceAwaitWithTimeout(schoolRestHeaders({'Prefer':'return=minimal'}),15000,'آماده‌سازی حذف سوابق بیش از ۱۵ ثانیه طول کشید.');
+        const delResponse=await attendanceFetchWithTimeout(delUrl,{method:'DELETE',headers:delHeaders},20000,'حذف سوابق حضور و غیاب بیش از ۲۰ ثانیه طول کشید؛ نتیجه تأیید نشد.');
+        const delRaw=await attendanceAwaitWithTimeout(delResponse.text(),10000,'دریافت پاسخ حذف سوابق بیش از ۱۰ ثانیه طول کشید.');
         if(!delResponse.ok)throw new Error(delRaw||('حذف وضعیت‌های خالی از سرور ناموفق بود؛ HTTP '+delResponse.status));
       }
       rows.forEach(function(r){removePendingAttendanceRows(classId,date,String(r.student_id),true);});
@@ -8177,7 +8203,7 @@ async function saveAttendance(){
         documents:cache.documents||[],parent_contacts:cache.parent_contacts||[]
       }));
     }catch(e){console.warn('ذخیره نسخه محلی حضور و غیاب ناموفق بود',e);}
-    try{if(window.DastyarOffline&&DastyarOffline.saveSnapshot)await DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache)));}catch(e){console.warn('ذخیره نسخه آفلاین حضور و غیاب ناموفق بود',e);}
+    try{if(window.DastyarOffline&&DastyarOffline.saveSnapshot)await attendanceAwaitWithTimeout(DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache))),8000,'ذخیره نسخه محلی حضور و غیاب بیش از ۸ ثانیه طول کشید.');}catch(e){console.warn('ذخیره نسخه آفلاین حضور و غیاب ناموفق بود',e);}
     loadAttendanceUI();
     try{refreshAttendanceDashboardNow();}catch(e){}
     if(navigator.onLine&&!window.isOffline)toast('ذخیره آنلاین انجام شد: '+rows.length+' وضعیت ثبت/به‌روزرسانی شد. وضعیت‌های خالی بدون تغییر باقی ماندند.');
@@ -13218,7 +13244,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 #dastyar-version-tag{position:fixed;z-index:99998;bottom:8px;right:8px;background:#f3f4f6;color:#4b5563;border:1px solid #e5e7eb;border-radius:8px;padding:3px 7px;font:10px Tahoma,Arial,sans-serif;opacity:.82}
 @media print{#dastyar-update-box,#dastyar-version-tag,#dastyar-update-check{display:none!important}}
 </style>
-<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.17.88</div>
+<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.17.89</div>
 <button aria-label="بررسی به‌روزرسانی" id="dastyar-update-check" type="button">↻ بررسی به‌روزرسانی</button>
 <div aria-live="polite" id="dastyar-update-box" role="status">
 <div class="du-row"><div><strong id="dastyar-update-title">بررسی نسخه برنامه</strong><div id="dastyar-update-message">در حال بررسی…</div><ul id="dastyar-update-changes"></ul></div>
@@ -13227,8 +13253,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.17.88';
-    const CURRENT_BUILD = '20261217-offline-attendance-post-write-v88';
+    const CURRENT_VERSION = '2026.12.17.89';
+    const CURRENT_BUILD = '20261217-attendance-save-timeout-v89';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -15744,7 +15770,7 @@ window.printSchoolDocument=function(url,kind,name){
   if(!pending){
    pending=loadEditorFonts().then(function(){return new Promise(function(resolve,reject){
     var script=document.createElement('script');
-    script.src=new URL('./master-package/runtime/school-file-editor.js?v=20261217-offline-attendance-post-write-v88',document.baseURI).href;
+    script.src=new URL('./master-package/runtime/school-file-editor.js?v=20261217-attendance-save-timeout-v89',document.baseURI).href;
     script.onload=function(){
       var originalAddText=window.sfeAddText;
       if(typeof originalAddText==='function'&&!originalAddText.__dastyarLazyFontWrapped){

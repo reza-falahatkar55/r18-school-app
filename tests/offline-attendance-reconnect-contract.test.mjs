@@ -235,3 +235,29 @@ assert.equal(JSON.parse(concurrentFlush.local.getItem('dastyar_pending_attendanc
   'Newer queue entry must survive completion of the older in-flight flush');
 assert.equal(concurrentFlush.cache.attendance[0].status, 'late',
   'Newer pending edit must remain visible over the confirmed older server row');
+
+
+// Online attendance save must bound every potentially hanging network/session await,
+// so the saving lock is always released by the existing finally block.
+{
+  const helperAt = html.indexOf('function attendanceAwaitWithTimeout(');
+  const helperEnd = html.indexOf('async function schoolRestHeaders(extra)', helperAt);
+  assert.ok(helperAt >= 0 && helperEnd > helperAt, 'Attendance timeout helpers must exist before REST session creation');
+  const helperSource = html.slice(helperAt, helperEnd);
+  assert.ok(helperSource.includes('Promise.race'), 'Session and network waits must have an enforced deadline');
+  assert.ok(helperSource.includes('clearTimeout(timer)'), 'Timeout timers must be cleaned up');
+  assert.ok(helperSource.includes('controller.abort()'), 'Timed-out fetches must be aborted where supported');
+  const saveAt = html.indexOf('async function saveAttendance(){');
+  const saveEnd = html.indexOf('async function loadAttHistory(){', saveAt);
+  assert.ok(saveAt >= 0 && saveEnd > saveAt, 'Online attendance save function must exist');
+  const saveSource = html.slice(saveAt, saveEnd);
+  for (const token of [
+    'attendanceAwaitWithTimeout(schoolRestHeaders(',
+    'attendanceFetchWithTimeout(base+',
+    'attendanceAwaitWithTimeout(response.text()',
+    'attendanceAwaitWithTimeout(sb.from(\'sa_attendance\')',
+    'finally{window.__dastyarSavingAttendance=false;}'
+  ]) assert.ok(saveSource.includes(token), 'Attendance save must bound and release: ' + token);
+  assert.ok(saveSource.includes('if(!response.ok)throw new Error'), 'HTTP write errors must still be surfaced');
+  assert.ok(saveSource.includes('if(!attendanceRowsConfirmed(saved))'), 'No success may be shown before server confirmation');
+}
