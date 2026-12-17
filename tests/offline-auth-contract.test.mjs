@@ -286,7 +286,7 @@ console.log('Offline password verifier, tenant/role binding, device-profile mark
   if (!sw.includes('var DASTYAR_NATIVE_IDB_OPEN = self.indexedDB && self.indexedDB.open.bind(self.indexedDB);')) {
     throw new Error('Service worker must retain native IndexedDB before the shared config runtime wraps it');
   }
-  if (!sw.includes("var CACHE = CACHE_PREFIX + 'v67';")) throw new Error('Service worker cache version was not advanced');
+  if (!sw.includes("var CACHE = CACHE_PREFIX + 'v69';")) throw new Error('Service worker cache version was not advanced');
   if (!sw.includes('self.navigator.onLine === false') || !sw.includes('getCachedShellOrUnavailable(shellPageKey)')) throw new Error('Offline app-shell navigation must use the school cache immediately when offline');
   const start = sw.indexOf('function openSharedInboxDB(tenantKey)');
   const end = sw.indexOf('async function handleSharedInboxPost', start);
@@ -352,7 +352,20 @@ console.log('Offline password verifier, tenant/role binding, device-profile mark
   const reconnectGate = html.slice(html.indexOf('<script id="r18-offline-reconnect-gate-v1">'),
     html.indexOf('</script>', html.indexOf('<script id="r18-offline-reconnect-gate-v1">')));
   for (const token of ["wrapGlobal('flushPendingAttendanceToServer'", "wrapGlobal('syncPendingSchoolDocuments'",
-    "wrapGlobal('syncPendingSchoolDocumentDeletes'", 'if(blocked())']) {
-    if (!reconnectGate.includes(token)) throw new Error('Offline reconnect write gate is missing: ' + token);
+    "wrapGlobal('syncPendingSchoolDocumentDeletes'", 'if(blocked())',
+    'function pendingAttendanceCount()', 'function attemptPendingAttendanceSync(reason)',
+    'function scheduleAttendanceRetry()', 'attendanceRetryMax=120000',
+    "localStorage.getItem('dastyar_pending_attendance_v1')",
+    "window.addEventListener('online'", "window.addEventListener('focus'",
+    "window.addEventListener('visibilitychange'", "setTimeout(function(){attemptPendingAttendanceSync('startup');},1500);"]) {
+    if (!reconnectGate.includes(token)) throw new Error('Offline reconnect/attendance retry contract is missing: ' + token);
+  }
+  if (!reconnectGate.includes('if(blocked()){') ||
+      reconnectGate.indexOf('await r18ValidateOfflineSessionOnReconnect()') > reconnectGate.indexOf('window.flushPendingAttendanceToServer()')) {
+    throw new Error('Attendance retry must revalidate an offline session before any server write');
+  }
+  if (!reconnectGate.includes('if(!pendingAttendanceCount()') ||
+      !reconnectGate.includes('attendanceRetryDelay=Math.min(attendanceRetryDelay*2,attendanceRetryMax)')) {
+    throw new Error('Attendance retry must stop on an empty queue and use bounded backoff');
   }
 }

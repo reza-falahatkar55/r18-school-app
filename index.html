@@ -43,7 +43,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.17.84</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.17.86</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -3723,6 +3723,16 @@ function removePendingAttendanceRows(classId,date,studentId,cancelDelete){
 
 function mergePendingAttendanceIntoCache(){ try{ mergeLocalSchoolCacheIntoMemory(); }catch(e){} }
 
+function finalizePendingAttendanceQueue(currentQueue,processedSnapshots){
+  var counts=Object.create(null);
+  (processedSnapshots||[]).forEach(function(snapshot){var key=String(snapshot);counts[key]=(counts[key]||0)+1;});
+  return (Array.isArray(currentQueue)?currentQueue:[]).filter(function(item){
+    var key=JSON.stringify(item);
+    if(counts[key]>0){counts[key]--;return false;}
+    return true;
+  });
+}
+
 async function flushPendingAttendanceToServer(){
   try{window.flushPendingAttendanceToServer=flushPendingAttendanceToServer;}catch(e){}
   if(!navigator.onLine||!(typeof SB_URL!=='undefined'?SB_URL:window.SB_URL))return {ok:false,msg:'آفلاین'};
@@ -3730,7 +3740,7 @@ async function flushPendingAttendanceToServer(){
   if(manuallyOffline||quotaRestricted||(typeof isAppOfflineNow==='function'&&isAppOfflineNow())){try{if(window.DastyarOffline&&typeof window.DastyarOffline.scheduleRecovery==='function')window.DastyarOffline.scheduleRecovery();}catch(e){}return {ok:false,msg:'حالت ذخیره محلی؛ صف حضور و غیاب محفوظ است',left:null};}
   var q=[];try{q=JSON.parse(localStorage.getItem('dastyar_pending_attendance_v1')||'[]')||[];}catch(e){}
   if(!Array.isArray(q)||!q.length)return {ok:true,msg:'صف خالی',count:0};
-  var remain=[],sent=0,quotaBlocked=false;
+  var remain=[],processedSnapshots=[],sent=0,quotaBlocked=false,finalQueueLeft=q.length;
   for(var i=0;i<q.length;i++){
     var item=q[i]||{},rows=Array.isArray(item.rows)?item.rows:[],deleteIds=Array.isArray(item.deleteStudentIds)?item.deleteStudentIds:[];
     if(!rows.length&&!deleteIds.length&&!item.deleteAll)continue;
@@ -3748,38 +3758,43 @@ async function flushPendingAttendanceToServer(){
         var du=base+'?tenant_id=eq.'+encodeURIComponent(tenantId)+'&class_id=eq.'+encodeURIComponent(String(item.class_id))+'&date=eq.'+encodeURIComponent(String(item.date))+'&student_id='+encodeURIComponent(filter);
         var dr=await fetch(du,{method:'DELETE',headers:headers});if(!dr.ok)throw new Error('HTTP '+dr.status+' '+await dr.text());
       }
-      var needsDeleteVerification=!!(item.deleteAll||deleteIds.length);
-      if(rows.length){
-        var postHeaders=headers,postUrl=base+'?on_conflict=tenant_id,id';
-        if(!needsDeleteVerification){postHeaders=Object.assign({},headers,{Prefer:'resolution=merge-duplicates,return=representation'});postUrl+='&select=id,student_id,class_id,date,status';}
-        var response=await fetch(postUrl,{method:'POST',headers:postHeaders,body:JSON.stringify(rows)});
-        if(!response.ok)throw new Error('HTTP '+response.status+' '+await response.text());
-        if(!needsDeleteVerification){
-          var postRaw=await response.text(),postData=null;try{postData=postRaw?JSON.parse(postRaw):null;}catch(e){}
-          if(!Array.isArray(postData))throw new Error('پاسخ تأیید ثبت حضور و غیاب معتبر نیست: '+(postRaw||'بدون داده'));
-          var postByStudent={};postData.forEach(function(r){postByStudent[String(r.student_id)]=r;});
-          var postMissing=rows.filter(function(r){var found=postByStudent[String(r.student_id)];return !found||String(found.status)!==String(r.status)||String(found.class_id)!==String(item.class_id)||String(found.date)!==String(item.date);});
-          if(postMissing.length)throw new Error('تأیید ثبت سرور کامل نیست؛ ثبت‌نشده: '+postMissing.length);
-        }
-      }
-      if(needsDeleteVerification){
-        // حذف‌ها فقط با شناسه‌های همان عملیات بررسی می‌شوند؛ کل حضور و غیاب کلاس دوباره دانلود نمی‌شود.
-        var verifyUrl=base+'?select=id,student_id,class_id,date,status&tenant_id=eq.'+encodeURIComponent(tenantId)+'&class_id=eq.'+encodeURIComponent(String(item.class_id))+'&date=eq.'+encodeURIComponent(String(item.date));
-        if(!item.deleteAll){
-          var verifyIds=Array.from(new Set(deleteIds.concat(rows.map(function(r){return r&&r.student_id!=null?String(r.student_id):'';})).filter(Boolean).map(String)));
+      // همیشه پس از نوشتن، داده را با یک GET مستقل از خود سرور بخوان؛
+      // پاسخ موفق POST به‌تنهایی برای پاک‌کردن صف محلی کافی نیست.
+      var verifyUrl=base+'?select=tenant_id,id,student_id,class_id,date,status&tenant_id=eq.'+encodeURIComponent(tenantId)+'&class_id=eq.'+encodeURIComponent(String(item.class_id))+'&date=eq.'+encodeURIComponent(String(item.date));
+      if(!item.deleteAll){
+        var verifyIds=Array.from(new Set(deleteIds.concat(rows.map(function(r){return r&&r.student_id!=null?String(r.student_id):'';})).filter(Boolean).map(String)));
+        if(verifyIds.length){
           var verifyList=verifyIds.map(function(id){return '"'+String(id).replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"';}).join(',');
-          if(verifyList)verifyUrl+='&student_id='+encodeURIComponent('in.('+verifyList+')');
+          verifyUrl+='&student_id='+encodeURIComponent('in.('+verifyList+')');
         }
-        var verifyResponse=await fetch(verifyUrl,{method:'GET',headers:headers});
-        var verifyRaw=await verifyResponse.text(),verifyData=null;try{verifyData=verifyRaw?JSON.parse(verifyRaw):null;}catch(e){}
-        if(!verifyResponse.ok||!Array.isArray(verifyData))throw new Error('HTTP '+verifyResponse.status+' '+((verifyData&&(verifyData.message||verifyData.details))||verifyRaw||'بررسی نهایی حضور و غیاب از سرور ناموفق بود'));
-        var byStudent={};verifyData.forEach(function(r){byStudent[String(r.student_id)]=r;});
-        var missing=rows.filter(function(r){var found=byStudent[String(r.student_id)];return !found||String(found.status)!==String(r.status);});
-        var undeleted=item.deleteAll?verifyData.filter(function(r){return !rows.some(function(w){return String(w.student_id)===String(r.student_id);});}).length:deleteIds.filter(function(id){return !!byStudent[String(id)];}).length;
-        if(missing.length||undeleted)throw new Error('تأیید سرور کامل نیست؛ ثبت‌نشده: '+missing.length+'، حذف‌نشده: '+undeleted);
       }
+      var verifyResponse=await fetch(verifyUrl,{method:'GET',headers:headers});
+      var verifyRaw=await verifyResponse.text(),verifyData=null;
+      try{verifyData=verifyRaw?JSON.parse(verifyRaw):null;}catch(e){}
+      if(!verifyResponse.ok||!Array.isArray(verifyData))throw new Error('تأیید نهایی ثبت حضور و غیاب از سرور ناموفق بود: HTTP '+verifyResponse.status+' '+(verifyRaw||'پاسخ نامعتبر'));
+      var byStudent={};
+      verifyData.forEach(function(r){if(r&&r.student_id!=null)byStudent[String(r.student_id)]=r;});
+      var missing=rows.filter(function(r){
+        var found=byStudent[String(r.student_id)];
+        return !found||String(found.tenant_id)!==String(tenantId)||String(found.id)!==String(r.id)||
+          String(found.status)!==String(r.status)||String(found.class_id)!==String(item.class_id)||String(found.date)!==String(item.date);
+      });
+      var undeleted=item.deleteAll
+        ?verifyData.filter(function(r){return !rows.some(function(w){return String(w.student_id)===String(r.student_id);});}).length
+        :deleteIds.filter(function(id){return !!byStudent[String(id)];}).length;
+      if(missing.length||undeleted)throw new Error('تأیید سرور کامل نیست؛ ثبت‌نشده: '+missing.length+'، حذف‌نشده: '+undeleted);
+
+      // کش گوشی را با همان ردیف‌های تأییدشده سرور هم‌تراز کن تا refresh بعدی
+      // نتواند نسخه قدیمی را از snapshot محلی دوباره نمایش دهد.
+      var confirmedRows=rows.map(function(r){return byStudent[String(r.student_id)];}).filter(Boolean);
+      var affectedStudents=new Set(deleteIds.concat(rows.map(function(r){return String(r.student_id);})).map(String));
+      cache.attendance=(cache.attendance||[]).filter(function(r){
+        if(!r||String(r.class_id)!==String(item.class_id)||String(r.date)!==String(item.date))return true;
+        if(item.deleteAll)return false;
+        return !affectedStudents.has(String(r.student_id));
+      }).concat(confirmedRows);
       sent+=rows.length;
-      try{var ids={};rows.forEach(function(r){ids[String(r.id)]=1;});(cache.attendance||[]).forEach(function(r){if(r&&ids[String(r.id)]){delete r._offline;delete r._savedAt;}});}catch(e){}
+      processedSnapshots.push(JSON.stringify(item));
     }catch(e){
       remain.push(item);console.warn('flush attendance failed; local queue retained',e);
       var failureText=String(e&&e.message||e);
@@ -3792,15 +3807,42 @@ async function flushPendingAttendanceToServer(){
       }
     }
   }
-  try{localStorage.setItem('dastyar_pending_attendance_v1',JSON.stringify(remain));}catch(e){}
+  // فقط همان نسخه صفی را حذف کن که با موفقیت ارسال و read-back شده است.
+  // اگر هنگام ارسال، کاربر در تب/گوشی همین مرورگر تغییر تازه‌ای ثبت کرده باشد،
+  // نسخه جدید صف حفظ می‌شود و با پایان درخواست قدیمی از بین نمی‌رود.
+  try{
+    var currentQueue=JSON.parse(localStorage.getItem('dastyar_pending_attendance_v1')||'[]')||[];
+    if(!Array.isArray(currentQueue))currentQueue=[];
+    var finalizedQueue=finalizePendingAttendanceQueue(currentQueue,processedSnapshots);
+    finalQueueLeft=finalizedQueue.length;
+    localStorage.setItem('dastyar_pending_attendance_v1',JSON.stringify(finalizedQueue));
+    // هر تغییر تازه‌ای که حین read-back به صف اضافه شده، روی cache تأییدشده سرور
+    // دوباره اعمال می‌شود تا حتی در این رقابت کوتاه نیز UI به مقدار قدیمی برنگردد.
+    finalizedQueue.forEach(function(pendingItem){
+      if(!pendingItem||String(pendingItem.class_id)===''||!Array.isArray(cache.attendance))return;
+      if(pendingItem.deleteAll){
+        cache.attendance=cache.attendance.filter(function(r){return !r||String(r.class_id)!==String(pendingItem.class_id)||String(r.date)!==String(pendingItem.date);});
+      }else if(Array.isArray(pendingItem.deleteStudentIds)&&pendingItem.deleteStudentIds.length){
+        var deletedIds=new Set(pendingItem.deleteStudentIds.map(String));
+        cache.attendance=cache.attendance.filter(function(r){return !r||String(r.class_id)!==String(pendingItem.class_id)||String(r.date)!==String(pendingItem.date)||!deletedIds.has(String(r.student_id));});
+      }
+      (pendingItem.rows||[]).forEach(function(localRow){
+        if(!localRow||localRow.id==null)return;
+        var local=Object.assign({},localRow,{_offline:true});
+        var ix=cache.attendance.findIndex(function(old){return old&&String(old.id)===String(local.id);});
+        if(ix>=0)cache.attendance[ix]=Object.assign({},cache.attendance[ix],local);
+        else cache.attendance.push(local);
+      });
+    });
+  }catch(e){console.warn('نهایی‌سازی صف حضور و غیاب ناموفق بود؛ صف قبلی حفظ شد.',e);}
   try{localStorage.setItem('dastyar_school_snapshot_v1',JSON.stringify({
     users:cache.users,classes:cache.classes,students:cache.students,attendance:cache.attendance,
     scores:cache.scores,competencies:cache.competencies,activities:cache.activities,
     evaluations:cache.evaluations,discipline:cache.discipline,finance:cache.finance,documents:cache.documents||[],parent_contacts:cache.parent_contacts||[]
   }));}catch(e){}
   if(sent>0&&!quotaBlocked){try{if(window.DastyarOffline&&typeof window.DastyarOffline.noteServerProbeSuccess==='function')window.DastyarOffline.noteServerProbeSuccess();}catch(e){}}
-  if(remain.length){try{if(window.DastyarOffline&&typeof window.DastyarOffline.scheduleRecovery==='function')window.DastyarOffline.scheduleRecovery();}catch(e){}}
-  return {ok:remain.length===0,msg:sent+' رکورد ارسال شد؛ باقی‌مانده: '+remain.length,count:sent,left:remain.length};
+  if(finalQueueLeft>0){try{if(window.DastyarOffline&&typeof window.DastyarOffline.scheduleRecovery==='function')window.DastyarOffline.scheduleRecovery();}catch(e){}}
+  return {ok:finalQueueLeft===0,msg:sent+' رکورد ارسال شد؛ باقی‌مانده: '+finalQueueLeft,count:sent,left:finalQueueLeft};
 }
 var __dastyarAttendanceFlushPromise=null;
 var __dastyarAttendanceFlushCore=flushPendingAttendanceToServer;
@@ -13166,7 +13208,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 #dastyar-version-tag{position:fixed;z-index:99998;bottom:8px;right:8px;background:#f3f4f6;color:#4b5563;border:1px solid #e5e7eb;border-radius:8px;padding:3px 7px;font:10px Tahoma,Arial,sans-serif;opacity:.82}
 @media print{#dastyar-update-box,#dastyar-version-tag,#dastyar-update-check{display:none!important}}
 </style>
-<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.17.84</div>
+<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.17.86</div>
 <button aria-label="بررسی به‌روزرسانی" id="dastyar-update-check" type="button">↻ بررسی به‌روزرسانی</button>
 <div aria-live="polite" id="dastyar-update-box" role="status">
 <div class="du-row"><div><strong id="dastyar-update-title">بررسی نسخه برنامه</strong><div id="dastyar-update-message">در حال بررسی…</div><ul id="dastyar-update-changes"></ul></div>
@@ -13175,8 +13217,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.17.84';
-    const CURRENT_BUILD = '20261217-supabase-read-optimization-v84';
+    const CURRENT_VERSION = '2026.12.17.86';
+    const CURRENT_BUILD = '20261217-offline-attendance-server-readback-v86';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -15692,7 +15734,7 @@ window.printSchoolDocument=function(url,kind,name){
   if(!pending){
    pending=loadEditorFonts().then(function(){return new Promise(function(resolve,reject){
     var script=document.createElement('script');
-    script.src=new URL('./master-package/runtime/school-file-editor.js?v=20261217-supabase-read-optimization-v84',document.baseURI).href;
+    script.src=new URL('./master-package/runtime/school-file-editor.js?v=20261217-offline-attendance-server-readback-v86',document.baseURI).href;
     script.onload=function(){
       var originalAddText=window.sfeAddText;
       if(typeof originalAddText==='function'&&!originalAddText.__dastyarLazyFontWrapped){
@@ -21216,32 +21258,100 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   if(blocked())return false;
   return originalReconnect.apply(this,arguments);
  };
- if(window.addEventListener)window.addEventListener('online',function(){
-  if(!blocked())return;
-  setTimeout(async function(){
-   var ok=await r18ValidateOfflineSessionOnReconnect();
-   if(!ok||blocked())return;
-   try{if(window.DastyarOffline&&typeof DastyarOffline.sync==='function')await DastyarOffline.sync();}catch(e){}
-   try{if(typeof window.flushPendingAttendanceToServer==='function')await window.flushPendingAttendanceToServer();}catch(e){}
-   try{if(typeof window.syncPendingSchoolDocumentDeletes==='function')await window.syncPendingSchoolDocumentDeletes();}catch(e){}
-   try{if(typeof window.syncPendingSchoolDocuments==='function')await window.syncPendingSchoolDocuments();}catch(e){}
-   try{if(typeof window.__dastyarDeltaSyncNow==='function')await window.__dastyarDeltaSyncNow();}catch(e){}
-   try{if(typeof window.refreshDastyarAfterReconnect==='function')await window.refreshDastyarAfterReconnect();}catch(e){}
-  },500);
- });
- if(window.addEventListener)window.addEventListener('visibilitychange',function(){
-  if(document.hidden||!blocked()||!navigator.onLine)return;
-  setTimeout(async function(){
-   var ok=await r18ValidateOfflineSessionOnReconnect();
-   if(!ok||blocked())return;
-   try{if(window.DastyarOffline&&typeof DastyarOffline.sync==='function')await DastyarOffline.sync();}catch(e){}
-   try{if(typeof window.flushPendingAttendanceToServer==='function')await window.flushPendingAttendanceToServer();}catch(e){}
-   try{if(typeof window.syncPendingSchoolDocumentDeletes==='function')await window.syncPendingSchoolDocumentDeletes();}catch(e){}
-   try{if(typeof window.syncPendingSchoolDocuments==='function')await window.syncPendingSchoolDocuments();}catch(e){}
-   try{if(typeof window.__dastyarDeltaSyncNow==='function')await window.__dastyarDeltaSyncNow();}catch(e){}
-   try{if(typeof window.refreshDastyarAfterReconnect==='function')await window.refreshDastyarAfterReconnect();}catch(e){}
-  },250);
- });
+ var attendanceRetryTimer=null;
+ var attendanceRetryDelay=15000;
+ var attendanceRetryBusy=false;
+ var attendanceRetryMax=120000;
+ function pendingAttendanceCount(){
+  try{
+   var queue=JSON.parse(localStorage.getItem('dastyar_pending_attendance_v1')||'[]');
+   if(!Array.isArray(queue))return 0;
+   return queue.filter(function(item){
+    return item&&((Array.isArray(item.rows)&&item.rows.length)||(Array.isArray(item.deleteStudentIds)&&item.deleteStudentIds.length)||item.deleteAll);
+   }).length;
+  }catch(e){return 0;}
+ }
+ function attendanceRetryPaused(){
+  if(!navigator.onLine||!window.user||!window.sb||document.visibilityState!=='visible')return true;
+  try{
+   if(localStorage.getItem('dastyar_manual_offline')==='1'||localStorage.getItem('dastyar_server_restricted_v1')==='1')return true;
+   if(window.DastyarOffline&&typeof DastyarOffline.isLocalOnly==='function'&&DastyarOffline.isLocalOnly())return true;
+  }catch(e){}
+  return false;
+ }
+ function clearAttendanceRetry(){
+  if(attendanceRetryTimer){clearTimeout(attendanceRetryTimer);attendanceRetryTimer=null;}
+ }
+ function scheduleAttendanceRetry(){
+  if(attendanceRetryTimer||!pendingAttendanceCount()||attendanceRetryPaused())return;
+  var wait=attendanceRetryDelay;
+  attendanceRetryDelay=Math.min(attendanceRetryDelay*2,attendanceRetryMax);
+  attendanceRetryTimer=setTimeout(function(){
+   attendanceRetryTimer=null;
+   attemptPendingAttendanceSync('backoff');
+  },wait);
+ }
+ async function attemptPendingAttendanceSync(reason){
+  if(attendanceRetryBusy)return false;
+  if(!pendingAttendanceCount()){
+   clearAttendanceRetry();
+   attendanceRetryDelay=15000;
+   return true;
+  }
+  if(attendanceRetryPaused())return false;
+  attendanceRetryBusy=true;
+  try{
+   var didRevalidate=false;
+   if(blocked()){
+    if(typeof r18ValidateOfflineSessionOnReconnect!=='function')return false;
+    var validated=await r18ValidateOfflineSessionOnReconnect();
+    if(!validated||blocked()){
+     scheduleAttendanceRetry();
+     return false;
+    }
+    didRevalidate=true;
+   }
+   if(!navigator.onLine||blocked())return false;
+   if(didRevalidate){
+    try{if(window.DastyarOffline&&typeof DastyarOffline.sync==='function')await DastyarOffline.sync();}catch(e){console.warn('همگام‌سازی صف اصلی پس از تأیید نشست ناموفق بود؛ صف حفظ شد.',e);}
+   }
+   var result=await window.flushPendingAttendanceToServer();
+   if(didRevalidate){
+    try{if(typeof window.syncPendingSchoolDocumentDeletes==='function')await window.syncPendingSchoolDocumentDeletes();}catch(e){}
+    try{if(typeof window.syncPendingSchoolDocuments==='function')await window.syncPendingSchoolDocuments();}catch(e){}
+    try{if(typeof window.__dastyarDeltaSyncNow==='function')await window.__dastyarDeltaSyncNow();}catch(e){}
+    try{if(typeof window.refreshDastyarAfterReconnect==='function')await window.refreshDastyarAfterReconnect();}catch(e){}
+   }
+   if(!pendingAttendanceCount()||(result&&result.ok===true&&Number(result.left||0)===0)){
+    clearAttendanceRetry();
+    attendanceRetryDelay=15000;
+    try{if(typeof refreshSyncStatusPanel==='function')refreshSyncStatusPanel();}catch(e){}
+    return true;
+   }
+   scheduleAttendanceRetry();
+   return false;
+  }catch(error){
+   console.warn('تلاش خودکار برای ارسال حضور و غیاب ناموفق بود؛ صف محلی محفوظ می‌ماند.',reason,error);
+   scheduleAttendanceRetry();
+   return false;
+  }finally{
+   attendanceRetryBusy=false;
+  }
+ }
+ window.__r18RetryPendingAttendance=attemptPendingAttendanceSync;
+ if(window.addEventListener){
+  window.addEventListener('online',function(){
+   setTimeout(function(){attemptPendingAttendanceSync('online');},900);
+  });
+  window.addEventListener('focus',function(){
+   if(document.visibilityState==='visible')setTimeout(function(){attemptPendingAttendanceSync('focus');},250);
+  });
+  window.addEventListener('visibilitychange',function(){
+   if(document.hidden||document.visibilityState!=='visible')return;
+   setTimeout(function(){attemptPendingAttendanceSync('visible');},300);
+  });
+ }
+ setTimeout(function(){attemptPendingAttendanceSync('startup');},1500);
 })();
 </script><script id="r18-reloadall-singleflight-v1">
 (function(){
