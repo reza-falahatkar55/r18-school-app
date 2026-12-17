@@ -39,7 +39,8 @@ const caches = {
     }
     return cacheStores.get(name);
   },
-  async keys() { return [...cacheStores.keys()]; }
+  async keys() { return [...cacheStores.keys()]; },
+  async delete(name) { return cacheStores.delete(name); }
 };
 
 const self = {
@@ -66,8 +67,13 @@ const context = {
   importScripts() {},
   fetch: async input => {
     const url = typeof input === 'string' ? input : input.url;
+    if (new URL(url, origin).pathname === basePath + 'version.json') {
+      return new Response(JSON.stringify({version:'2026.12.17.87',build:'20261217-pwa-shell-version-integrity-v87'}), {
+        status: 200, headers: { 'Content-Type': 'application/json' }
+      });
+    }
     if (new URL(url, origin).href === canonicalShell) {
-      return new Response('<html>generic R18 shell</html>', {
+      return new Response('<html>generic R18 shell 2026.12.17.87 20261217-pwa-shell-version-integrity-v87</html>', {
         status: 200,
         headers: { 'Content-Type': 'text/html; charset=utf-8' }
       });
@@ -86,7 +92,7 @@ await Promise.all(installWaits);
 assert.ok(cacheStores.has('dastyar-shell-r18-master-shared-v70'), 'v70 shell cache should be created');
 const installedShell = await (await caches.open('dastyar-shell-r18-master-shared-v70')).match(canonicalShell);
 assert.ok(installedShell, 'worker installation must pre-cache the canonical generic shell');
-assert.equal(await installedShell.text(), '<html>generic R18 shell</html>');
+assert.equal(await installedShell.text(), '<html>generic R18 shell 2026.12.17.87 20261217-pwa-shell-version-integrity-v87</html>');
 
 self.navigator.onLine = false;
 let offlineResponsePromise;
