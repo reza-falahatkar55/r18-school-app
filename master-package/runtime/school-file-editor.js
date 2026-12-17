@@ -17,7 +17,7 @@ function ensureLogoImage(cb){
  base.onload=function(){
   try{
    var c=document.createElement('canvas');c.width=base.naturalWidth||1254;c.height=base.naturalHeight||1254;
-   var x=c.getContext('2d');x.drawImage(base,0,0,c.width,c.height);
+   var x=c.getContext('2d');x.drawImage(base,0,0,c.width,c.height);var sourcePixels=x.getImageData(0,0,c.width,c.height);removeConnectedWhiteBackground(sourcePixels);x.putImageData(sourcePixels,0,0);
    var scale=c.width/1254;
    // Draw the full Persian string in one canvas operation so Arabic shaping
    // and joined glyphs remain intact. Use a straight, bold black 3D-style title.
@@ -60,6 +60,35 @@ function ensureLogoImage(cb){
  };
  base.onerror=function(){say('تصویر اصلی لوگو بارگذاری نشد؛ مسیر فایل تصویر بررسی شود.');};
  base.src=assetUrl;
+}
+// Remove only near-white pixels connected to the image boundary. Enclosed white
+// details remain part of the original artwork; non-background logo pixels are untouched.
+function removeConnectedWhiteBackground(imageData){
+ var data=imageData&&imageData.data,w=imageData&&imageData.width,h=imageData&&imageData.height;
+ if(!data||!w||!h)return;
+ var total=w*h,seen=new Uint8Array(total),queue=new Int32Array(total),head=0,tail=0;
+ function isBackground(i){
+  var p=i*4,r=data[p],g=data[p+1],b=data[p+2];
+  return data[p+3]>0&&Math.min(r,g,b)>=220&&(Math.max(r,g,b)-Math.min(r,g,b))<=30;
+ }
+ function add(i){if(i>=0&&i<total&&!seen[i]&&isBackground(i)){seen[i]=1;queue[tail++]=i;}}
+ for(var xx=0;xx<w;xx++){add(xx);add((h-1)*w+xx);}
+ for(var yy=1;yy<h-1;yy++){add(yy*w);add(yy*w+w-1);}
+ while(head<tail){
+  var i=queue[head++],x=i%w,y=(i-x)/w;
+  if(x>0)add(i-1);if(x+1<w)add(i+1);if(y>0)add(i-w);if(y+1<h)add(i+w);
+ }
+ for(var q=0;q<tail;q++){
+  var k=queue[q],o=k*4,oldA=data[o+3],min=Math.min(data[o],data[o+1],data[o+2]);
+  var estimatedA=Math.max(0,Math.min(255,255-min));
+  var newA=Math.round(oldA*estimatedA/255);
+  if(newA<=3){data[o+3]=0;continue;}
+  var matte=255-newA/oldA*255,ratio=255/newA;
+  data[o]=Math.max(0,Math.min(255,Math.round((data[o]-matte)*ratio)));
+  data[o+1]=Math.max(0,Math.min(255,Math.round((data[o+1]-matte)*ratio)));
+  data[o+2]=Math.max(0,Math.min(255,Math.round((data[o+2]-matte)*ratio)));
+  data[o+3]=newA;
+ }
 }
 function say(t){status.textContent=t;}
 function loadScript(url, test){return new Promise(function(resolve,reject){if(test()){resolve();return;}var old=document.querySelector('script[data-sfe-src="'+url+'"]');if(old){old.addEventListener('load',resolve,{once:true});old.addEventListener('error',reject,{once:true});return;}var s=document.createElement('script');s.src=url;s.async=true;s.dataset.sfeSrc=url;s.onload=resolve;s.onerror=function(){reject(new Error('کتابخانه از اینترنت بارگذاری نشد. اتصال اینترنت را بررسی کنید.'));};document.head.appendChild(s);});}

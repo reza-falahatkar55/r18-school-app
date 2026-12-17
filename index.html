@@ -15834,7 +15834,7 @@ window.printSchoolDocument=function(url,kind,name){
   if(!pending){
    pending=loadEditorFonts().then(function(){return new Promise(function(resolve,reject){
     var script=document.createElement('script');
-    script.src=new URL('./master-package/runtime/school-file-editor.js?v=20261217-attendance-save-timeout-v89',document.baseURI).href;
+    script.src=new URL('./master-package/runtime/school-file-editor.js?v=20261217-transparent-advanced-logo-v92',document.baseURI).href;
     script.onload=function(){
       var originalAddText=window.sfeAddText;
       if(typeof originalAddText==='function'&&!originalAddText.__dastyarLazyFontWrapped){
