@@ -4,7 +4,7 @@ var DASTYAR_NATIVE_IDB_OPEN = self.indexedDB && self.indexedDB.open.bind(self.in
 var DASTYAR_CONFIG = self.DASTYAR_SCHOOL_CONFIG_API.activate();
 var SCHOOL_ID = DASTYAR_CONFIG.school.id;
 var CACHE_PREFIX = 'dastyar-shell-' + SCHOOL_ID + '-';
-var CACHE = CACHE_PREFIX + 'v75';
+var CACHE = CACHE_PREFIX + 'v76';
 var BASE = DASTYAR_CONFIG.deployment.basePath;
 
 
@@ -55,23 +55,10 @@ self.addEventListener('activate', function (event) {
     }).then(function () {
       return self.clients.claim();
     }).then(function () {
-      // Reload open app-shell tabs once the new worker takes control. Preserve the
-      // complete school URL/query context; the marker prevents an activation loop.
-      return self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (clients) {
-        return Promise.all(clients.map(function (client) {
-          try {
-            var url = new URL(client.url);
-            var isSchoolEntry = url.origin === self.location.origin &&
-              (url.pathname === BASE || url.pathname === BASE + 'index.html') &&
-              !url.searchParams.has('r18_sw_refresh');
-            if (!isSchoolEntry || typeof client.navigate !== 'function') return Promise.resolve();
-            url.searchParams.set('r18_sw_refresh', '1');
-            return client.navigate(url.href).catch(function () {});
-          } catch (_) {
-            return Promise.resolve();
-          }
-        }));
-      });
+      // Claim control without navigating any open window.
+      // Every school has its own installed-app identity and tenant context;
+      // a worker update must never reload or redirect another school's client.
+      return self.clients.claim();
     })
   );
 });
