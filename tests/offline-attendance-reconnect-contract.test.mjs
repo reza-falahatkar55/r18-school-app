@@ -252,7 +252,7 @@ assert.equal(concurrentFlush.cache.attendance[0].status, 'late',
   assert.ok(saveAt >= 0 && saveEnd > saveAt, 'Online attendance save function must exist');
   const saveSource = html.slice(saveAt, saveEnd);
   for (const token of [
-    'attendanceAwaitWithTimeout(client.auth.getSession()',
+    'attendanceAwaitWithTimeout(schoolRestHeaders(',
     'attendanceFetchWithTimeout(base+',
     'attendanceAwaitWithTimeout(response.text()',
     'attendanceAwaitWithTimeout(sb.from(\'sa_attendance\')',
