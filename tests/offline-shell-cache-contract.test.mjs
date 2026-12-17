@@ -3,7 +3,7 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
 const source = fs.readFileSync('sw.js', 'utf8');
-assert.match(source, /var CACHE = CACHE_PREFIX \+ 'v75';/);
+const cacheVersionMatch = source.match(/var CACHE = CACHE_PREFIX \+ '(v[0-9]+)';/);
 assert.match(source, /fetchNavigationWithTimeout\(versionUrl, 12000\)/);
 assert.match(source, /fetchNavigationWithTimeout\(shellUrl, 20000\)/);
 assert.match(source, /shellText\.includes\(String\(metadata\.version\)\)/);
