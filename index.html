@@ -6151,6 +6151,14 @@ async function refreshTodayAttendanceFromServer(){
   var day=String(today());
   var tenantId=currentSchoolTenantId();
   var url=String(SB_URL).replace(/\/$/,'')+'/rest/v1/sa_attendance?select=*&tenant_id=eq.'+encodeURIComponent(tenantId)+'&date=eq.'+encodeURIComponent(day);
+  // Teacher dashboard fallback must be restricted to the teacher's own classes at the query itself.
+  if(user&&user.role==='teacher'){
+   var teacherAttendanceClassIds=(typeof myClasses==='function'?myClasses():[]).map(function(c){return c&&c.id!=null?String(c.id):'';}).filter(Boolean);
+   if(!teacherAttendanceClassIds.length&&Array.isArray(user.class_ids))teacherAttendanceClassIds=user.class_ids.map(String).filter(Boolean);
+   teacherAttendanceClassIds=Array.from(new Set(teacherAttendanceClassIds));
+   if(!teacherAttendanceClassIds.length)return false;
+   url+='&class_id=in.('+teacherAttendanceClassIds.map(function(id){return JSON.stringify(id);}).join(',')+')';
+  }
   var response=await fetch(url,{method:'GET',headers:await schoolRestHeaders({'Accept':'application/json'})});
   var raw=await response.text(),data=null;
   try{data=raw?JSON.parse(raw):[];}catch(e){throw new Error(raw||'پاسخ نامعتبر حضور و غیاب');}
@@ -6261,11 +6269,10 @@ async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId
       if(busy||!window.user)return;
       var dash=document.getElementById('page-dashboard');
       if(!dash||!dash.classList.contains('on')||!navigator.onLine)return;
-      // Teachers receive scoped attendance changes through Realtime/Delta; never poll the
-      // whole tenant attendance table from this dashboard timer.
-      if(!window.user||(user.role!=='admin'&&user.role!=='manager'))return;
+      if(!window.user)return;
       busy=true;
-      await refreshManagerAttendanceFromServer();
+      if(user.role==='admin'||user.role==='manager')await refreshManagerAttendanceFromServer();
+      else if(user.role==='teacher')await refreshTodayAttendanceFromServer();
     }catch(e){console.warn('dashboard attendance live refresh',e);}
     finally{busy=false;}
   }
