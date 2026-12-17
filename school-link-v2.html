@@ -29,16 +29,6 @@
   retry.addEventListener('click',loadConfig);
   status.appendChild(retry);
  }
- async function clearStaleAppShell(config){
-  if(!('caches' in window))return;
-  var baseUrl=new URL(config.deployment.basePath,config.deployment.origin);
-  var shellUrls=[new URL('index.html',baseUrl).href,baseUrl.href];
-  var names=await caches.keys();
-  await Promise.all(names.filter(function(name){return name.indexOf('dastyar-shell-')===0;}).map(async function(name){
-   var cache=await caches.open(name);
-   await Promise.all(shellUrls.map(function(url){return cache.delete(url);}));
-  }));
- }
  async function continueToSchool(){
   var config=window.DASTYAR_SCHOOL_CONFIG;
   if(!config||!config.backend||!config.backend.supabaseUrl){
@@ -56,11 +46,10 @@
   var preconnect=document.createElement('link');preconnect.rel='preconnect';preconnect.href=backend.origin;document.head.appendChild(preconnect);
   var dns=document.createElement('link');dns.rel='dns-prefetch';dns.href=backend.origin;document.head.appendChild(dns);
   var endpoint=backend.origin+'/functions/v1/r18-username-auth/resolve-link';
-  // Older installed service workers may serve a cached public app shell for the
-  // tenant redirect, even though the current worker correctly bypasses auth returns.
-  // Remove only cached index documents, preserving offline data and other assets.
+  // The current Service Worker bypasses both school-link and auth-return navigations.
+  // Never clear CacheStorage here: the origin is shared by all schools, and each
+  // school's offline shell and data must remain untouched during link resolution.
   status.textContent='در حال باز کردن مدرسه…';
-  try{await clearStaleAppShell(config);}catch(error){console.warn('پاک‌سازی نسخه قدیمی صفحه اصلی انجام نشد:',error);}
   location.replace(endpoint+'?token='+encodeURIComponent(token));
  }
  function loadConfig(){
