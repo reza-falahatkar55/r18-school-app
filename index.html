@@ -8134,10 +8134,47 @@ async function saveAttendance(){
       const base=String(SB_URL).replace(/\/$/,'')+'/rest/v1/sa_attendance';
       const headers=await attendanceAwaitWithTimeout(schoolRestHeaders({'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=representation'}),15000,'آماده‌سازی نشست ذخیره حضور و غیاب بیش از ۱۵ ثانیه طول کشید.');
       if(rows.length){
-        const response=await attendanceFetchWithTimeout(base+'?on_conflict=tenant_id,id',{method:'POST',headers:headers,body:JSON.stringify(rows)},20000,'ارسال حضور و غیاب به سرور بیش از ۲۰ ثانیه طول کشید؛ وضعیت ذخیره تأیید نشد.');
-        const raw=await attendanceAwaitWithTimeout(response.text(),10000,'دریافت پاسخ ذخیره حضور و غیاب از سرور بیش از ۱۰ ثانیه طول کشید.');let body=null;try{body=raw?JSON.parse(raw):null;}catch(e){}
-        if(!response.ok)throw new Error((body&&(body.message||body.details||body.hint))||raw||('HTTP '+response.status));
-        saved=Array.isArray(body)?body:[];
+        var onlineWriteError=null;
+        // Use the authenticated SDK first, then the tenant-scoped REST path as a transport fallback.
+        // The stable tenant_id,id conflict key makes a retry safe if an earlier request completed late.
+        try{
+          var sdkWrite=await attendanceAwaitWithTimeout(
+            sb.from('sa_attendance').upsert(rows,{onConflict:'tenant_id,id'})
+              .select('tenant_id,id,student_id,class_id,date,status'),
+            20000,
+            'ارسال حضور و غیاب از مسیر امن Supabase بیش از ۲۰ ثانیه طول کشید.'
+          );
+          if(sdkWrite&&sdkWrite.error)throw new Error(sdkWrite.error.message||'ثبت از مسیر Supabase ناموفق بود.');
+          saved=sdkWrite&&Array.isArray(sdkWrite.data)?sdkWrite.data:[];
+        }catch(sdkError){
+          onlineWriteError=sdkError;
+          try{
+            const response=await attendanceFetchWithTimeout(base+'?on_conflict=tenant_id,id',{method:'POST',headers:headers,body:JSON.stringify(rows)},20000,'ارسال جایگزین حضور و غیاب به سرور بیش از ۲۰ ثانیه طول کشید.');
+            const raw=await attendanceAwaitWithTimeout(response.text(),10000,'دریافت پاسخ ذخیره حضور و غیاب از سرور بیش از ۱۰ ثانیه طول کشید.');let body=null;try{body=raw?JSON.parse(raw):null;}catch(e){}
+            if(!response.ok)throw new Error((body&&(body.message||body.details||body.hint))||raw||('HTTP '+response.status));
+            saved=Array.isArray(body)?body:[];
+            onlineWriteError=null;
+          }catch(restError){onlineWriteError=restError||sdkError;}
+        }
+        var attendanceQueuedAfterNetworkFailure=false;
+        if(onlineWriteError){
+          // Preserve the edit locally; reconnect sync clears it only after server read-back.
+          var queueKey='dastyar_pending_attendance_v1',pendingQueue=[];
+          try{pendingQueue=JSON.parse(localStorage.getItem(queueKey)||'[]')||[];}catch(e){pendingQueue=[];}
+          if(!Array.isArray(pendingQueue))pendingQueue=[];
+          var prior=pendingQueue.find(function(item){return item&&String(item.class_id)===classId&&String(item.date)===date;});
+          var submittedIds=new Set(rows.map(function(row){return String(row.student_id);}));
+          var mergedRows=(prior&&Array.isArray(prior.rows)?prior.rows:[]).filter(function(row){return !submittedIds.has(String(row&&row.student_id));}).concat(rows);
+          var mergedDeletes=(prior&&Array.isArray(prior.deleteStudentIds)?prior.deleteStudentIds:[]).map(String).filter(function(id){return !submittedIds.has(id);});
+          pendingQueue=pendingQueue.filter(function(item){return !(item&&String(item.class_id)===classId&&String(item.date)===date);});
+          var pendingItem={class_id:classId,date:date,rows:mergedRows,deleteStudentIds:mergedDeletes,savedAt:Date.now()};
+          if(prior&&prior.deleteAll)pendingItem.deleteAll=true;
+          pendingQueue.push(pendingItem);
+          localStorage.setItem(queueKey,JSON.stringify(pendingQueue));
+          saved=rows.map(function(row){return Object.assign({},row,{_offline:true,_savedAt:Date.now()});});
+          attendanceQueuedAfterNetworkFailure=true;
+          console.warn('Online attendance write failed; safely queued for reconnect',onlineWriteError);
+        }
         function attendanceRowsConfirmed(list){
           if(!Array.isArray(list))return false;
           var byId=new Map(list.filter(Boolean).map(function(item){return [String(item.id),item];}));
@@ -8149,7 +8186,7 @@ async function saveAttendance(){
               String(actual.status)===String(expected.status);
           });
         }
-        if(!attendanceRowsConfirmed(saved)){
+        if(!attendanceQueuedAfterNetworkFailure&&!attendanceRowsConfirmed(saved)){
           // فقط در پاسخ ناقص، یک خواندن هدفمند برای تأیید ثبت واقعی انجام می‌شود.
           var verifyResult=await attendanceAwaitWithTimeout(sb.from('sa_attendance')
             .select('tenant_id,id,student_id,class_id,date,status')
@@ -8158,7 +8195,7 @@ async function saveAttendance(){
           if(verifyResult&&verifyResult.error)throw new Error('ثبت ارسال شد اما تأیید سرور ناموفق بود: '+verifyResult.error.message);
           saved=verifyResult&&Array.isArray(verifyResult.data)?verifyResult.data:[];
         }
-        if(!attendanceRowsConfirmed(saved)){
+        if(!attendanceQueuedAfterNetworkFailure&&!attendanceRowsConfirmed(saved)){
           throw new Error('سرور ثبت همه وضعیت‌ها را تأیید نکرد؛ هیچ پیام موفقیتی نمایش داده نشد. پاسخ تأییدشده: '+saved.length+' از '+rows.length+' ردیف.');
         }
       }
@@ -8206,8 +8243,8 @@ async function saveAttendance(){
     try{if(window.DastyarOffline&&DastyarOffline.saveSnapshot)await attendanceAwaitWithTimeout(DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache))),8000,'ذخیره نسخه محلی حضور و غیاب بیش از ۸ ثانیه طول کشید.');}catch(e){console.warn('ذخیره نسخه آفلاین حضور و غیاب ناموفق بود',e);}
     loadAttendanceUI();
     try{refreshAttendanceDashboardNow();}catch(e){}
-    if(navigator.onLine&&!window.isOffline)toast('ذخیره آنلاین انجام شد: '+rows.length+' وضعیت ثبت/به‌روزرسانی شد. وضعیت‌های خالی بدون تغییر باقی ماندند.');
-    else toast('تغییرات حضور و غیاب روی گوشی ذخیره و برای همگام‌سازی بعدی ثبت شد. وضعیت‌های خالی بدون تغییر باقی ماندند.');
+    if(navigator.onLine&&!window.isOffline&&!attendanceQueuedAfterNetworkFailure)toast('ذخیره آنلاین انجام شد: '+rows.length+' وضعیت ثبت/به‌روزرسانی شد. وضعیت‌های خالی بدون تغییر باقی ماندند.');
+    else toast('ارتباط با سرور برقرار نشد؛ تغییرات روی گوشی ذخیره و برای همگام‌سازی خودکار بعدی در صف قرار گرفت. وضعیت‌های خالی بدون تغییر باقی ماندند.');
   }catch(error){
     console.error('saveAttendance failed',error);
     toast('ذخیره حضور و غیاب ناموفق بود: '+(error&&error.message||String(error)));
