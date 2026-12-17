@@ -284,10 +284,11 @@ test('weekly reconnect retries only when the first refresh has not fully succeed
   assert.match(loader, /if\(!uploaded\|\|uploaded\.error\)\{\s*weeklyRefreshConfirmed=false/);
   assert.match(loader, /else \{weeklyRefreshConfirmed=false;serverRows=serverRows\.concat\(pending\);\}/);
   assert.match(loader, /if\(weeklyRefreshConfirmed\)weeklyLastSuccessfulLoadAt=weeklyLastLoadAt/);
-  const onlineStart = html.indexOf("window.addEventListener('online',function(){");
-  const onlineEnd = html.indexOf("window.addEventListener('dastyar:weekly-sync-complete'", onlineStart);
-  assert.ok(onlineStart >= 0 && onlineEnd > onlineStart, 'online reconnect handler must be present');
-  const online = html.slice(onlineStart, onlineEnd);
+  const onlineMarker = html.indexOf('var refreshGeneration=++weeklyOnlineRefreshGeneration;');
+  const onlineStart = html.lastIndexOf("window.addEventListener('online',function(){", onlineMarker);
+  const onlineEnd = html.indexOf("window.addEventListener('dastyar:weekly-sync-complete'", onlineMarker);
+  assert.ok(onlineMarker > onlineStart && onlineEnd > onlineMarker, 'online reconnect handler must be present');
+  const online = html.slice(onlineMarker, onlineEnd);
   assert.equal((online.match(/loadWeeklySchedules\(true\)/g) || []).length, 2);
   assert.equal((online.match(/weeklyLastSuccessfulLoadAt<onlineStartedAt/g) || []).length, 2);
   assert.match(online, /refreshGeneration===weeklyOnlineRefreshGeneration/);
