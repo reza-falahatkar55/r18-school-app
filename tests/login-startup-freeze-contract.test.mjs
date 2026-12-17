@@ -15,7 +15,7 @@ test('ordinary school launch does not auto-run Supabase session restoration', ()
   assert.match(block, /if\(shouldResumeAuthReturn\)\s*\{\s*setTimeout\(async function\(\)/);
   const authEventBlock = block.slice(block.indexOf('sb.auth.onAuthStateChange'), block.indexOf('if(shouldResumeAuthReturn)'));
   assert.ok(authEventBlock.length > 0, 'auth event handler is present');
-  assert.doesNotMatch(authEventBlock, /getSession\\s*\\(/, 'ordinary auth events must not start a session fetch');
+  assert.doesNotMatch(authEventBlock, /getSession\s*\(/, 'ordinary auth events must not start a session fetch');
 });
 
 test('one-time auth-return marker is consumed after successful session validation', () => {
