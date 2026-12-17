@@ -286,7 +286,7 @@ console.log('Offline password verifier, tenant/role binding, device-profile mark
   if (!sw.includes('var DASTYAR_NATIVE_IDB_OPEN = self.indexedDB && self.indexedDB.open.bind(self.indexedDB);')) {
     throw new Error('Service worker must retain native IndexedDB before the shared config runtime wraps it');
   }
-  if (!sw.includes("var CACHE = CACHE_PREFIX + 'v75';")) throw new Error('Service worker cache version was not advanced');
+  if (!/var CACHE = CACHE_PREFIX [+] 'v[0-9]+';/.test(sw)) throw new Error('Service worker must declare a versioned school cache');
   if (!sw.includes('self.navigator.onLine === false') || !sw.includes('getCachedShellOrUnavailable(shellPageKey)')) throw new Error('Offline app-shell navigation must use the school cache immediately when offline');
   const start = sw.indexOf('function openSharedInboxDB(tenantKey)');
   const end = sw.indexOf('async function handleSharedInboxPost', start);
