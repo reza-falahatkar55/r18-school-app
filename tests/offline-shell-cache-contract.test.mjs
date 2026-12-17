@@ -3,8 +3,15 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
 const source = fs.readFileSync('sw.js', 'utf8');
-assert.match(source, /var CACHE = CACHE_PREFIX \+ 'v69';/);
-assert.match(source, /fetchNavigationWithTimeout\(shellUrl, 8000\)/);
+assert.match(source, /var CACHE = CACHE_PREFIX \+ 'v70';/);
+assert.match(source, /fetchNavigationWithTimeout\(versionUrl, 12000\)/);
+assert.match(source, /fetchNavigationWithTimeout\(shellUrl, 20000\)/);
+assert.match(source, /shellText\.includes\(String\(metadata\.version\)\)/);
+assert.match(source, /await cache\.put\(shellUrl, shellResponse\.clone\(\)\)/);
+assert.match(source, /var verified = await cache\.match\(shellUrl\)/);
+assert.match(source, /await caches\.delete\(CACHE\)/);
+assert.match(source, /throw error/);
+assert.match(source, /await self\.skipWaiting\(\)/);
 assert.match(source, /event\.waitUntil\(shellNetworkResponse\.then/);
 assert.match(source, /\}, 10000\);/);
 
@@ -76,8 +83,8 @@ listeners.get('install')({
   waitUntil(promise) { installWaits.push(promise); }
 });
 await Promise.all(installWaits);
-assert.ok(cacheStores.has('dastyar-shell-r18-master-shared-v69'), 'v69 shell cache should be created');
-const installedShell = await (await caches.open('dastyar-shell-r18-master-shared-v69')).match(canonicalShell);
+assert.ok(cacheStores.has('dastyar-shell-r18-master-shared-v70'), 'v70 shell cache should be created');
+const installedShell = await (await caches.open('dastyar-shell-r18-master-shared-v70')).match(canonicalShell);
 assert.ok(installedShell, 'worker installation must pre-cache the canonical generic shell');
 assert.equal(await installedShell.text(), '<html>generic R18 shell</html>');
 
