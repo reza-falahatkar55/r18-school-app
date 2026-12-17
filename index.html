@@ -3816,6 +3816,24 @@ async function flushPendingAttendanceToServer(){
     var finalizedQueue=finalizePendingAttendanceQueue(currentQueue,processedSnapshots);
     finalQueueLeft=finalizedQueue.length;
     localStorage.setItem('dastyar_pending_attendance_v1',JSON.stringify(finalizedQueue));
+    // هر تغییر تازه‌ای که حین read-back به صف اضافه شده، روی cache تأییدشده سرور
+    // دوباره اعمال می‌شود تا حتی در این رقابت کوتاه نیز UI به مقدار قدیمی برنگردد.
+    finalizedQueue.forEach(function(pendingItem){
+      if(!pendingItem||String(pendingItem.class_id)===''||!Array.isArray(cache.attendance))return;
+      if(pendingItem.deleteAll){
+        cache.attendance=cache.attendance.filter(function(r){return !r||String(r.class_id)!==String(pendingItem.class_id)||String(r.date)!==String(pendingItem.date);});
+      }else if(Array.isArray(pendingItem.deleteStudentIds)&&pendingItem.deleteStudentIds.length){
+        var deletedIds=new Set(pendingItem.deleteStudentIds.map(String));
+        cache.attendance=cache.attendance.filter(function(r){return !r||String(r.class_id)!==String(pendingItem.class_id)||String(r.date)!==String(pendingItem.date)||!deletedIds.has(String(r.student_id));});
+      }
+      (pendingItem.rows||[]).forEach(function(localRow){
+        if(!localRow||localRow.id==null)return;
+        var local=Object.assign({},localRow,{_offline:true});
+        var ix=cache.attendance.findIndex(function(old){return old&&String(old.id)===String(local.id);});
+        if(ix>=0)cache.attendance[ix]=Object.assign({},cache.attendance[ix],local);
+        else cache.attendance.push(local);
+      });
+    });
   }catch(e){console.warn('نهایی‌سازی صف حضور و غیاب ناموفق بود؛ صف قبلی حفظ شد.',e);}
   try{localStorage.setItem('dastyar_school_snapshot_v1',JSON.stringify({
     users:cache.users,classes:cache.classes,students:cache.students,attendance:cache.attendance,
