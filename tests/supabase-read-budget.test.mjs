@@ -292,3 +292,12 @@ test('weekly reconnect retries only when the first refresh has not fully succeed
   assert.equal((online.match(/weeklyLastSuccessfulLoadAt<onlineStartedAt/g) || []).length, 2);
   assert.match(online, /refreshGeneration===weeklyOnlineRefreshGeneration/);
 });
+
+
+test('version metadata, shell markers, and in-app updater agree', () => {
+  const metadata = JSON.parse(fs.readFileSync('version.json', 'utf8'));
+  assert.ok(html.includes('<!-- release-version: ' + metadata.version + ' -->'));
+  assert.ok(html.includes('<!-- release-build: ' + metadata.build + ' -->'));
+  assert.ok(html.includes("const CURRENT_VERSION = '" + metadata.version + "'"));
+  assert.ok(html.includes("const CURRENT_BUILD = '" + metadata.build + "'"));
+});
