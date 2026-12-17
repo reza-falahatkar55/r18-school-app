@@ -3,7 +3,7 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
 const source = fs.readFileSync('sw.js', 'utf8');
-assert.match(source, /var CACHE = CACHE_PREFIX \+ 'v70';/);
+assert.match(source, /var CACHE = CACHE_PREFIX \+ 'v71';/);
 assert.match(source, /fetchNavigationWithTimeout\(versionUrl, 12000\)/);
 assert.match(source, /fetchNavigationWithTimeout\(shellUrl, 20000\)/);
 assert.match(source, /shellText\.includes\(String\(metadata\.version\)\)/);
@@ -68,12 +68,12 @@ const context = {
   fetch: async input => {
     const url = typeof input === 'string' ? input : input.url;
     if (new URL(url, origin).pathname === basePath + 'version.json') {
-      return new Response(JSON.stringify({version:'2026.12.17.87',build:'20261217-pwa-shell-version-integrity-v87'}), {
+      return new Response(JSON.stringify({version:'2026.12.17.88',build:'20261217-offline-attendance-post-write-v88'}), {
         status: 200, headers: { 'Content-Type': 'application/json' }
       });
     }
     if (new URL(url, origin).href === canonicalShell) {
-      return new Response('<html>generic R18 shell 2026.12.17.87 20261217-pwa-shell-version-integrity-v87</html>', {
+      return new Response('<html>generic R18 shell 2026.12.17.88 20261217-offline-attendance-post-write-v88</html>', {
         status: 200,
         headers: { 'Content-Type': 'text/html; charset=utf-8' }
       });
@@ -89,10 +89,10 @@ listeners.get('install')({
   waitUntil(promise) { installWaits.push(promise); }
 });
 await Promise.all(installWaits);
-assert.ok(cacheStores.has('dastyar-shell-r18-master-shared-v70'), 'v70 shell cache should be created');
-const installedShell = await (await caches.open('dastyar-shell-r18-master-shared-v70')).match(canonicalShell);
+assert.ok(cacheStores.has('dastyar-shell-r18-master-shared-v71'), 'v71 shell cache should be created');
+const installedShell = await (await caches.open('dastyar-shell-r18-master-shared-v71')).match(canonicalShell);
 assert.ok(installedShell, 'worker installation must pre-cache the canonical generic shell');
-assert.equal(await installedShell.text(), '<html>generic R18 shell 2026.12.17.87 20261217-pwa-shell-version-integrity-v87</html>');
+assert.equal(await installedShell.text(), '<html>generic R18 shell 2026.12.17.88 20261217-offline-attendance-post-write-v88</html>');
 
 self.navigator.onLine = false;
 let offlineResponsePromise;
@@ -108,5 +108,5 @@ listeners.get('fetch')({
 assert.ok(offlineResponsePromise, 'offline PWA launch must be handled by the service worker');
 const offlineResponse = await offlineResponsePromise;
 assert.equal(offlineResponse.status, 200);
-assert.equal(await offlineResponse.text(), '<html>generic R18 shell 2026.12.17.87 20261217-pwa-shell-version-integrity-v87</html>');
+assert.equal(await offlineResponse.text(), '<html>generic R18 shell 2026.12.17.88 20261217-offline-attendance-post-write-v88</html>');
 console.log('PWA shell is pre-cached on worker install and served for an offline school-specific app launch.');

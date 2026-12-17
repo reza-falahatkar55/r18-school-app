@@ -43,7 +43,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.17.87</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.17.88</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -3757,6 +3757,16 @@ async function flushPendingAttendanceToServer(){
         var filter='in.('+deleteIds.map(function(id){return '"'+String(id).replace(/"/g,'\\\"')+'"';}).join(',')+')';
         var du=base+'?tenant_id=eq.'+encodeURIComponent(tenantId)+'&class_id=eq.'+encodeURIComponent(String(item.class_id))+'&date=eq.'+encodeURIComponent(String(item.date))+'&student_id='+encodeURIComponent(filter);
         var dr=await fetch(du,{method:'DELETE',headers:headers});if(!dr.ok)throw new Error('HTTP '+dr.status+' '+await dr.text());
+      }
+      // ارسال واقعی صف آفلاین؛ فقط پس از موفقیت POST اجازه read-back و نهایی‌سازی صف داده می‌شود.
+      // conflict target با مسیر ذخیره آنلاین یکسان است تا ثبت تکراری به‌صورت upsert امن انجام شود.
+      if(rows.length){
+        var writeUrl=base+'?on_conflict=tenant_id,id';
+        var writeResponse=await fetch(writeUrl,{method:'POST',headers:headers,body:JSON.stringify(rows)});
+        if(!writeResponse.ok){
+          var writeRaw=await writeResponse.text();
+          throw new Error('ارسال حضور و غیاب آفلاین به سرور ناموفق بود: HTTP '+writeResponse.status+' '+(writeRaw||''));
+        }
       }
       // همیشه پس از نوشتن، داده را با یک GET مستقل از خود سرور بخوان؛
       // پاسخ موفق POST به‌تنهایی برای پاک‌کردن صف محلی کافی نیست.
@@ -13208,7 +13218,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 #dastyar-version-tag{position:fixed;z-index:99998;bottom:8px;right:8px;background:#f3f4f6;color:#4b5563;border:1px solid #e5e7eb;border-radius:8px;padding:3px 7px;font:10px Tahoma,Arial,sans-serif;opacity:.82}
 @media print{#dastyar-update-box,#dastyar-version-tag,#dastyar-update-check{display:none!important}}
 </style>
-<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.17.87</div>
+<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.17.88</div>
 <button aria-label="بررسی به‌روزرسانی" id="dastyar-update-check" type="button">↻ بررسی به‌روزرسانی</button>
 <div aria-live="polite" id="dastyar-update-box" role="status">
 <div class="du-row"><div><strong id="dastyar-update-title">بررسی نسخه برنامه</strong><div id="dastyar-update-message">در حال بررسی…</div><ul id="dastyar-update-changes"></ul></div>
@@ -13217,8 +13227,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.17.87';
-    const CURRENT_BUILD = '20261217-pwa-shell-version-integrity-v87';
+    const CURRENT_VERSION = '2026.12.17.88';
+    const CURRENT_BUILD = '20261217-offline-attendance-post-write-v88';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -15734,7 +15744,7 @@ window.printSchoolDocument=function(url,kind,name){
   if(!pending){
    pending=loadEditorFonts().then(function(){return new Promise(function(resolve,reject){
     var script=document.createElement('script');
-    script.src=new URL('./master-package/runtime/school-file-editor.js?v=20261217-pwa-shell-version-integrity-v87',document.baseURI).href;
+    script.src=new URL('./master-package/runtime/school-file-editor.js?v=20261217-offline-attendance-post-write-v88',document.baseURI).href;
     script.onload=function(){
       var originalAddText=window.sfeAddText;
       if(typeof originalAddText==='function'&&!originalAddText.__dastyarLazyFontWrapped){
