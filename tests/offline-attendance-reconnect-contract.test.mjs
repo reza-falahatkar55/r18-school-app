@@ -97,3 +97,36 @@ assert.equal(timers.some(item => !item.cleared && item.delay >= 15000), false,
   'No retry timer should remain after the queue is empty');
 
 console.log('Offline attendance reconnect retry revalidates the tenant-bound session, retries transient failure, and stops after the queue is confirmed empty.');
+
+
+// The actual flush must perform an independent server read-back before treating a
+// queued attendance write as complete, and must not overwrite newer queue edits.
+const flushAt = html.indexOf('async function flushPendingAttendanceToServer(){');
+const flushEnd = html.indexOf('var __dastyarAttendanceFlushPromise', flushAt);
+assert.ok(flushAt >= 0 && flushEnd > flushAt, 'Attendance flush implementation must exist');
+const flushSource = html.slice(flushAt, flushEnd);
+assert.ok(flushSource.includes("var verifyResponse=await fetch(verifyUrl,{method:'GET',headers:headers});"),
+  'Every attendance flush must independently read the server rows back');
+assert.ok(flushSource.includes('processedSnapshots.push(JSON.stringify(item));'),
+  'Only server-confirmed queue snapshots may be marked processed');
+assert.ok(flushSource.includes('finalizePendingAttendanceQueue(currentQueue,processedSnapshots)'),
+  'Queue finalization must merge against the latest local queue instead of replacing it');
+assert.ok(flushSource.includes('confirmedRows'),
+  'Confirmed server rows must be applied to the local cache before queue completion');
+
+const helperStart = html.indexOf('function finalizePendingAttendanceQueue(');
+const helperEnd = html.indexOf('async function flushPendingAttendanceToServer(){', helperStart);
+assert.ok(helperStart >= 0 && helperEnd > helperStart, 'Concurrency-safe queue finalizer must exist');
+const helperSource = html.slice(helperStart, helperEnd);
+const helperContext = {};
+vm.createContext(helperContext);
+vm.runInContext(helperSource + '\nthis.finalizePendingAttendanceQueue=finalizePendingAttendanceQueue;', helperContext);
+const oldItem = { class_id: 'class-a', date: '1405/09/26', rows: [{ id: 'old', status: 'present' }] };
+const changedItem = { class_id: 'class-a', date: '1405/09/26', rows: [{ id: 'new', status: 'late' }] };
+const untouchedItem = { class_id: 'class-b', date: '1405/09/26', rows: [{ id: 'other', status: 'present' }] };
+const mergedQueue = helperContext.finalizePendingAttendanceQueue(
+  [changedItem, untouchedItem, oldItem],
+  [JSON.stringify(oldItem)]
+);
+assert.deepEqual(JSON.parse(JSON.stringify(mergedQueue)), [changedItem, untouchedItem],
+  'A successful in-flight snapshot may be removed, but a newer same-class/date queue edit must survive');
