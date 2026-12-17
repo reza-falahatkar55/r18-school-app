@@ -271,3 +271,57 @@ test('Realtime startup does not issue an unnecessary eager sa_sync_pulse REST re
   assert.match(section, /__dastyarRealtimeSubscribed\)return/, 'fallback stops polling once Realtime is healthy');
   assert.match(html, /if\(status==='SUBSCRIBED'\)[\s\S]{0,250}queueDastyarMinimalRealtimeSync\(\)/, 'successful Realtime subscription immediately catches up through Delta');
 });
+
+
+test('weekly reconnect retries only when the first refresh has not fully succeeded', () => {
+  const declaration = html.indexOf("let weeklyServerRecords=[],weeklyLoadPromise=null,weeklyLastLoadAt=0,weeklyLastSuccessfulLoadAt=0,weeklyLastSuccessfulLoadTenantId='',weeklyOnlineRefreshGeneration=0;");
+  assert.notEqual(declaration, -1, 'weekly refresh success and reconnect generation must be tracked');
+  const loaderStart = html.indexOf('async function loadWeeklySchedules(force)');
+  const loaderEnd = html.indexOf('function selectedWeekly()', loaderStart);
+  assert.ok(loaderStart >= 0 && loaderEnd > loaderStart);
+  const loader = html.slice(loaderStart, loaderEnd);
+  assert.match(loader, /var weeklyRefreshConfirmed=true/);
+  assert.match(loader, /if\(!uploaded\|\|uploaded\.error\)\{\s*weeklyRefreshConfirmed=false/);
+  assert.match(loader, /else \{weeklyRefreshConfirmed=false;serverRows=serverRows\.concat\(pending\);\}/);
+  assert.match(loader, /const weeklyLoadTenantId=String\(currentSchoolTenantId\(\)\|\|''\);/);
+  assert.match(loader, /if\(weeklyRefreshConfirmed\)\{weeklyLastSuccessfulLoadAt=weeklyLastLoadAt;weeklyLastSuccessfulLoadTenantId=weeklyLoadTenantId;\}/);
+  const onlineMarker = html.indexOf('var refreshGeneration=++weeklyOnlineRefreshGeneration;');
+  const onlineStart = html.lastIndexOf("window.addEventListener('online',function(){", onlineMarker);
+  const onlineEnd = html.indexOf("window.addEventListener('dastyar:weekly-sync-complete'", onlineMarker);
+  assert.ok(onlineMarker > onlineStart && onlineEnd > onlineMarker, 'online reconnect handler must be present');
+  const online = html.slice(onlineMarker, onlineEnd);
+  assert.equal((online.match(/loadWeeklySchedules\(true\)/g) || []).length, 2);
+  assert.equal((online.match(/weeklyLastSuccessfulLoadAt<onlineStartedAt/g) || []).length, 2);
+  assert.equal((online.match(/String\(currentSchoolTenantId\(\)\|\|''\)===onlineTenantId/g) || []).length, 2);
+  assert.equal((online.match(/String\(weeklyLastSuccessfulLoadTenantId\|\|''\)!==onlineTenantId/g) || []).length, 2);
+  assert.match(online, /refreshGeneration===weeklyOnlineRefreshGeneration/);
+});
+
+
+test('version metadata, shell markers, and in-app updater agree', () => {
+  const metadata = JSON.parse(fs.readFileSync('version.json', 'utf8'));
+  assert.ok(html.includes('<!-- release-version: ' + metadata.version + ' -->'));
+  assert.ok(html.includes('<!-- release-build: ' + metadata.build + ' -->'));
+  assert.ok(html.includes("const CURRENT_VERSION = '" + metadata.version + "'"));
+  assert.ok(html.includes("const CURRENT_BUILD = '" + metadata.build + "'"));
+});
+
+
+test('manager class refresh reuses a recent successful full baseline only for the same tenant', () => {
+  const reloadStart = html.indexOf('async function reloadAll(){');
+  const tenantCapture = html.indexOf("var fullReloadTenantId=String(currentSchoolTenantId()||'');", reloadStart);
+  const baseline = html.indexOf('window.__dastyarLastFullReloadServerSuccess=!!(u&&!u.error&&c&&!c.error&&s&&!s.error&&a&&!a.error);', tenantCapture);
+  assert.ok(reloadStart >= 0 && tenantCapture > reloadStart);
+  const tenantStamp = html.indexOf("window.__dastyarLastFullReloadTenantId=window.__dastyarLastFullReloadServerSuccess&&String(currentSchoolTenantId()||'')===fullReloadTenantId?fullReloadTenantId:'';", baseline);
+  const timeStamp = html.indexOf('window.__dastyarLastFullReloadAt=window.__dastyarLastFullReloadTenantId?Date.now():0;', tenantStamp);
+  assert.ok(baseline >= 0 && tenantStamp > baseline && timeStamp > tenantStamp);
+  const start = html.indexOf('async function refreshManagerClasses(force)');
+  const reuse = html.indexOf('if(!force&&window.__dastyarLastFullReloadServerSuccess', start);
+  const query = html.indexOf("var result=await sb.from('sa_classes')", start);
+  assert.ok(start >= 0 && reuse > start && query > reuse);
+  const guard = html.slice(reuse, query);
+  assert.match(guard, /String\(window\.__dastyarLastFullReloadTenantId\|\|''\)===tenantId/);
+  assert.match(guard, /Date\.now\(\)-Number\(window\.__dastyarLastFullReloadAt\|\|0\)<120000/);
+  assert.match(guard, /managerRows=cache\.classes\.slice\(\)/);
+  assert.match(guard, /managerCacheAt=Number\(window\.__dastyarLastFullReloadAt\|\|Date\.now\(\)\)/);
+});

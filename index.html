@@ -2,7 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261217-attendance-read-dedup-v96 -->
+<!-- release-build: 20261217-weekly-and-manager-class-read-dedupe-v97 -->
+<!-- release-version: 2026.12.17.97 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -44,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.17.96</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.17.97</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -3874,6 +3875,7 @@ window.flushPendingAttendanceToServer=flushPendingAttendanceToServer;
 
 async function reloadAll(){
   if(window.__dastyarFastNavigation)return Promise.resolve();
+  var fullReloadTenantId=String(currentSchoolTenantId()||'');
   // Teacher baseline is restricted at the database request itself; manager/admin retain the full-school baseline.
   var teacherScope=!!(user&&user.role==='teacher');
   var teacherClassIds=[];
@@ -3937,6 +3939,8 @@ async function reloadAll(){
   const previous={users:cache.users,classes:cache.classes,students:cache.students,attendance:cache.attendance,scores:cache.scores,competencies:cache.competencies,activities:cache.activities,evaluations:cache.evaluations,discipline:cache.discipline,finance:cache.finance,parent_contacts:cache.parent_contacts,student_guidance:cache.student_guidance};
   const results=[u,c,s,a,sc,co,ac,ev,di,fi,sg];
   window.__dastyarLastFullReloadServerSuccess=!!(u&&!u.error&&c&&!c.error&&s&&!s.error&&a&&!a.error);
+  window.__dastyarLastFullReloadTenantId=window.__dastyarLastFullReloadServerSuccess&&String(currentSchoolTenantId()||'')===fullReloadTenantId?fullReloadTenantId:'';
+  window.__dastyarLastFullReloadAt=window.__dastyarLastFullReloadTenantId?Date.now():0;
   window.__dastyarDeltaBaselineTablesSuccess=!!(u&&!u.error&&c&&!c.error&&s&&!s.error&&a&&!a.error&&ac&&!ac.error&&ev&&!ev.error&&di&&!di.error);
   cache.parent_contacts=Array.isArray(previous.parent_contacts)?previous.parent_contacts:[];
   const names=['users','classes','students','attendance','scores','competencies','activities','evaluations','discipline','finance','student_guidance'];
@@ -13063,16 +13067,18 @@ function renderTeacherTodaySchedule(){
   });
   content.innerHTML=html;
 }
-let weeklyServerRecords=[],weeklyLoadPromise=null,weeklyLastLoadAt=0;
+let weeklyServerRecords=[],weeklyLoadPromise=null,weeklyLastLoadAt=0,weeklyLastSuccessfulLoadAt=0,weeklyLastSuccessfulLoadTenantId='',weeklyOnlineRefreshGeneration=0;
 function weeklyRecordKey(r){return String(r&&r.class_id||'')+'::'+String(r&&r.owner||'');}
 async function loadWeeklySchedules(force){
  if(!sb||!user||!navigator.onLine||window.isOffline||window.__dastyarDeltaBaselinePending||(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen()))return;
+ const weeklyLoadTenantId=String(currentSchoolTenantId()||'');
  if(weeklyLoadPromise)return weeklyLoadPromise;
  if(!force&&Date.now()-weeklyLastLoadAt<15000)return;
  const classes=user.role==='admin'?(cache.classes||[]):myClasses();
  const classIds=classes.filter(c=>c&&c.id!=null).map(c=>String(c.id));
  if(!classIds.length)return;
  weeklyLoadPromise=(async function(){
+  var weeklyRefreshConfirmed=true;
   try{
    const result=await sb.from('sa_weekly_schedules').select('*').in('class_id',classIds);
    if(!result||result.error||!Array.isArray(result.data)){console.warn('دریافت برنامه هفتگی ناموفق بود',result&&result.error);return;}
@@ -13089,11 +13095,12 @@ async function loadWeeklySchedules(force){
    if(pending.length){
     const uploaded=await sb.from('sa_weekly_schedules').upsert(pending,{onConflict:'class_id,owner'});
     if(!uploaded||uploaded.error){
+      weeklyRefreshConfirmed=false;
       console.warn('انتقال برنامه محلی به سرور ناموفق بود؛ نسخه محلی حفظ شد',uploaded&&uploaded.error);
     }else{
       const verified=await sb.from('sa_weekly_schedules').select('*').in('class_id',classIds);
       if(verified&&!verified.error&&Array.isArray(verified.data))serverRows=verified.data.slice();
-      else serverRows=serverRows.concat(pending);
+      else {weeklyRefreshConfirmed=false;serverRows=serverRows.concat(pending);}
     }
    }
    weeklyServerRecords=serverRows;
@@ -13101,6 +13108,7 @@ async function loadWeeklySchedules(force){
    if(Array.isArray(localRows))localWrite(weeklyKey(),merged);
    else console.warn('داده محلی برنامه هفتگی قالب مورد انتظار ندارد؛ برای جلوگیری از بازنویسی حفظ شد');
    weeklyLastLoadAt=Date.now();
+   if(weeklyRefreshConfirmed){weeklyLastSuccessfulLoadAt=weeklyLastLoadAt;weeklyLastSuccessfulLoadTenantId=weeklyLoadTenantId;}
    renderWeeklyEditor();
    if(user&&user.role==='teacher')renderTeacherTodaySchedule();
   }catch(e){console.warn('دریافت/همگام‌سازی برنامه هفتگی',e);}
@@ -13168,9 +13176,18 @@ async function saveWeekly(){
 if(!window.__dastyarWeeklySyncListeners){
  window.__dastyarWeeklySyncListeners=true;
  window.addEventListener('online',function(){
+  var refreshGeneration=++weeklyOnlineRefreshGeneration;
+  var onlineStartedAt=Date.now();
+  var onlineTenantId=String(currentSchoolTenantId()||'');
   weeklyLastLoadAt=0;
-  setTimeout(function(){if(user)loadWeeklySchedules(true);},1200);
-  setTimeout(function(){if(user)loadWeeklySchedules(true);},5500);
+  // Retry at 5.5s only when the first reconnect refresh did not fully confirm.
+  // An in-flight request is already single-flight guarded by weeklyLoadPromise.
+  setTimeout(function(){
+   if(refreshGeneration===weeklyOnlineRefreshGeneration&&user&&String(currentSchoolTenantId()||'')===onlineTenantId&&(String(weeklyLastSuccessfulLoadTenantId||'')!==onlineTenantId||weeklyLastSuccessfulLoadAt<onlineStartedAt))loadWeeklySchedules(true);
+  },1200);
+  setTimeout(function(){
+   if(refreshGeneration===weeklyOnlineRefreshGeneration&&user&&String(currentSchoolTenantId()||'')===onlineTenantId&&(String(weeklyLastSuccessfulLoadTenantId||'')!==onlineTenantId||weeklyLastSuccessfulLoadAt<onlineStartedAt))loadWeeklySchedules(true);
+  },5500);
  });
  window.addEventListener('dastyar:weekly-sync-complete',function(){
   weeklyLastLoadAt=0;
@@ -13360,8 +13377,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.17.96';
-    const CURRENT_BUILD = '20261217-attendance-read-dedup-v96';
+    const CURRENT_VERSION = '2026.12.17.97';
+    const CURRENT_BUILD = '20261217-weekly-and-manager-class-read-dedupe-v97';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -21243,6 +21260,10 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
     managerRows=cache.classes.slice();managerCacheTenantId=tenantId;managerCacheAt=Date.now();render();return true;
    }
    return false;
+  }
+  if(!force&&window.__dastyarLastFullReloadServerSuccess&&String(window.__dastyarLastFullReloadTenantId||'')===tenantId&&Date.now()-Number(window.__dastyarLastFullReloadAt||0)<120000&&Array.isArray(cache.classes)){
+   // Reuse the just-completed same-school full baseline instead of immediately reading sa_classes again.
+   managerRows=cache.classes.slice();managerCacheTenantId=tenantId;managerCacheAt=Number(window.__dastyarLastFullReloadAt||Date.now());render();return true;
   }
   if(!force&&window.__dastyarDeltaSyncReady&&!(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen())&&Array.isArray(cache.classes)){
    // پس از baseline معتبر، فهرست کلاس‌ها از cache همگام‌شده Delta/Realtime خوانده می‌شود؛ query کامل فقط برای force یا بازیابی باقی می‌ماند.
