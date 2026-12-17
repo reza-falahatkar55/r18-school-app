@@ -2,7 +2,7 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261217-multischool-pwa-isolation-v93 -->
+<!-- release-build: 20261217-login-freeze-connect-v94 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -44,7 +44,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.17.93</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.17.94</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -3306,8 +3306,13 @@ async function init(){
         .catch(function(error){console.error('تکمیل نشست ورود ناموفق بود.',error);})
         .finally(function(){window.__r18SessionCompleting=false;});
     }
+    // Restore automatically only for a verified school-auth return. On an ordinary
+    // school launch, keep the login screen idle and responsive; a stored session is
+    // restored only after the user deliberately submits the login form.
+    const startupAuthParams=new URLSearchParams(window.location.search||'');
+    const shouldResumeAuthReturn=startupAuthParams.get('r18_auth_return')==='1';
     sb.auth.onAuthStateChange(function(event,session){
-      if(event==='SIGNED_IN'&&session){
+      if(event==='SIGNED_IN'&&session&&shouldResumeAuthReturn){
         setTimeout(completeR18SessionOnce,0);
       }
       if(event==='SIGNED_OUT'){
@@ -3315,16 +3320,18 @@ async function init(){
         window.__r18SessionCompleting=false;
       }
     });
-    setTimeout(async function(){
-      try{
-        const state=await sb.auth.getSession();
-        if(state&&state.data&&state.data.session&&!window.__r18SessionHandled){
-          completeR18SessionOnce();
+    if(shouldResumeAuthReturn){
+      setTimeout(async function(){
+        try{
+          const state=await sb.auth.getSession();
+          if(state&&state.data&&state.data.session&&!window.__r18SessionHandled){
+            completeR18SessionOnce();
+          }
+        }catch(e){
+          console.warn('بررسی نشست بازگشتی ناموفق بود.',e);
         }
-      }catch(e){
-        console.warn('بررسی نشست ذخیره‌شده ناموفق بود.',e);
-      }
-    },0);
+      },0);
+    }
   }
   updateOfflineBadgeSafe();
   // Do not probe Supabase Auth before the user submits credentials. A separate
@@ -4457,6 +4464,7 @@ async function doLogin(){
       cleanUrl.searchParams.delete('r18_oidc_role');
       cleanUrl.searchParams.delete('r18_oidc_username');
       cleanUrl.searchParams.delete('login_hint');
+      cleanUrl.searchParams.delete('r18_auth_return');
       history.replaceState(null,'',cleanUrl.pathname+cleanUrl.search+cleanUrl.hash);
       return;
     }catch(error){
@@ -4603,6 +4611,15 @@ async function doLogin(){
   user=u;
   try{window.user=u;}catch(e){}
   try{saveRememberedLogin(loginRole,u.username);}catch(e){}
+  // Consume the one-time auth-return marker after the tenant-bound session has
+  // been validated, so later launches do not repeat startup authentication.
+  try{
+    const completedAuthUrl=new URL(window.location.href);
+    if(completedAuthUrl.searchParams.get('r18_auth_return')==='1'){
+      completedAuthUrl.searchParams.delete('r18_auth_return');
+      window.history.replaceState(window.history.state,'',completedAuthUrl.pathname+completedAuthUrl.search+completedAuthUrl.hash);
+    }
+  }catch(e){}
   window.__r18SessionHandled=true;
   try{ if(typeof applyAdminInvitationAccess==='function') applyAdminInvitationAccess(); }catch(e){}
 
