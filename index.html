@@ -2,7 +2,7 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261217-login-freeze-connect-v94 -->
+<!-- release-build: 20261217-supabase-realtime-coalesce-v95 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -44,7 +44,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.17.94</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.17.95</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -10754,10 +10754,14 @@ function queueDastyarDashboardRealtimeRefresh(table,payload){
 }
 var __dastyarPulseSyncTimer=null;
 var __dastyarPulseRetryTimer=null;
+// Collapse realtime bursts that arrive while a Delta request is already running.
+// The cursor is advanced only by successfully applied events, so the trailing sync cannot skip changes.
+var __dastyarPulseNextAllowedAt=0;
 var __dastyarPulseSyncVersion=0;
 var __dastyarPulseSyncHandledVersion=0;
 function scheduleDastyarMinimalRealtimeSync(){
   if(__dastyarPulseSyncTimer)clearTimeout(__dastyarPulseSyncTimer);
+  var pulseWait=Math.max(250,__dastyarPulseNextAllowedAt-Date.now());
   __dastyarPulseSyncTimer=setTimeout(async function(){
     __dastyarPulseSyncTimer=null;
     if(!window.user||!window.sb||!navigator.onLine||window.isOffline||document.visibilityState!=='visible')return;
@@ -10793,10 +10797,13 @@ function scheduleDastyarMinimalRealtimeSync(){
     catch(error){console.warn('همگام‌سازی اعلان تغییرات ناموفق بود؛ اطلاعات محلی حفظ شد.',error);}
     finally{
       window.__dastyarPulseSyncActive=false;
-      if(ok)__dastyarPulseSyncHandledVersion=Math.max(__dastyarPulseSyncHandledVersion,targetVersion);
+      if(ok){
+        __dastyarPulseSyncHandledVersion=Math.max(__dastyarPulseSyncHandledVersion,targetVersion);
+        __dastyarPulseNextAllowedAt=Date.now()+1500;
+      }
       if(__dastyarPulseSyncVersion>__dastyarPulseSyncHandledVersion)scheduleDastyarMinimalRealtimeSync();
     }
-  },250);
+  },pulseWait);
 }
 function queueDastyarMinimalRealtimeSync(){
   __dastyarPulseSyncVersion++;
@@ -13335,8 +13342,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.17.94';
-    const CURRENT_BUILD = '20261217-login-freeze-connect-v94';
+    const CURRENT_VERSION = '2026.12.17.95';
+    const CURRENT_BUILD = '20261217-supabase-realtime-coalesce-v95';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
