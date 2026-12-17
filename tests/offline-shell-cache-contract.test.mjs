@@ -3,8 +3,15 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
 const source = fs.readFileSync('sw.js', 'utf8');
-assert.match(source, /var CACHE = CACHE_PREFIX \+ 'v69';/);
-assert.match(source, /fetchNavigationWithTimeout\(shellUrl, 8000\)/);
+assert.match(source, /var CACHE = CACHE_PREFIX \+ 'v70';/);
+assert.match(source, /fetchNavigationWithTimeout\(versionUrl, 12000\)/);
+assert.match(source, /fetchNavigationWithTimeout\(shellUrl, 20000\)/);
+assert.match(source, /shellText\.includes\(String\(metadata\.version\)\)/);
+assert.match(source, /await cache\.put\(shellUrl, shellResponse\.clone\(\)\)/);
+assert.match(source, /var verified = await cache\.match\(shellUrl\)/);
+assert.match(source, /await caches\.delete\(CACHE\)/);
+assert.match(source, /throw error/);
+assert.match(source, /await self\.skipWaiting\(\)/);
 assert.match(source, /event\.waitUntil\(shellNetworkResponse\.then/);
 assert.match(source, /\}, 10000\);/);
 
@@ -32,7 +39,8 @@ const caches = {
     }
     return cacheStores.get(name);
   },
-  async keys() { return [...cacheStores.keys()]; }
+  async keys() { return [...cacheStores.keys()]; },
+  async delete(name) { return cacheStores.delete(name); }
 };
 
 const self = {
@@ -59,8 +67,13 @@ const context = {
   importScripts() {},
   fetch: async input => {
     const url = typeof input === 'string' ? input : input.url;
+    if (new URL(url, origin).pathname === basePath + 'version.json') {
+      return new Response(JSON.stringify({version:'2026.12.17.87',build:'20261217-pwa-shell-version-integrity-v87'}), {
+        status: 200, headers: { 'Content-Type': 'application/json' }
+      });
+    }
     if (new URL(url, origin).href === canonicalShell) {
-      return new Response('<html>generic R18 shell</html>', {
+      return new Response('<html>generic R18 shell 2026.12.17.87 20261217-pwa-shell-version-integrity-v87</html>', {
         status: 200,
         headers: { 'Content-Type': 'text/html; charset=utf-8' }
       });
@@ -76,10 +89,10 @@ listeners.get('install')({
   waitUntil(promise) { installWaits.push(promise); }
 });
 await Promise.all(installWaits);
-assert.ok(cacheStores.has('dastyar-shell-r18-master-shared-v69'), 'v69 shell cache should be created');
-const installedShell = await (await caches.open('dastyar-shell-r18-master-shared-v69')).match(canonicalShell);
+assert.ok(cacheStores.has('dastyar-shell-r18-master-shared-v70'), 'v70 shell cache should be created');
+const installedShell = await (await caches.open('dastyar-shell-r18-master-shared-v70')).match(canonicalShell);
 assert.ok(installedShell, 'worker installation must pre-cache the canonical generic shell');
-assert.equal(await installedShell.text(), '<html>generic R18 shell</html>');
+assert.equal(await installedShell.text(), '<html>generic R18 shell 2026.12.17.87 20261217-pwa-shell-version-integrity-v87</html>');
 
 self.navigator.onLine = false;
 let offlineResponsePromise;
@@ -95,5 +108,5 @@ listeners.get('fetch')({
 assert.ok(offlineResponsePromise, 'offline PWA launch must be handled by the service worker');
 const offlineResponse = await offlineResponsePromise;
 assert.equal(offlineResponse.status, 200);
-assert.equal(await offlineResponse.text(), '<html>generic R18 shell</html>');
+assert.equal(await offlineResponse.text(), '<html>generic R18 shell 2026.12.17.87 20261217-pwa-shell-version-integrity-v87</html>');
 console.log('PWA shell is pre-cached on worker install and served for an offline school-specific app launch.');
