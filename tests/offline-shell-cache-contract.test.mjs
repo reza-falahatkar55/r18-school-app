@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 
 const source = fs.readFileSync('sw.js', 'utf8');
 const cacheVersionMatch = source.match(/var CACHE = CACHE_PREFIX \+ '(v[0-9]+)';/);
+assert.ok(cacheVersionMatch, 'service worker must declare a versioned school cache');
+const expectedCacheName = 'dastyar-shell-r18-master-shared-' + cacheVersionMatch[1];
 assert.match(source, /fetchNavigationWithTimeout\(versionUrl, 12000\)/);
 assert.match(source, /fetchNavigationWithTimeout\(shellUrl, 20000\)/);
 assert.match(source, /shellText\.includes\(String\(metadata\.version\)\)/);
