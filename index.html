@@ -43,7 +43,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.17.90</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.17.91</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -7917,6 +7917,37 @@ function refreshAttendanceDashboardNow(){
   }catch(e){}
 }
 
+function enqueuePendingAttendanceDelete(classId,date,studentId){
+  try{
+    if(classId==null||!String(classId).trim()||date==null||!String(date).trim()||studentId==null||String(studentId)==='')return false;
+    var q=JSON.parse(localStorage.getItem('dastyar_pending_attendance_v1')||'[]')||[];
+    if(!Array.isArray(q))q=[];
+    var classKey=String(classId),dateKey=String(date),studentKey=String(studentId);
+    var item=q.find(function(row){return row&&String(row.class_id)===classKey&&String(row.date)===dateKey;});
+    if(!item){
+      item={class_id:classKey,date:dateKey,rows:[],deleteStudentIds:[],deleteAll:false,savedAt:Date.now()};
+      q.push(item);
+    }
+    item.rows=(Array.isArray(item.rows)?item.rows:[]).filter(function(row){return String(row&&row.student_id)!==studentKey;});
+    item.deleteStudentIds=Array.isArray(item.deleteStudentIds)?item.deleteStudentIds.map(String):[];
+    if(!item.deleteAll&&item.deleteStudentIds.indexOf(studentKey)<0)item.deleteStudentIds.push(studentKey);
+    item.savedAt=Date.now();
+    localStorage.setItem('dastyar_pending_attendance_v1',JSON.stringify(q));
+    return true;
+  }catch(error){
+    console.warn('ذخیره دستور حذف حضور و غیاب در صف آفلاین ناموفق بود',error);
+    return false;
+  }
+}
+function hasPendingAttendanceDelete(classId,date,studentId){
+  try{
+    var q=JSON.parse(localStorage.getItem('dastyar_pending_attendance_v1')||'[]')||[];
+    return Array.isArray(q)&&q.some(function(item){
+      return item&&String(item.class_id)===String(classId)&&String(item.date)===String(date)&&
+        (item.deleteAll||(Array.isArray(item.deleteStudentIds)&&item.deleteStudentIds.map(String).indexOf(String(studentId))>=0));
+    });
+  }catch(error){return true;}
+}
 async function clearAttendance(studentId){
  const classId=document.getElementById('at-class')?.value||'';
  const date=document.getElementById('at-date')?.value||today();
@@ -7924,32 +7955,28 @@ async function clearAttendance(studentId){
  if(!classId||!student){toast('کلاس یا دانش‌آموز مشخص نیست');return;}
  if(!confirm('ثبت حضور و غیاب '+(student.first_name||'')+' '+(student.last_name||'')+' در تاریخ '+date+' پاک شود؟'))return;
  try{
-   // رکوردهای منطبق محلی
    const matches=(cache.attendance||[]).filter(a=>String(a.student_id)===String(studentId)&&String(a.class_id)===String(classId)&&String(a.date)===String(date));
-   // حذف محلی فوری و جلوگیری از زنده‌شدن دوباره رکورد از صف آفلاین
-   removePendingAttendanceRows(classId,date,studentId,matches.length>0&&matches.every(isPendingLocalAttendanceRow));
+   const pendingOnly=matches.length>0&&matches.every(isPendingLocalAttendanceRow);
+   // رکوردی که هنوز هرگز به سرور نرفته، فقط از صف ثبت حذف می‌شود.
+   // هر رکورد سروری یا نامشخص باید tombstone مستقل داشته باشد تا پس از reconnect دوباره زنده نشود.
+   if(pendingOnly)removePendingAttendanceRows(classId,date,studentId,true);
+   else if(!enqueuePendingAttendanceDelete(classId,date,studentId))throw new Error('دستور حذف در حافظه محلی ذخیره نشد؛ عملیات لغو شد.');
    attState[studentId]='';
    cache.attendance=(cache.attendance||[]).filter(a=>!(String(a.student_id)===String(studentId)&&String(a.class_id)===String(classId)&&String(a.date)===String(date)));
-   try{localStorage.setItem('dastyar_school_snapshot_v1',JSON.stringify(cache));}catch(e){}
+   persistLocalSchoolCache();
    try{if(window.DastyarOffline&&DastyarOffline.saveSnapshot)await DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache)));}catch(e){}
-   // حذف از سرور (تک‌تک با id؛ و یک‌بار با فیلتر ترکیبی)
-   var serverOk=false, serverMsg='';
-   var serverMatches=matches.filter(function(a){return !isPendingLocalAttendanceRow(a);});
-   if(sb&&serverMatches.length){
+   var serverConfirmed=false;
+   if(!pendingOnly&&navigator.onLine){
      try{
-       for(var i=0;i<serverMatches.length;i++){
-         var rid=serverMatches[i].id;if(!rid)continue;
-         var r=await sb.from('sa_attendance').delete().eq('id',rid);
-         if(r&&!r.error)serverOk=true;
-         else if(r&&r.error)serverMsg=r.error.message||serverMsg;
-       }
-     }catch(e){serverMsg=e.message||String(e);}
+       var flushResult=await flushPendingAttendanceToServer();
+       serverConfirmed=!!(flushResult&&flushResult.ok===true&&!hasPendingAttendanceDelete(classId,date,studentId));
+     }catch(error){console.warn('حذف حضور و غیاب در صف باقی ماند و بعداً دوباره ارسال می‌شود.',error);}
    }
    loadAttendanceUI();
    try{refreshAttendanceDashboardNow();}catch(e){}
-   if(matches.length&&matches.every(isPendingLocalAttendanceRow))toast('رکورد محلی حذف شد؛ چون هنوز به سرور نرفته بود، هیچ عملیات حذف سروری ثبت نشد.');
-   else if(serverOk)toast('ثبت حضور و غیاب پاک شد.');
-   else toast('ثبت حضور و غیاب از این دستگاه پاک شد'+(serverMsg?('؛ همگام‌سازی سرور: '+serverMsg):'؛ حذف رکوردهای موجود در سرور در صف محفوظ می‌ماند.'));
+   if(pendingOnly)toast('رکورد محلی حذف شد؛ چون هنوز به سرور نرفته بود، عملیات حذف سروری لازم نبود.');
+   else if(serverConfirmed)toast('حضور و غیاب پاک شد و حذف از سرور تأیید شد.');
+   else toast('از این گوشی پاک شد؛ دستور حذف برای همگام‌سازی با سرور ذخیره شد.');
  }catch(e){toast('پاک کردن انجام نشد: '+(e&&e.message||e));}
 }
 async function deleteAttendanceRecord(id){
@@ -13281,7 +13308,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 #dastyar-version-tag{position:fixed;z-index:99998;bottom:8px;right:8px;background:#f3f4f6;color:#4b5563;border:1px solid #e5e7eb;border-radius:8px;padding:3px 7px;font:10px Tahoma,Arial,sans-serif;opacity:.82}
 @media print{#dastyar-update-box,#dastyar-version-tag,#dastyar-update-check{display:none!important}}
 </style>
-<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.17.90</div>
+<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.17.91</div>
 <button aria-label="بررسی به‌روزرسانی" id="dastyar-update-check" type="button">↻ بررسی به‌روزرسانی</button>
 <div aria-live="polite" id="dastyar-update-box" role="status">
 <div class="du-row"><div><strong id="dastyar-update-title">بررسی نسخه برنامه</strong><div id="dastyar-update-message">در حال بررسی…</div><ul id="dastyar-update-changes"></ul></div>
@@ -13290,7 +13317,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.17.90';
+    const CURRENT_VERSION = '2026.12.17.91';
     const CURRENT_BUILD = '20261217-attendance-save-timeout-v89';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
