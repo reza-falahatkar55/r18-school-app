@@ -2,7 +2,7 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261217-weekly-reconnect-read-dedupe-v97 -->
+<!-- release-build: 20261217-weekly-and-manager-class-read-dedupe-v97 -->
 <!-- release-version: 2026.12.17.97 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
@@ -3938,6 +3938,8 @@ async function reloadAll(){
   const previous={users:cache.users,classes:cache.classes,students:cache.students,attendance:cache.attendance,scores:cache.scores,competencies:cache.competencies,activities:cache.activities,evaluations:cache.evaluations,discipline:cache.discipline,finance:cache.finance,parent_contacts:cache.parent_contacts,student_guidance:cache.student_guidance};
   const results=[u,c,s,a,sc,co,ac,ev,di,fi,sg];
   window.__dastyarLastFullReloadServerSuccess=!!(u&&!u.error&&c&&!c.error&&s&&!s.error&&a&&!a.error);
+  window.__dastyarLastFullReloadTenantId=window.__dastyarLastFullReloadServerSuccess?String(currentSchoolTenantId()||''):'';
+  window.__dastyarLastFullReloadAt=window.__dastyarLastFullReloadServerSuccess?Date.now():0;
   window.__dastyarDeltaBaselineTablesSuccess=!!(u&&!u.error&&c&&!c.error&&s&&!s.error&&a&&!a.error&&ac&&!ac.error&&ev&&!ev.error&&di&&!di.error);
   cache.parent_contacts=Array.isArray(previous.parent_contacts)?previous.parent_contacts:[];
   const names=['users','classes','students','attendance','scores','competencies','activities','evaluations','discipline','finance','student_guidance'];
@@ -13373,7 +13375,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
     const CURRENT_VERSION = '2026.12.17.97';
-    const CURRENT_BUILD = '20261217-weekly-reconnect-read-dedupe-v97';
+    const CURRENT_BUILD = '20261217-weekly-and-manager-class-read-dedupe-v97';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -21255,6 +21257,10 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
     managerRows=cache.classes.slice();managerCacheTenantId=tenantId;managerCacheAt=Date.now();render();return true;
    }
    return false;
+  }
+  if(!force&&window.__dastyarLastFullReloadServerSuccess&&String(window.__dastyarLastFullReloadTenantId||'')===tenantId&&Date.now()-Number(window.__dastyarLastFullReloadAt||0)<120000&&Array.isArray(cache.classes)){
+   // Reuse the just-completed same-school full baseline instead of immediately reading sa_classes again.
+   managerRows=cache.classes.slice();managerCacheTenantId=tenantId;managerCacheAt=Date.now();render();return true;
   }
   if(!force&&window.__dastyarDeltaSyncReady&&!(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen())&&Array.isArray(cache.classes)){
    // پس از baseline معتبر، فهرست کلاس‌ها از cache همگام‌شده Delta/Realtime خوانده می‌شود؛ query کامل فقط برای force یا بازیابی باقی می‌ماند.
