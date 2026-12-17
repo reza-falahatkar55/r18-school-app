@@ -312,7 +312,7 @@ test('manager class refresh reuses a recent successful full baseline only for th
   const baseline = html.indexOf('window.__dastyarLastFullReloadServerSuccess=!!(u&&!u.error&&c&&!c.error&&s&&!s.error&&a&&!a.error);', tenantCapture);
   assert.ok(reloadStart >= 0 && tenantCapture > reloadStart);
   const tenantStamp = html.indexOf("window.__dastyarLastFullReloadTenantId=window.__dastyarLastFullReloadServerSuccess&&String(currentSchoolTenantId()||'')===fullReloadTenantId?fullReloadTenantId:'';", baseline);
-  const timeStamp = html.indexOf('window.__dastyarLastFullReloadAt=window.__dastyarLastFullReloadServerSuccess?Date.now():0;', tenantStamp);
+  const timeStamp = html.indexOf('window.__dastyarLastFullReloadAt=window.__dastyarLastFullReloadTenantId?Date.now():0;', tenantStamp);
   assert.ok(baseline >= 0 && tenantStamp > baseline && timeStamp > tenantStamp);
   const start = html.indexOf('async function refreshManagerClasses(force)');
   const reuse = html.indexOf('if(!force&&window.__dastyarLastFullReloadServerSuccess', start);
