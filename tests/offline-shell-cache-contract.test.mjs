@@ -108,5 +108,5 @@ listeners.get('fetch')({
 assert.ok(offlineResponsePromise, 'offline PWA launch must be handled by the service worker');
 const offlineResponse = await offlineResponsePromise;
 assert.equal(offlineResponse.status, 200);
-assert.equal(await offlineResponse.text(), '<html>generic R18 shell</html>');
+assert.equal(await offlineResponse.text(), '<html>generic R18 shell 2026.12.17.87 20261217-pwa-shell-version-integrity-v87</html>');
 console.log('PWA shell is pre-cached on worker install and served for an offline school-specific app launch.');
