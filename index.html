@@ -2,7 +2,7 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261217-supabase-realtime-coalesce-v95 -->
+<!-- release-build: 20261217-attendance-read-dedup-v96 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -44,7 +44,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.17.95</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.17.96</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -5129,8 +5129,9 @@ function toggleAttendanceClassList(){
  if(!opening)return;
  renderAttendanceClassList();
  // فقط یک درخواست مشترک؛ به‌روزرسانی فهرست پس از پاسخ سرور دیگر خودش درخواست تازه‌ای آغاز نمی‌کند.
- if(navigator.onLine&&!window.isOffline&&typeof refreshTodayAttendanceFromServer==='function'){
-  Promise.resolve().then(function(){return refreshTodayAttendanceFromServer();}).catch(function(e){console.warn('تازه‌سازی پس‌زمینه حضور داشبورد انجام نشد',e);});
+ if(navigator.onLine&&!window.isOffline&&(user&&(user.role==='admin'||user.role==='manager'))&&typeof refreshManagerAttendanceFromServer==='function'){
+  // Reuse the Delta-backed cache when healthy; REST is only the recovery path.
+  Promise.resolve().then(function(){return refreshManagerAttendanceFromServer(today(),'');}).catch(function(e){console.warn('تازه‌سازی پس‌زمینه حضور داشبورد انجام نشد',e);});
  }
 }
 
@@ -6009,11 +6010,16 @@ function refreshDash(){
   // محدودیت زمانی مانع درخواست‌های تکراری هنگام بازترسیم داشبورد می‌شود.
   try{
     if(user&&(user.role==='admin'||user.role==='manager')&&navigator.onLine&&!window.isOffline&&typeof refreshTodayAttendanceFromServer==='function'){
-      var now=Date.now();
-      if(now-Number(window.__dastyarManagerDashAttendanceRefreshAt||0)>30000){
-        window.__dastyarManagerDashAttendanceRefreshAt=now;
-        Promise.resolve().then(function(){return refreshTodayAttendanceFromServer();})
-          .catch(function(error){console.warn('تازه‌سازی حضور و غیاب داشبورد مدیر ناموفق بود',error);});
+      // A successful baseline plus healthy Delta/Realtime already keeps attendance current.
+      // Do not issue a second full "today" REST read every time the dashboard is redrawn.
+      var attendanceDeltaHealthy=!!window.__dastyarDeltaSyncReady&&!(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen());
+      if(!window.__dastyarDeltaBaselinePending&&!attendanceDeltaHealthy){
+        var now=Date.now();
+        if(now-Number(window.__dastyarManagerDashAttendanceRefreshAt||0)>30000){
+          window.__dastyarManagerDashAttendanceRefreshAt=now;
+          Promise.resolve().then(function(){return refreshTodayAttendanceFromServer();})
+            .catch(function(error){console.warn('تازه‌سازی پشتیبان حضور و غیاب داشبورد مدیر ناموفق بود',error);});
+        }
       }
     }
   }catch(e){}
@@ -6184,6 +6190,8 @@ async function refreshTodayAttendanceFromServer(){
 var __dastyarManagerAttendanceRefreshPromise=null;
 async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId,forceServerRefresh){
  if(!user||(user.role!=='admin'&&user.role!=='manager')||!sb||!navigator.onLine||window.isOffline)return false;
+ // The initial full baseline already contains attendance. Do not race it with a second REST read.
+ if(window.__dastyarDeltaBaselinePending&&!forceServerRefresh)return false;
  var deltaCircuitOpen=!!(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen());
  // پس از baseline معتبر، داده حضور و غیاب از Delta/Realtime در cache به‌روز می‌شود.
  // از خواندن دوباره کل حضور و غیاب امروز/کلاس در هر بار ورود به صفحه جلوگیری کن.
@@ -6253,8 +6261,11 @@ async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId
       if(busy||!window.user)return;
       var dash=document.getElementById('page-dashboard');
       if(!dash||!dash.classList.contains('on')||!navigator.onLine)return;
+      // Teachers receive scoped attendance changes through Realtime/Delta; never poll the
+      // whole tenant attendance table from this dashboard timer.
+      if(!window.user||(user.role!=='admin'&&user.role!=='manager'))return;
       busy=true;
-      await refreshTodayAttendanceFromServer();
+      await refreshManagerAttendanceFromServer();
     }catch(e){console.warn('dashboard attendance live refresh',e);}
     finally{busy=false;}
   }
@@ -13342,8 +13353,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.17.95';
-    const CURRENT_BUILD = '20261217-supabase-realtime-coalesce-v95';
+    const CURRENT_VERSION = '2026.12.17.96';
+    const CURRENT_BUILD = '20261217-attendance-read-dedup-v96';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -21230,7 +21241,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
    // پس از baseline معتبر، فهرست کلاس‌ها از cache همگام‌شده Delta/Realtime خوانده می‌شود؛ query کامل فقط برای force یا بازیابی باقی می‌ماند.
    managerRows=cache.classes.slice();managerCacheTenantId=tenantId;managerCacheAt=Date.now();render();return true;
   }
-  if(!force&&managerRows&&managerCacheTenantId===tenantId&&Date.now()-managerCacheAt<30000){render();return true;}
+  if(!force&&managerRows&&managerCacheTenantId===tenantId&&Date.now()-managerCacheAt<120000){render();return true;}
   if(refreshPromise)return refreshPromise;
   refreshPromise=(async function(){
    var result=await sb.from('sa_classes').select(managerClassColumns).eq('tenant_id',tenantId).order('grade');
