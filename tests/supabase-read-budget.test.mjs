@@ -302,3 +302,19 @@ test('version metadata, shell markers, and in-app updater agree', () => {
   assert.ok(html.includes("const CURRENT_VERSION = '" + metadata.version + "'"));
   assert.ok(html.includes("const CURRENT_BUILD = '" + metadata.build + "'"));
 });
+
+
+test('manager class refresh reuses a recent successful full baseline only for the same tenant', () => {
+  const baseline = html.indexOf('window.__dastyarLastFullReloadServerSuccess=!!(u&&!u.error&&c&&!c.error&&s&&!s.error&&a&&!a.error);');
+  const tenantStamp = html.indexOf("window.__dastyarLastFullReloadTenantId=window.__dastyarLastFullReloadServerSuccess?String(currentSchoolTenantId()||''):'';", baseline);
+  const timeStamp = html.indexOf('window.__dastyarLastFullReloadAt=window.__dastyarLastFullReloadServerSuccess?Date.now():0;', tenantStamp);
+  assert.ok(baseline >= 0 && tenantStamp > baseline && timeStamp > tenantStamp);
+  const start = html.indexOf('async function refreshManagerClasses(force)');
+  const reuse = html.indexOf('if(!force&&window.__dastyarLastFullReloadServerSuccess', start);
+  const query = html.indexOf("var result=await sb.from('sa_classes')", start);
+  assert.ok(start >= 0 && reuse > start && query > reuse);
+  const guard = html.slice(reuse, query);
+  assert.match(guard, /String\(window\.__dastyarLastFullReloadTenantId\|\|''\)===tenantId/);
+  assert.match(guard, /Date\.now\(\)-Number\(window\.__dastyarLastFullReloadAt\|\|0\)<120000/);
+  assert.match(guard, /managerRows=cache\.classes\.slice\(\)/);
+});
