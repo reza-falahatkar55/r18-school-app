@@ -3740,7 +3740,7 @@ async function flushPendingAttendanceToServer(){
   if(manuallyOffline||quotaRestricted||(typeof isAppOfflineNow==='function'&&isAppOfflineNow())){try{if(window.DastyarOffline&&typeof window.DastyarOffline.scheduleRecovery==='function')window.DastyarOffline.scheduleRecovery();}catch(e){}return {ok:false,msg:'حالت ذخیره محلی؛ صف حضور و غیاب محفوظ است',left:null};}
   var q=[];try{q=JSON.parse(localStorage.getItem('dastyar_pending_attendance_v1')||'[]')||[];}catch(e){}
   if(!Array.isArray(q)||!q.length)return {ok:true,msg:'صف خالی',count:0};
-  var remain=[],processedSnapshots=[],sent=0,quotaBlocked=false;
+  var remain=[],processedSnapshots=[],sent=0,quotaBlocked=false,finalQueueLeft=q.length;
   for(var i=0;i<q.length;i++){
     var item=q[i]||{},rows=Array.isArray(item.rows)?item.rows:[],deleteIds=Array.isArray(item.deleteStudentIds)?item.deleteStudentIds:[];
     if(!rows.length&&!deleteIds.length&&!item.deleteAll)continue;
@@ -3814,6 +3814,7 @@ async function flushPendingAttendanceToServer(){
     var currentQueue=JSON.parse(localStorage.getItem('dastyar_pending_attendance_v1')||'[]')||[];
     if(!Array.isArray(currentQueue))currentQueue=[];
     var finalizedQueue=finalizePendingAttendanceQueue(currentQueue,processedSnapshots);
+    finalQueueLeft=finalizedQueue.length;
     localStorage.setItem('dastyar_pending_attendance_v1',JSON.stringify(finalizedQueue));
   }catch(e){console.warn('نهایی‌سازی صف حضور و غیاب ناموفق بود؛ صف قبلی حفظ شد.',e);}
   try{localStorage.setItem('dastyar_school_snapshot_v1',JSON.stringify({
@@ -3822,8 +3823,8 @@ async function flushPendingAttendanceToServer(){
     evaluations:cache.evaluations,discipline:cache.discipline,finance:cache.finance,documents:cache.documents||[],parent_contacts:cache.parent_contacts||[]
   }));}catch(e){}
   if(sent>0&&!quotaBlocked){try{if(window.DastyarOffline&&typeof window.DastyarOffline.noteServerProbeSuccess==='function')window.DastyarOffline.noteServerProbeSuccess();}catch(e){}}
-  if(remain.length){try{if(window.DastyarOffline&&typeof window.DastyarOffline.scheduleRecovery==='function')window.DastyarOffline.scheduleRecovery();}catch(e){}}
-  return {ok:remain.length===0,msg:sent+' رکورد ارسال شد؛ باقی‌مانده: '+remain.length,count:sent,left:remain.length};
+  if(finalQueueLeft>0){try{if(window.DastyarOffline&&typeof window.DastyarOffline.scheduleRecovery==='function')window.DastyarOffline.scheduleRecovery();}catch(e){}}
+  return {ok:finalQueueLeft===0,msg:sent+' رکورد ارسال شد؛ باقی‌مانده: '+finalQueueLeft,count:sent,left:finalQueueLeft};
 }
 var __dastyarAttendanceFlushPromise=null;
 var __dastyarAttendanceFlushCore=flushPendingAttendanceToServer;
