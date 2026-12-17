@@ -174,7 +174,7 @@ function makeFlushHarness(serverRow, mutateQueueDuringReadback) {
     window, navigator: { onLine: true }, localStorage: local, cache,
     SB_URL: 'https://example.supabase.co',
     currentSchoolTenantId() { return tenantIdForTest; },
-    schoolRestHeaders: async () => ({ Authorization: 'Bearer test' }),
+    schoolRestHeaders: async extra => Object.assign({ Authorization: 'Bearer test' }, extra || {}),
     isAppOfflineNow: () => false,
     console,
     async fetch(url, options) {
