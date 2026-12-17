@@ -4,26 +4,42 @@ var DASTYAR_NATIVE_IDB_OPEN = self.indexedDB && self.indexedDB.open.bind(self.in
 var DASTYAR_CONFIG = self.DASTYAR_SCHOOL_CONFIG_API.activate();
 var SCHOOL_ID = DASTYAR_CONFIG.school.id;
 var CACHE_PREFIX = 'dastyar-shell-' + SCHOOL_ID + '-';
-var CACHE = CACHE_PREFIX + 'v69';
+var CACHE = CACHE_PREFIX + 'v70';
 var BASE = DASTYAR_CONFIG.deployment.basePath;
 
 
 self.addEventListener('install', function (event) {
-  // Warm only the generic, token-free app shell. It contains no tenant records or
-  // credentials; each school's validated tenant context is restored by index.html.
-  // This guarantees that an installed app has a canonical shell to open offline.
-  event.waitUntil(
-    caches.open(CACHE).then(function (cache) {
+  // A worker is installable only when the complete current shell is fetched,
+  // validated against release metadata, and committed to its own versioned cache.
+  // Any failure rejects installation, leaving the previous worker/cache untouched.
+  event.waitUntil((async function () {
+    var cache = await caches.open(CACHE);
+    try {
+      var versionUrl = new URL(BASE + 'version.json', self.location.origin).href;
       var shellUrl = new URL(BASE + 'index.html', self.location.origin).href;
-      return fetchNavigationWithTimeout(shellUrl, 8000).then(function (response) {
-        if (response && response.ok) {
-          return cache.put(shellUrl, response.clone()).catch(function () {});
-        }
-      }).catch(function () {});
-    }).catch(function () {}).then(function () {
-      return self.skipWaiting();
-    })
-  );
+      var metadataResponse = await fetchNavigationWithTimeout(versionUrl, 12000);
+      if (!metadataResponse || !metadataResponse.ok) throw new Error('Release metadata fetch failed');
+      var metadata = await metadataResponse.json();
+      if (!metadata || !metadata.version || !metadata.build) throw new Error('Release metadata is incomplete');
+      var shellResponse = await fetchNavigationWithTimeout(shellUrl, 20000);
+      if (!shellResponse || !shellResponse.ok) throw new Error('App shell fetch failed');
+      var shellText = await shellResponse.clone().text();
+      if (!shellText.includes(String(metadata.version)) || !shellText.includes(String(metadata.build))) {
+        throw new Error('App shell does not match the published release metadata');
+      }
+      await cache.put(shellUrl, shellResponse.clone());
+      var verified = await cache.match(shellUrl);
+      if (!verified) throw new Error('App shell cache read-back failed');
+      var verifiedText = await verified.text();
+      if (!verifiedText.includes(String(metadata.version)) || !verifiedText.includes(String(metadata.build))) {
+        throw new Error('Cached app shell failed release verification');
+      }
+      await self.skipWaiting();
+    } catch (error) {
+      await caches.delete(CACHE).catch(function () {});
+      throw error;
+    }
+  })());
 });
 
 self.addEventListener('activate', function (event) {
