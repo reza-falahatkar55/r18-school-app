@@ -271,3 +271,24 @@ test('Realtime startup does not issue an unnecessary eager sa_sync_pulse REST re
   assert.match(section, /__dastyarRealtimeSubscribed\)return/, 'fallback stops polling once Realtime is healthy');
   assert.match(html, /if\(status==='SUBSCRIBED'\)[\s\S]{0,250}queueDastyarMinimalRealtimeSync\(\)/, 'successful Realtime subscription immediately catches up through Delta');
 });
+
+
+test('weekly reconnect retries only when the first refresh has not fully succeeded', () => {
+  const declaration = html.indexOf('let weeklyServerRecords=[],weeklyLoadPromise=null,weeklyLastLoadAt=0,weeklyLastSuccessfulLoadAt=0,weeklyOnlineRefreshGeneration=0;');
+  assert.notEqual(declaration, -1, 'weekly refresh success and reconnect generation must be tracked');
+  const loaderStart = html.indexOf('async function loadWeeklySchedules(force)');
+  const loaderEnd = html.indexOf('function selectedWeekly()', loaderStart);
+  assert.ok(loaderStart >= 0 && loaderEnd > loaderStart);
+  const loader = html.slice(loaderStart, loaderEnd);
+  assert.match(loader, /var weeklyRefreshConfirmed=true/);
+  assert.match(loader, /if\(!uploaded\|\|uploaded\.error\)\{\s*weeklyRefreshConfirmed=false/);
+  assert.match(loader, /else \{weeklyRefreshConfirmed=false;serverRows=serverRows\.concat\(pending\);\}/);
+  assert.match(loader, /if\(weeklyRefreshConfirmed\)weeklyLastSuccessfulLoadAt=weeklyLastLoadAt/);
+  const onlineStart = html.indexOf("window.addEventListener('online',function(){\\n  var refreshGeneration=++weeklyOnlineRefreshGeneration;");
+  const onlineEnd = html.indexOf("\\n window.addEventListener('dastyar:weekly-sync-complete'", onlineStart);
+  assert.ok(onlineStart >= 0 && onlineEnd > onlineStart, 'online reconnect handler must be present');
+  const online = html.slice(onlineStart, onlineEnd);
+  assert.equal((online.match(/loadWeeklySchedules\\(true\\)/g) || []).length, 2);
+  assert.equal((online.match(/weeklyLastSuccessfulLoadAt<onlineStartedAt/g) || []).length, 2);
+  assert.match(online, /refreshGeneration===weeklyOnlineRefreshGeneration/);
+});
