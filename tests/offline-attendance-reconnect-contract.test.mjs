@@ -259,7 +259,8 @@ assert.equal(concurrentFlush.cache.attendance[0].status, 'late',
     'finally{window.__dastyarSavingAttendance=false;}'
   ]) assert.ok(saveSource.includes(token), 'Attendance save must bound and release: ' + token);
   assert.ok(saveSource.includes('if(!response.ok)throw new Error'), 'HTTP write errors must still be surfaced');
-  assert.ok(saveSource.includes('if(!attendanceRowsConfirmed(saved))'), 'No success may be shown before server confirmation');
+  assert.ok(saveSource.includes('if(!attendanceQueuedAfterNetworkFailure&&!attendanceRowsConfirmed(saved))'), 'No success may be shown before server confirmation');
+  assert.ok(saveSource.includes('if(!attendanceQueuedAfterNetworkFailure)rows.forEach(function(r){removePendingAttendanceRows'), 'Failed online writes must not be removed from the retry queue');
   assert.ok(saveSource.includes("sb.from('sa_attendance').upsert(rows,{onConflict:'tenant_id,id'})"), 'Online save must first use the authenticated Supabase SDK upsert path');
   assert.ok(saveSource.includes('attendanceQueuedAfterNetworkFailure=true'), 'A failed online transport must retain intended rows in the retry queue');
   assert.ok(saveSource.includes('localStorage.setItem(queueKey,JSON.stringify(pendingQueue))'), 'A failed online write must persist pending attendance locally');
