@@ -5064,7 +5064,7 @@ async function refreshDastyarActiveSection(force,requestedTables){
   if(pageId==='dashboard'&&user&&user.role==='admin'&&typeof refreshDashboardDocumentCache==='function'){
    try{await refreshDashboardDocumentCache();}catch(e){console.warn('به‌روزرسانی شمارنده فایل‌های داشبورد ناموفق بود.',e);}
   }
-  if(!changed)return true;try{persistLocalSchoolCache();}catch(e){}try{if(window.DastyarOffline&&DastyarOffline.saveSnapshot)await attendanceAwaitWithTimeout(DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache))),8000,'ذخیره نسخه محلی حضور و غیاب بیش از ۸ ثانیه طول کشید.');}catch(e){}
+  if(!changed)return true;try{persistLocalSchoolCache();}catch(e){}try{if(window.DastyarOffline&&DastyarOffline.saveSnapshot)await DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache)));}catch(e){}
   var active=document.querySelector('.page.on');if(!active||active.id.replace(/^page-/,'')!==pageId)return;
   try{if(pageId==='dashboard')refreshDash();else if(pageId==='students'||pageId==='studentdata')renderStudents();else if(pageId==='studentfile')searchStudentFile();else if(pageId==='attendance')loadAttendance(true);else if(pageId==='discipline'){fillDisciplineStudents();renderDisciplineList();}else if(pageId==='activity')loadActivities(true);else if(pageId==='evaluation')loadEvals(true);else if(pageId==='finance'){fillFinanceStudents();renderFinance();}else if(pageId==='absentees')loadAbsenteesReport(true);else if(pageId==='report')renderReportStudentsList();else if(pageId==='charts'){loadChartStudents();renderChartView();}else if(pageId==='teacherreport'&&typeof initTeacherReportPage==='function')initTeacherReportPage();else if(pageId==='monthlyreport'&&typeof initMonthlyReportPage==='function')initMonthlyReportPage();}catch(e){console.warn('به‌روزرسانی زنده صفحه ناموفق بود',e);}
   return true;
@@ -8074,7 +8074,7 @@ async function attendanceFetchWithTimeout(url,options,ms,label){
 async function schoolRestHeaders(extra){
  const client=(typeof sb!=='undefined'&&sb)?sb:(window.DASTYAR_AUTH_CLIENT||null);
  if(!client||!client.auth||typeof client.auth.getSession!=='function')throw new Error('نشست امن مدرسه در دسترس نیست؛ دوباره وارد برنامه شوید.');
- const sessionResult=await attendanceAwaitWithTimeout(client.auth.getSession(),12000,'دریافت نشست امن بیش از ۱۲ ثانیه طول کشید؛ اتصال را بررسی و دوباره تلاش کنید.');
+ const sessionResult=await client.auth.getSession();
  if(sessionResult&&sessionResult.error)throw new Error(sessionResult.error.message||'خواندن نشست امن مدرسه ناموفق بود.');
  const accessToken=sessionResult&&sessionResult.data&&sessionResult.data.session&&sessionResult.data.session.access_token;
  if(!accessToken)throw new Error('نشست امن مدرسه منقضی شده است؛ دوباره وارد شوید.');
@@ -8125,7 +8125,7 @@ async function saveAttendance(){
       var hasPendingDeleteAll=Array.isArray(pendingAttendanceQueue)&&pendingAttendanceQueue.some(function(item){return item&&String(item.class_id)===classId&&String(item.date)===date&&item.deleteAll;});
       if(hasPendingDeleteAll){
         if(typeof flushPendingAttendanceToServer!=='function'){toast('صف حذف قبلی هنوز قابل بررسی نیست؛ ثبت جدید انجام نشد.');return;}
-        var pendingFlush=await flushPendingAttendanceToServer();
+        var pendingFlush=await attendanceAwaitWithTimeout(flushPendingAttendanceToServer(),65000,'تکمیل صف قبلی حضور و غیاب بیش از ۶۵ ثانیه طول کشید؛ تغییر جدید ثبت نشد.');
         if(!pendingFlush||pendingFlush.ok!==true){toast('عملیات قبلی حضور و غیاب هنوز به سرور نرسیده است؛ ثبت جدید برای جلوگیری از تداخل انجام نشد.');return;}
       }
     }
@@ -8203,7 +8203,7 @@ async function saveAttendance(){
         documents:cache.documents||[],parent_contacts:cache.parent_contacts||[]
       }));
     }catch(e){console.warn('ذخیره نسخه محلی حضور و غیاب ناموفق بود',e);}
-    try{if(window.DastyarOffline&&DastyarOffline.saveSnapshot)await DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache)));}catch(e){console.warn('ذخیره نسخه آفلاین حضور و غیاب ناموفق بود',e);}
+    try{if(window.DastyarOffline&&DastyarOffline.saveSnapshot)await attendanceAwaitWithTimeout(DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache))),8000,'ذخیره نسخه محلی حضور و غیاب بیش از ۸ ثانیه طول کشید.');}catch(e){console.warn('ذخیره نسخه آفلاین حضور و غیاب ناموفق بود',e);}
     loadAttendanceUI();
     try{refreshAttendanceDashboardNow();}catch(e){}
     if(navigator.onLine&&!window.isOffline)toast('ذخیره آنلاین انجام شد: '+rows.length+' وضعیت ثبت/به‌روزرسانی شد. وضعیت‌های خالی بدون تغییر باقی ماندند.');
