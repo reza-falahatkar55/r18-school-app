@@ -174,11 +174,11 @@ function makeFlushHarness(serverRow, mutateQueueDuringReadback) {
     window, navigator: { onLine: true }, localStorage: local, cache,
     SB_URL: 'https://example.supabase.co',
     currentSchoolTenantId() { return tenantIdForTest; },
-    schoolRestHeaders: async () => ({ Authorization: 'Bearer test' }),
+    schoolRestHeaders: async extra => Object.assign({ Authorization: 'Bearer test' }, extra || {}),
     isAppOfflineNow: () => false,
     console,
     async fetch(url, options) {
-      requests.push({ url: String(url), method: options.method });
+      requests.push({ url: String(url), method: options.method, body: options.body || null, headers: options.headers || {} });
       if (options.method === 'POST') return { ok: true, status: 201, async text() { return ''; } };
       if (options.method === 'GET') {
         if (mutateQueueDuringReadback) local.setItem('dastyar_pending_attendance_v1', JSON.stringify([{
@@ -207,6 +207,17 @@ assert.equal(successfulFlush.cache.attendance[0].status, 'present',
   'Confirmed server row must replace the stale local snapshot');
 assert.equal(successfulFlush.requests.filter(item => item.method === 'GET').length, 1,
   'A successful POST must be followed by an independent GET read-back');
+const writeIndex = successfulFlush.requests.findIndex(item => item.method === 'POST');
+const readbackIndex = successfulFlush.requests.findIndex(item => item.method === 'GET');
+assert.ok(writeIndex >= 0, 'Offline queue flush must POST queued attendance rows before read-back');
+assert.ok(writeIndex < readbackIndex, 'Attendance POST must complete before the independent GET read-back');
+assert.ok(successfulFlush.requests[writeIndex].url.includes('on_conflict=tenant_id,id'),
+  'Offline attendance upsert must use the same tenant-scoped conflict target as online save');
+assert.deepEqual(JSON.parse(successfulFlush.requests[writeIndex].body), [baseAttendanceRow],
+  'Offline POST must send the queued attendance row with the active tenant id');
+assert.equal(successfulFlush.requests[writeIndex].headers.Prefer, 'resolution=merge-duplicates,return=minimal',
+  'Offline POST must use idempotent merge-duplicates semantics');
+
 
 const staleServerRow = { ...baseAttendanceRow, status: 'unexcused' };
 const staleFlush = makeFlushHarness(staleServerRow, false);
