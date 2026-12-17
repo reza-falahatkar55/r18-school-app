@@ -3875,6 +3875,7 @@ window.flushPendingAttendanceToServer=flushPendingAttendanceToServer;
 
 async function reloadAll(){
   if(window.__dastyarFastNavigation)return Promise.resolve();
+  var fullReloadTenantId=String(currentSchoolTenantId()||'');
   // Teacher baseline is restricted at the database request itself; manager/admin retain the full-school baseline.
   var teacherScope=!!(user&&user.role==='teacher');
   var teacherClassIds=[];
@@ -3938,8 +3939,8 @@ async function reloadAll(){
   const previous={users:cache.users,classes:cache.classes,students:cache.students,attendance:cache.attendance,scores:cache.scores,competencies:cache.competencies,activities:cache.activities,evaluations:cache.evaluations,discipline:cache.discipline,finance:cache.finance,parent_contacts:cache.parent_contacts,student_guidance:cache.student_guidance};
   const results=[u,c,s,a,sc,co,ac,ev,di,fi,sg];
   window.__dastyarLastFullReloadServerSuccess=!!(u&&!u.error&&c&&!c.error&&s&&!s.error&&a&&!a.error);
-  window.__dastyarLastFullReloadTenantId=window.__dastyarLastFullReloadServerSuccess?String(currentSchoolTenantId()||''):'';
-  window.__dastyarLastFullReloadAt=window.__dastyarLastFullReloadServerSuccess?Date.now():0;
+  window.__dastyarLastFullReloadTenantId=window.__dastyarLastFullReloadServerSuccess&&String(currentSchoolTenantId()||'')===fullReloadTenantId?fullReloadTenantId:'';
+  window.__dastyarLastFullReloadAt=window.__dastyarLastFullReloadTenantId?Date.now():0;
   window.__dastyarDeltaBaselineTablesSuccess=!!(u&&!u.error&&c&&!c.error&&s&&!s.error&&a&&!a.error&&ac&&!ac.error&&ev&&!ev.error&&di&&!di.error);
   cache.parent_contacts=Array.isArray(previous.parent_contacts)?previous.parent_contacts:[];
   const names=['users','classes','students','attendance','scores','competencies','activities','evaluations','discipline','finance','student_guidance'];
@@ -13066,7 +13067,7 @@ function renderTeacherTodaySchedule(){
   });
   content.innerHTML=html;
 }
-let weeklyServerRecords=[],weeklyLoadPromise=null,weeklyLastLoadAt=0,weeklyLastSuccessfulLoadAt=0,weeklyOnlineRefreshGeneration=0;
+let weeklyServerRecords=[],weeklyLoadPromise=null,weeklyLastLoadAt=0,weeklyLastSuccessfulLoadAt=0,weeklyLastSuccessfulLoadTenantId='',weeklyOnlineRefreshGeneration=0;
 function weeklyRecordKey(r){return String(r&&r.class_id||'')+'::'+String(r&&r.owner||'');}
 async function loadWeeklySchedules(force){
  if(!sb||!user||!navigator.onLine||window.isOffline||window.__dastyarDeltaBaselinePending||(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen()))return;
@@ -13106,7 +13107,7 @@ async function loadWeeklySchedules(force){
    if(Array.isArray(localRows))localWrite(weeklyKey(),merged);
    else console.warn('داده محلی برنامه هفتگی قالب مورد انتظار ندارد؛ برای جلوگیری از بازنویسی حفظ شد');
    weeklyLastLoadAt=Date.now();
-   if(weeklyRefreshConfirmed)weeklyLastSuccessfulLoadAt=weeklyLastLoadAt;
+   if(weeklyRefreshConfirmed){weeklyLastSuccessfulLoadAt=weeklyLastLoadAt;weeklyLastSuccessfulLoadTenantId=String(currentSchoolTenantId()||'');}
    renderWeeklyEditor();
    if(user&&user.role==='teacher')renderTeacherTodaySchedule();
   }catch(e){console.warn('دریافت/همگام‌سازی برنامه هفتگی',e);}
@@ -13176,14 +13177,15 @@ if(!window.__dastyarWeeklySyncListeners){
  window.addEventListener('online',function(){
   var refreshGeneration=++weeklyOnlineRefreshGeneration;
   var onlineStartedAt=Date.now();
+  var onlineTenantId=String(currentSchoolTenantId()||'');
   weeklyLastLoadAt=0;
   // Retry at 5.5s only when the first reconnect refresh did not fully confirm.
   // An in-flight request is already single-flight guarded by weeklyLoadPromise.
   setTimeout(function(){
-   if(refreshGeneration===weeklyOnlineRefreshGeneration&&user&&weeklyLastSuccessfulLoadAt<onlineStartedAt)loadWeeklySchedules(true);
+   if(refreshGeneration===weeklyOnlineRefreshGeneration&&user&&String(currentSchoolTenantId()||'')===onlineTenantId&&(String(weeklyLastSuccessfulLoadTenantId||'')!==onlineTenantId||weeklyLastSuccessfulLoadAt<onlineStartedAt))loadWeeklySchedules(true);
   },1200);
   setTimeout(function(){
-   if(refreshGeneration===weeklyOnlineRefreshGeneration&&user&&weeklyLastSuccessfulLoadAt<onlineStartedAt)loadWeeklySchedules(true);
+   if(refreshGeneration===weeklyOnlineRefreshGeneration&&user&&String(currentSchoolTenantId()||'')===onlineTenantId&&(String(weeklyLastSuccessfulLoadTenantId||'')!==onlineTenantId||weeklyLastSuccessfulLoadAt<onlineStartedAt))loadWeeklySchedules(true);
   },5500);
  });
  window.addEventListener('dastyar:weekly-sync-complete',function(){
