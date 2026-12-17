@@ -130,3 +130,97 @@ const mergedQueue = helperContext.finalizePendingAttendanceQueue(
 );
 assert.deepEqual(JSON.parse(JSON.stringify(mergedQueue)), [changedItem, untouchedItem],
   'A successful in-flight snapshot may be removed, but a newer same-class/date queue edit must survive');
+
+
+// Runtime exercise of the real queue flusher with a mocked REST server.
+const attendanceFlushStart = html.indexOf('function finalizePendingAttendanceQueue(');
+const attendanceFlushEnd = html.indexOf('var __dastyarAttendanceFlushPromise', attendanceFlushStart);
+const attendanceFlushSource = html.slice(attendanceFlushStart, attendanceFlushEnd);
+const tenantIdForTest = '123e4567-e89b-42d3-a456-426614174000';
+const baseAttendanceRow = {
+  tenant_id: tenantIdForTest,
+  id: 'class-a_1405/09/26_student-a',
+  student_id: 'student-a',
+  class_id: 'class-a',
+  date: '1405/09/26',
+  status: 'present'
+};
+function makeFlushHarness(serverRow, mutateQueueDuringReadback) {
+  const initialItem = {
+    class_id: 'class-a', date: '1405/09/26',
+    rows: [{ id: baseAttendanceRow.id, student_id: 'student-a', class_id: 'class-a',
+      date: '1405/09/26', status: 'present' }],
+    deleteStudentIds: [], savedAt: 1
+  };
+  const storage = new Map([['dastyar_pending_attendance_v1', JSON.stringify([initialItem])]]);
+  const local = {
+    getItem(key) { return storage.has(key) ? storage.get(key) : null; },
+    setItem(key, value) { storage.set(String(key), String(value)); },
+    removeItem(key) { storage.delete(String(key)); }
+  };
+  const cache = { attendance: [{
+    ...baseAttendanceRow, status: 'unexcused', _offline: true, _savedAt: 1
+  }] };
+  let requests = [];
+  const window = {
+    SB_URL: 'https://example.supabase.co',
+    DastyarOffline: {
+      noteServerProbeSuccess() {},
+      scheduleRecovery() {},
+      setLocalOnly() {}
+    }
+  };
+  const context = {
+    window, navigator: { onLine: true }, localStorage: local, cache,
+    SB_URL: 'https://example.supabase.co',
+    currentSchoolTenantId() { return tenantIdForTest; },
+    schoolRestHeaders: async () => ({ Authorization: 'Bearer test' }),
+    isAppOfflineNow: () => false,
+    console,
+    async fetch(url, options) {
+      requests.push({ url: String(url), method: options.method });
+      if (options.method === 'POST') return { ok: true, status: 201, async text() { return ''; } };
+      if (options.method === 'GET') {
+        if (mutateQueueDuringReadback) local.setItem('dastyar_pending_attendance_v1', JSON.stringify([{
+          class_id: 'class-a', date: '1405/09/26',
+          rows: [{ id: baseAttendanceRow.id, student_id: 'student-a', class_id: 'class-a',
+            date: '1405/09/26', status: 'late' }],
+          deleteStudentIds: [], savedAt: 2
+        }]));
+        return { ok: true, status: 200, async text() { return JSON.stringify([serverRow]); } };
+      }
+      throw new Error('Unexpected request method: ' + options.method);
+    }
+  };
+  vm.createContext(context);
+  vm.runInContext(attendanceFlushSource + '\nthis.flushPendingAttendanceToServer=flushPendingAttendanceToServer;', context);
+  return { context, local, cache, requests };
+}
+
+const successfulFlush = makeFlushHarness(baseAttendanceRow, false);
+const successfulResult = await successfulFlush.context.flushPendingAttendanceToServer();
+assert.equal(successfulResult.ok, true, 'A server-read-back-confirmed attendance row must complete');
+assert.equal(successfulResult.left, 0, 'Confirmed attendance queue must be empty');
+assert.equal(JSON.parse(successfulFlush.local.getItem('dastyar_pending_attendance_v1')).length, 0,
+  'Queue item must be removed only after independent GET confirmation');
+assert.equal(successfulFlush.cache.attendance[0].status, 'present',
+  'Confirmed server row must replace the stale local snapshot');
+assert.equal(successfulFlush.requests.filter(item => item.method === 'GET').length, 1,
+  'A successful POST must be followed by an independent GET read-back');
+
+const staleServerRow = { ...baseAttendanceRow, status: 'unexcused' };
+const staleFlush = makeFlushHarness(staleServerRow, false);
+const staleResult = await staleFlush.context.flushPendingAttendanceToServer();
+assert.equal(staleResult.ok, false, 'A stale server value must not be treated as a successful sync');
+assert.equal(staleResult.left, 1, 'Unconfirmed attendance must remain queued');
+assert.equal(JSON.parse(staleFlush.local.getItem('dastyar_pending_attendance_v1')).length, 1,
+  'Queue must remain intact when server read-back disagrees');
+
+const concurrentFlush = makeFlushHarness(baseAttendanceRow, true);
+const concurrentResult = await concurrentFlush.context.flushPendingAttendanceToServer();
+assert.equal(concurrentResult.ok, false, 'A newer edit created during read-back must remain pending');
+assert.equal(concurrentResult.left, 1, 'Newer attendance edit must keep the retry active');
+assert.equal(JSON.parse(concurrentFlush.local.getItem('dastyar_pending_attendance_v1'))[0].rows[0].status, 'late',
+  'Newer queue entry must survive completion of the older in-flight flush');
+assert.equal(concurrentFlush.cache.attendance[0].status, 'late',
+  'Newer pending edit must remain visible over the confirmed older server row');
