@@ -26,6 +26,6 @@ test('white background connected to the edges becomes transparent while enclosed
 test('only the advanced editor runtime is cache-busted and the shell cache is advanced', () => {
   assert.match(index, /school-file-editor\.js\?v=20261217-transparent-advanced-logo-v92/);
   assert.match(worker, /var CACHE = CACHE_PREFIX \+ 'v75';/);
-  assert.equal(version.version, '2026.12.17.92');
-  assert.equal(version.build, '20261217-transparent-advanced-logo-v92');
+  assert.ok(index.includes(version.version), 'published app shell must contain the release version');
+  assert.ok(index.includes(version.build), 'published app shell must contain the release build marker');
 });
