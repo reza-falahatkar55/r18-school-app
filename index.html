@@ -20354,6 +20354,7 @@ async function syncDelta(){
    cursor=maxSeq;setCursor(cursor);total+=events.length;
    if(events.length<500)break;
    if(page===39)throw new Error('Incremental sync backlog exceeds safe page limit');
+   await new Promise(function(resolve){setTimeout(resolve,0)});
   }
   var result={changed:anyChanged,special:allSpecial,tables:Object.keys(allTables),events:total,cursor:cursor};
   await refreshDeltaUi(result);
@@ -20445,6 +20446,7 @@ async function syncR18TableScopedDelta(){
    var hasMore=active.some(function(table){return (counts[table]||0)>=100});
    if(!hasMore)break;
    if(page===39)throw new Error('تعداد تغییرات جدول‌ها از سقف بازیابی امن بیشتر است');
+   await new Promise(function(resolve){setTimeout(resolve,0)});
   }
   if(changed)await refreshDeltaUi({changed:true,tables:Object.keys(allTables),special:{},events:total,tableScoped:true});
   return true;
