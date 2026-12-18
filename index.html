@@ -1984,13 +1984,17 @@ body.app-ready #dastyar-update-box.is-open { display:block !important; }
    (!c.academicYear||/^[0-9۰-۹]{4}[-–—][0-9۰-۹]{4}$/.test(String(c.academicYear)));
  };
  let context=null;
+ let matchingPwaUrlContext=false;
  if(params.get('r18_auth_return')==='1'||params.get('r18_tenant_context')==='1'||params.has('t')){
   const urlContext={tenantId:params.get('r18_tenant_id')||params.get('i')||'',tenantKey:params.get('r18_tenant_key')||params.get('k')||'',
    tenantName:params.get('r18_tenant_name')||params.get('n')||'',principalName:params.get('r18_principal_name')||'',
    academicYear:params.get('r18_academic_year')||''};
   // A stale/legacy OAuth callback can return with empty or generic query values.
   // Prefer valid URL context, but fall back to the verified context saved by r18-login.
-  if(valid(urlContext))context=urlContext;
+  if(valid(urlContext)){
+   context=urlContext;
+   matchingPwaUrlContext=!!(isPwaTenantLaunch&&pwaSchoolKey&&urlContext.tenantKey===pwaSchoolKey);
+  }
  }
  if(!context&&window.__R18_EXPECTED_TENANT_ID&&window.DASTYAR_SCHOOL_CONFIG&&window.DASTYAR_SCHOOL_CONFIG.school){
   const school=window.DASTYAR_SCHOOL_CONFIG.school;
@@ -2011,16 +2015,20 @@ body.app-ready #dastyar-update-box.is-open { display:block !important; }
  // Each installed school app may carry its own validated public tenant context in start_url.
  // Prefer that matching URL context; localStorage remains a compatibility fallback only.
  if(isPwaTenantLaunch&&pwaSchoolKey){
-  context=context&&context.tenantKey===pwaSchoolKey?context:null;
-  try{
-   const map=JSON.parse(localStorage.getItem('r18_pwa_tenant_contexts_v2')||'{}');
-   const saved=map&&typeof map==='object'?map[pwaSchoolKey]:null;
-   if(valid(saved)&&saved.tenantKey===pwaSchoolKey)context=saved;
-   if(!context){
-    const legacy=JSON.parse(localStorage.getItem('r18_pwa_tenant_context_v1')||'null');
-    if(valid(legacy)&&legacy.tenantKey===pwaSchoolKey)context=legacy;
-   }
-  }catch(error){console.warn('بازیابی زمینه مدرسه از آیکون اختصاصی انجام نشد:',error);}
+  // A matching validated context carried by this installed school's own start_url
+  // is authoritative. Never replace its tenant UUID with a stale same-key cache entry.
+  if(!matchingPwaUrlContext){
+   context=context&&context.tenantKey===pwaSchoolKey?context:null;
+   try{
+    const map=JSON.parse(localStorage.getItem('r18_pwa_tenant_contexts_v2')||'{}');
+    const saved=map&&typeof map==='object'?map[pwaSchoolKey]:null;
+    if(valid(saved)&&saved.tenantKey===pwaSchoolKey)context=saved;
+    if(!context){
+     const legacy=JSON.parse(localStorage.getItem('r18_pwa_tenant_context_v1')||'null');
+     if(valid(legacy)&&legacy.tenantKey===pwaSchoolKey)context=legacy;
+    }
+   }catch(error){console.warn('بازیابی زمینه مدرسه از آیکون اختصاصی انجام نشد:',error);}
+  }
   if(!context)throw new Error('اطلاعات این مدرسه روی این گوشی ثبت نشده است؛ ابتدا لینک اختصاصی همین مدرسه را باز کنید.');
  }else if(!context&&params.get('source')==='pwa'){
   try{

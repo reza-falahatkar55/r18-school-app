@@ -41,6 +41,87 @@ function runBootstrap(search, storage) {
   return window;
 }
 
+
+
+test('a matching validated PWA URL context wins over a stale cache entry with the same school key', () => {
+  const stale = {
+    tenantId: '2684c2a9-4404-4850-bcee-0fa33a1d7225',
+    tenantKey: 'test2',
+    tenantName: 'مدرسه قدیمی',
+    principalName: '',
+    academicYear: '1404-1405',
+    updatedAt: Date.now()
+  };
+  const storage = {
+    getItem(key) {
+      if (key === 'r18_pwa_tenant_contexts_v2') return JSON.stringify({ test2: stale });
+      return null;
+    },
+    setItem() {}
+  };
+  const query = new URLSearchParams({
+    source: 'pwa',
+    school: 'test2',
+    r18_tenant_context: '1',
+    r18_tenant_id: tenantId,
+    r18_tenant_key: 'test2',
+    r18_tenant_name: 'مدرسه آزمایشی دوم'
+  });
+  const result = runBootstrap('?' + query.toString(), storage);
+  assert.equal(result.__R18_EXPECTED_TENANT_ID, tenantId);
+  assert.equal(result.DASTYAR_SCHOOL_CONFIG.school.displayName, 'مدرسه آزمایشی دوم');
+});
+
+test('installed school PWA uses its matching local cache when the launch URL has no tenant context', () => {
+  const saved = {
+    tenantId,
+    tenantKey: 'test2',
+    tenantName: 'مدرسه آزمایشی دوم',
+    principalName: '',
+    academicYear: '1405-1406',
+    updatedAt: Date.now()
+  };
+  const storage = {
+    getItem(key) {
+      if (key === 'r18_pwa_tenant_contexts_v2') return JSON.stringify({ test2: saved });
+      return null;
+    },
+    setItem() {}
+  };
+  const result = runBootstrap('?source=pwa&school=test2', storage);
+  assert.equal(result.__R18_EXPECTED_TENANT_ID, tenantId);
+  assert.equal(result.__R18_EXPECTED_TENANT_KEY, 'test2');
+});
+
+test('installed school PWA falls back to its matching local cache when URL tenant data is invalid', () => {
+  const saved = {
+    tenantId,
+    tenantKey: 'test2',
+    tenantName: 'مدرسه آزمایشی دوم',
+    principalName: '',
+    academicYear: '1405-1406',
+    updatedAt: Date.now()
+  };
+  const storage = {
+    getItem(key) {
+      if (key === 'r18_pwa_tenant_contexts_v2') return JSON.stringify({ test2: saved });
+      return null;
+    },
+    setItem() {}
+  };
+  const query = new URLSearchParams({
+    source: 'pwa',
+    school: 'test2',
+    r18_tenant_context: '1',
+    r18_tenant_id: 'not-a-uuid',
+    r18_tenant_key: 'test2',
+    r18_tenant_name: 'مدرسه نامعتبر'
+  });
+  const result = runBootstrap('?' + query.toString(), storage);
+  assert.equal(result.__R18_EXPECTED_TENANT_ID, tenantId);
+  assert.equal(result.__R18_EXPECTED_TENANT_KEY, 'test2');
+});
+
 test('installed school PWA starts from its URL context when localStorage is unavailable', () => {
   const blockedStorage = {
     getItem() { throw new Error('Storage access denied'); },
