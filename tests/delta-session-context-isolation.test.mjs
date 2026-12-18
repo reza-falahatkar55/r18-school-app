@@ -61,19 +61,18 @@ test('table-scoped Delta sync and lazy hydration reject stale account responses'
 });
 
 
-test('Delta sync requests from different teacher sessions are serialized over the shared cache', () => {
+test('Delta sync does not serialize different teacher sessions behind a global queue', () => {
   const start = html.indexOf('var r18LegacySyncDelta=syncDelta;');
   const end = html.indexOf('window.__dastyarDeltaSyncNow=syncDelta;', start);
-  assert.ok(start >= 0 && end > start, 'the public Delta entry point must be serialized');
+  assert.ok(start >= 0 && end > start, 'the public Delta entry point must be present');
   const wrapper = html.slice(start, end);
-  assert.match(wrapper, /var r18SyncSerialTail=Promise\.resolve\(\)/);
-  assert.match(wrapper, /r18SyncSerialByContext\[context\.key\]/);
-  assert.match(wrapper, /r18SyncSerialTail\.catch/);
+  assert.match(wrapper, /syncDelta=async function\(\)/);
   assert.match(wrapper, /await syncR18TableScopedDelta\(\)/);
-  assert.match(wrapper, /if\(!isCurrentR18SyncContext\(context\)\)return false/);
-  assert.match(wrapper, /r18LegacySyncDelta\.apply\(self,args\)/);
+  assert.match(wrapper, /r18LegacySyncDelta\.apply\(this,arguments\)/);
+  assert.doesNotMatch(wrapper, /r18SyncSerialTail|r18SyncSerialByContext/);
+  assert.match(html, /deltaPromisesByContext\[context\.key\]/);
+  assert.match(html, /r18TableSyncPromisesByContext\[context\.key\]/);
 });
-
 test('deferred Delta UI refresh preserves the initiating teacher context', () => {
   const start = html.indexOf('async function refreshDeltaUi(result,context)');
   const end = html.indexOf('async function fetchAuthorizedDeltaPage(after)', start);
