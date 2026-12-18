@@ -56,7 +56,7 @@ test('manager attendance reuses authoritative Delta cache after baseline', () =>
 
 test('manager class/date changes never wait for global Delta and refresh only the selected attendance scope', () => {
   const start = html.indexOf('async function loadAttendance(skipServerReload)');
-  const manager = html.indexOf("if(user&&(user.role==='admin'||user.role==='manager')&&navigator.onLine&&!window.isOffline&&typeof refreshManagerAttendanceFromServer==='function'){", start);
+  const manager = html.indexOf("if(user&&(user.role==='admin'||user.role==='manager'||user.role==='teacher')&&navigator.onLine&&!window.isOffline&&typeof refreshManagerAttendanceFromServer==='function'){", start);
   const read = html.indexOf("refreshManagerAttendanceFromServer(date,classId,false,true)", manager);
   const end = html.indexOf("}else{", read);
   assert.ok(start !== -1 && manager > start && read > manager && end > read);
@@ -445,12 +445,17 @@ test('attendance class switch does not recursively render or rebuild dashboard',
 });
 
 
-test('Saeedi class in experimental school uses isolated photo-safe attendance rendering', () => {
+test('attendance roster photo hydration is memoized and scoped to the selected class', () => {
   const start = html.indexOf('function loadAttendanceUI(){');
-  const end = html.indexOf('async function attendanceAwaitWithTimeout', start);
+  const end = html.indexOf('function attendanceAwaitWithTimeout', start);
   const section = html.slice(start, end);
-  assert.match(section, /String\(currentSchoolTenantId\(\)\)==='2684c2a9-4404-4850-bcee-0fa33a1d7225'&&classId==='c1الف'/);
-  assert.match(section, /if\(!saeediClassSafeRender\)[\s\S]{0,150}applyStudentPhotosFromLocal/);
-  assert.match(section, /saeediClassSafeRender\?Object\.assign\(\{\},s,\{photo:''\}\):s/);
-  assert.match(section, /return attendanceStudentCard\(row,/);
+  assert.match(section, /applyStudentPhotosFromLocal\(classId,students\)/);
+  assert.doesNotMatch(section, /2684c2a9-4404-4850-bcee-0fa33a1d7225|c1الف|saeediClassSafeRender/);
+  assert.match(section, /students\.map\(s=>attendanceStudentCard\(s,/);
+  const photoStart = html.indexOf('var __r18StudentPhotoMapLoaded=false;');
+  const photoEnd = html.indexOf('var studentPhotoSessionToken=', photoStart);
+  const photoHelpers = html.slice(photoStart, photoEnd);
+  assert.match(photoHelpers, /if\(__r18StudentPhotoMapLoaded\)return __r18StudentPhotoMapCache/);
+  assert.match(photoHelpers, /__r18StudentPhotoMapLoaded=false/);
+  assert.match(photoHelpers, /students=students\.filter\(function\(s\)/);
 });

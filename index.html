@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261218-pwa-url-context-priority-v103 -->
-<!-- release-version: 2026.12.18.103 -->
+<!-- release-build: 20261218-attendance-ui-unfreeze-v104 -->
+<!-- release-version: 2026.12.18.104 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.18.103</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.18.104</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -6214,7 +6214,12 @@ async function refreshTodayAttendanceFromServer(){
 // به‌روزرسانی هدفمند حضور و غیاب مدیر: فقط تاریخِ داشبورد یا تاریخ/کلاسِ باز را از سرور می‌خواند.
 var __dastyarManagerAttendanceRefreshPromises=Object.create(null);
 async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId,forceServerRefresh,callerWillRenderAttendance){
- if(!user||(user.role!=='admin'&&user.role!=='manager')||!sb||!navigator.onLine||window.isOffline)return false;
+ if(!user||(['admin','manager','teacher'].indexOf(String(user.role||''))<0)||!sb||!navigator.onLine||window.isOffline)return false;
+ if(user.role==='teacher'){
+  var teacherClassId=String(requestedClassId!=null?requestedClassId:((document.getElementById('at-class')||{}).value||''));
+  var teacherClasses=typeof myClasses==='function'?myClasses():[];
+  if(!teacherClassId||!teacherClasses.some(function(item){return String(item&&item.id)===teacherClassId;}))return false;
+ }
  // The initial full baseline already contains attendance. Do not race it with a second REST read.
  if(window.__dastyarDeltaBaselinePending&&!forceServerRefresh)return false;
  var deltaCircuitOpen=!!(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen());
@@ -6364,9 +6369,45 @@ function toggleStudentRoster(){
 
 
 
-function loadStudentPhotosMap(){try{return JSON.parse(localStorage.getItem('dastyar_student_photos_v1')||'{}')||{};}catch(e){return {};}}
-function saveStudentPhotoLocal(id,dataUrl){var m=loadStudentPhotosMap();id=String(id||'');if(!id)return;if(dataUrl)m[id]=dataUrl;else delete m[id];try{localStorage.setItem('dastyar_student_photos_v1',JSON.stringify(m));}catch(e){console.warn('photo local save',e);}}
-function applyStudentPhotosFromLocal(){var m=loadStudentPhotosMap();(cache.students||[]).forEach(function(s){if(s&&!s.photo&&m[String(s.id)])s.photo=m[String(s.id)];});}
+var __r18StudentPhotoMapLoaded=false;
+var __r18StudentPhotoMapCache=Object.create(null);
+function loadStudentPhotosMap(){
+ if(__r18StudentPhotoMapLoaded)return __r18StudentPhotoMapCache;
+ __r18StudentPhotoMapLoaded=true;
+ try{
+  var parsed=JSON.parse(localStorage.getItem('dastyar_student_photos_v1')||'{}');
+  __r18StudentPhotoMapCache=parsed&&typeof parsed==='object'&&!Array.isArray(parsed)?parsed:Object.create(null);
+ }catch(e){__r18StudentPhotoMapCache=Object.create(null);}
+ return __r18StudentPhotoMapCache;
+}
+if(window.addEventListener&&!window.__r18StudentPhotoStorageListener){
+ window.__r18StudentPhotoStorageListener=true;
+ window.addEventListener('storage',function(event){
+  if(!event||event.key==='dastyar_student_photos_v1'){
+   __r18StudentPhotoMapLoaded=false;
+   __r18StudentPhotoMapCache=Object.create(null);
+  }
+ });
+}
+function saveStudentPhotoLocal(id,dataUrl){
+ var m=loadStudentPhotosMap();id=String(id||'');if(!id)return;
+ if(dataUrl)m[id]=dataUrl;else delete m[id];
+ try{
+  localStorage.setItem('dastyar_student_photos_v1',JSON.stringify(m));
+  __r18StudentPhotoMapCache=m;__r18StudentPhotoMapLoaded=true;
+ }catch(e){
+  __r18StudentPhotoMapLoaded=false;__r18StudentPhotoMapCache=Object.create(null);
+  console.warn('photo local save',e);
+ }
+}
+function applyStudentPhotosFromLocal(classId,studentRows){
+ var m=loadStudentPhotosMap(),filterClass=classId==null?'':String(classId);
+ var students=Array.isArray(studentRows)?studentRows:(cache.students||[]);
+ if(!Array.isArray(studentRows)&&filterClass)students=students.filter(function(s){return s&&String(s.class_id)===filterClass;});
+ students.forEach(function(s){
+  if(s&&!s.photo&&m[String(s.id)])s.photo=m[String(s.id)];
+ });
+}
 var studentPhotoSessionToken='';
 async function ensureStudentPhotoSession(){if(studentPhotoSessionToken)return studentPhotoSessionToken;if(!navigator.onLine||window.isOffline||window.__dastyarDeltaBaselinePending||(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen())||!sb||!user)return '';var result=await sb.rpc('issue_sa_student_photo_token',{p_username:String(user.username||user.full_name||''),p_password:''});if(result&&result.error)throw new Error(result.error.message||'دریافت دسترسی عکس ناموفق بود');studentPhotoSessionToken=String(result&&result.data||'');if(studentPhotoSessionToken.length<48)throw new Error('نشست عکس معتبر دریافت نشد');return studentPhotoSessionToken;}
 async function studentPhotoJson(action,extra){var token=await ensureStudentPhotoSession();if(!token)throw new Error('برای همگام‌سازی عکس‌ها اتصال اینترنت لازم است');var res=await fetch(SB_URL+'/functions/v1/student-photos',{method:'POST',headers:{'apikey':SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(Object.assign({action:action,token:token},extra||{}))});var data={};try{data=await res.json();}catch(e){}if(!res.ok||!data.ok)throw new Error(data.error||('خطای سرور عکس: '+res.status));return data;}
@@ -8004,7 +8045,7 @@ async function toggleAttendanceApproval(studentId,date){
 function attendanceStudentCard(s,st){
  const name=(typeof studentNameWithPhoto==='function')?studentNameWithPhoto(s,36):escHtml((s.first_name||'')+' '+(s.last_name||''));
  const clearButton=st?'<button class="btn btn-o btn-sm" style="margin-top:8px;border-color:#dc2626;color:#dc2626" onclick="clearAttendance(\''+s.id+'\')">🗑️ پاک کردن ثبت حضور و غیاب</button>':'';
- return '<div class="card" style="padding:12px"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px"><div class="name">'+name+'</div><div class="attb"><button class="ab '+(st==='present'?'p':'')+'" onclick="setAtt(\''+s.id+'\',\'present\')">حاضر</button><button class="ab '+(st==='unexcused'?'a':'')+'" onclick="setAtt(\''+s.id+'\',\'unexcused\')">غایب</button><button class="ab '+(st==='excused'?'p':'')+'" onclick="setAtt(\''+s.id+'\',\'excused\')">موجه</button><button class="ab '+(st==='late'?'l':'')+'" onclick="setAtt(\''+s.id+'\',\'late\')">تأخیر</button></div></div>'+(st&&st!=='present'?attendanceNotice(s.id,st):'')+clearButton+'</div>';
+ return '<div class="card" data-att-student-id="'+escHtml(s.id)+'" style="padding:12px"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px"><div class="name">'+name+'</div><div class="attb"><button class="ab '+(st==='present'?'p':'')+'" onclick="setAtt(\''+s.id+'\',\'present\')">حاضر</button><button class="ab '+(st==='unexcused'?'a':'')+'" onclick="setAtt(\''+s.id+'\',\'unexcused\')">غایب</button><button class="ab '+(st==='excused'?'p':'')+'" onclick="setAtt(\''+s.id+'\',\'excused\')">موجه</button><button class="ab '+(st==='late'?'l':'')+'" onclick="setAtt(\''+s.id+'\',\'late\')">تأخیر</button></div></div>'+(st&&st!=='present'?attendanceNotice(s.id,st):'')+clearButton+'</div>';
 }
 function refreshAttendanceDashboardNow(){
   // حذف/ذخیره صریح حضور و غیاب، نقطه معتبر برای محاسبه مجدد است؛
@@ -8140,7 +8181,7 @@ async function loadAttendance(skipServerReload){
   if(!classId){if(box)box.innerHTML='<div class="empty">ابتدا کلاس را انتخاب کنید</div>';return;}
   try{
     if(!skipServerReload){
-      if(user&&(user.role==='admin'||user.role==='manager')&&navigator.onLine&&!window.isOffline&&typeof refreshManagerAttendanceFromServer==='function'){
+      if(user&&(user.role==='admin'||user.role==='manager'||user.role==='teacher')&&navigator.onLine&&!window.isOffline&&typeof refreshManagerAttendanceFromServer==='function'){
         // تغییر کلاس نباید منتظر پردازش سراسری Delta بماند؛ فقط حضور و غیاب همان کلاس/تاریخ را تازه کن.
         // همگام‌سازی سراسری از مسیر Realtime/Pulse مستقل ادامه می‌یابد و این مسیر رابط را معطل نمی‌کند.
         var managerAttendanceRefreshed=await refreshManagerAttendanceFromServer(date,classId,false,true);
@@ -8179,7 +8220,21 @@ async function loadAttendance(skipServerReload){
     toast('خطا در دریافت حضور و غیاب: '+(error&&error.message||String(error)));
   }
 }
-function setAtt(id,st){attState[String(id)]=st;loadAttendanceUI();}
+function setAtt(id,st){
+  var studentId=String(id),classId=String((document.getElementById('at-class')||{}).value||'');
+  var student=(cache.students||[]).find(function(item){return item&&String(item.id)===studentId&&String(item.class_id)===classId;});
+  if(!student)return;
+  attState[studentId]=st;
+  var box=document.getElementById('alist'),updated=false;
+  if(box&&typeof box.querySelectorAll==='function'){
+    box.querySelectorAll('[data-att-student-id]').forEach(function(card){
+      if(String(card.getAttribute('data-att-student-id')||'')!==studentId)return;
+      card.outerHTML=attendanceStudentCard(student,st);
+      updated=true;
+    });
+  }
+  if(!updated)loadAttendanceUI();
+}
 function markAllPresent(){
   const classId=String(document.getElementById('at-class')&&document.getElementById('at-class').value||'');
   if(!classId){toast('ابتدا کلاس را انتخاب کنید');return;}
@@ -8191,22 +8246,10 @@ function markAllPresent(){
 }
 function loadAttendanceUI(){
   const classId=String(document.getElementById('at-class')?.value||'');
-  // The first experimental school's Saeedi class has a dedicated safe-render
-  // path: do not parse the device-wide base64 photo map or inject cached photo
-  // payloads into attendance cards for this one class.
-  var saeediClassSafeRender=false;
-  try{
-    saeediClassSafeRender=String(currentSchoolTenantId())==='2684c2a9-4404-4850-bcee-0fa33a1d7225'&&classId==='c1الف';
-  }catch(e){}
-  if(!saeediClassSafeRender){
-    try{ if(typeof applyStudentPhotosFromLocal==='function') applyStudentPhotosFromLocal(); }catch(e){}
-  }
   const students=sortStudentsByLastName((cache.students||[]).filter(s=>String(s.class_id)===classId));
+  try{if(typeof applyStudentPhotosFromLocal==='function')applyStudentPhotosFromLocal(classId,students);}catch(e){}
   const box=document.getElementById('alist');
-  if(box)box.innerHTML=students.map(s=>{
-    var row=saeediClassSafeRender?Object.assign({},s,{photo:''}):s;
-    return attendanceStudentCard(row,attState[String(s.id)]||'');
-  }).join('');
+  if(box)box.innerHTML=students.map(s=>attendanceStudentCard(s,attState[String(s.id)]||'')).join('');
 }
 function attendanceAwaitWithTimeout(promise,ms,label){
   var timer=null;
@@ -13464,7 +13507,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 #dastyar-version-tag{position:fixed;z-index:99998;bottom:8px;right:8px;background:#f3f4f6;color:#4b5563;border:1px solid #e5e7eb;border-radius:8px;padding:3px 7px;font:10px Tahoma,Arial,sans-serif;opacity:.82}
 @media print{#dastyar-update-box,#dastyar-version-tag,#dastyar-update-check{display:none!important}}
 </style>
-<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.18.103</div>
+<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.18.104</div>
 <button aria-label="بررسی به‌روزرسانی" id="dastyar-update-check" type="button">↻ بررسی به‌روزرسانی</button>
 <div aria-live="polite" id="dastyar-update-box" role="status">
 <div class="du-row"><div><strong id="dastyar-update-title">بررسی نسخه برنامه</strong><div id="dastyar-update-message">در حال بررسی…</div><ul id="dastyar-update-changes"></ul></div>
@@ -13473,8 +13516,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.18.103';
-    const CURRENT_BUILD = '20261218-pwa-url-context-priority-v103';
+    const CURRENT_VERSION = '2026.12.18.104';
+    const CURRENT_BUILD = '20261218-attendance-ui-unfreeze-v104';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -20610,7 +20653,7 @@ if(typeof window.refreshDashboardEvaluationDisciplineCache==='function')window.r
 if(typeof window.refreshTodayAttendanceFromServer==='function')window.refreshTodayAttendanceFromServer=async function(){
  if(window.__dastyarDeltaBaselinePending)return true;
  if(user&&(user.role==='admin'||user.role==='manager')){
-  if(window.__dastyarDeltaSyncReady)await syncDelta();
+  // Attendance uses the selected class/date only; do not await global Delta.
   return refreshManagerAttendanceFromServer();
  }
  if(window.__dastyarDeltaSyncReady){await syncDelta();try{if(typeof refreshDash==='function')refreshDash()}catch(e){}return true}
@@ -20622,9 +20665,10 @@ if(typeof window.refreshDastyarActiveSection==='function')window.refreshDastyarA
  if(user&&(user.role==='admin'||user.role==='manager')){
   var requested=arguments[1],page=document.querySelector('.page.on');
   var pageId=page?String(page.id||'').replace(/^page-/,''):'';
-  var attendanceRequested=(Array.isArray(requested)&&requested.indexOf('sa_attendance')>=0)||pageId==='attendance'||pageId==='absentees';
-  if(window.__dastyarDeltaSyncReady)await syncDelta();
+  var attendanceRequested=(Array.isArray(requested)&&(requested.indexOf('sa_attendance')>=0||requested.indexOf('sa_attendance_all')>=0))||pageId==='attendance'||pageId==='absentees';
+  // Attendance navigation is class/date scoped and returns before global Delta.
   if(attendanceRequested)return refreshManagerAttendanceFromServer();
+  if(window.__dastyarDeltaSyncReady)await syncDelta();
   if(window.__dastyarDeltaSyncReady)return true;
  }
  if(window.__dastyarDeltaSyncReady)return syncDelta();
