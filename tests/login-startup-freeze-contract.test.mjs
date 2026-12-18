@@ -28,3 +28,9 @@ test('school-link resolution preserves CacheStorage for every school', () => {
   assert.match(schoolLink, /\/functions\/v1\/r18-username-auth\/resolve-link/);
   assert.match(schoolLink, /location\.replace\(endpoint\+/);
 });
+test('application startup is idempotent when multiple DOM-ready hooks fire', () => {
+  const initStart = index.indexOf('async function init(){');
+  const initBody = index.slice(initStart, index.indexOf('async function refreshDastyarAfterReconnect', initStart));
+  assert.match(initBody, /if\(window\.__r18InitStarted\)return;/);
+  assert.match(initBody, /window\.__r18InitStarted=true;/);
+});
