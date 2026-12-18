@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261218-v104-shell-refresh-r1 -->
-<!-- release-version: 2026.12.18.104.1 -->
+<!-- release-build: 20261218-attendance-snapshot-idle-v1 -->
+<!-- release-version: 2026.12.18.104.2 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.18.104.1</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.18.104.2</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -6203,7 +6203,7 @@ async function refreshTodayAttendanceFromServer(){
   var changed=oldToday!==nextToday;
   cache.attendance=nextAttendance;
   window.__dastyarAttendanceAuthoritative=true;
-  if(changed){try{persistLocalSchoolCache();}catch(e){}}
+  if(changed){try{scheduleR18AttendanceSnapshotPersistence();}catch(e){}}
   // حتی اگر داده در cache از قبل یکسان باشد، UI مدیر را پس از پاسخ سرور بازترسیم کن.
   try{refreshDash();}catch(e){}
   try{var ab=document.getElementById('absent-dash-list');if(ab&&ab.style.display==='block')renderAbsentDashList();}catch(e){}
@@ -6215,6 +6215,47 @@ async function refreshTodayAttendanceFromServer(){
 }
 
 // به‌روزرسانی هدفمند حضور و غیاب مدیر: فقط تاریخِ داشبورد یا تاریخ/کلاسِ باز را از سرور می‌خواند.
+var __r18AttendanceSnapshotIdleHandle=null;
+var __r18AttendanceSnapshotFallbackTimer=null;
+function scheduleR18AttendanceSnapshotPersistence(){
+  // Attendance refresh must render first. Serializing the entire school snapshot
+  // synchronously here can block every control on low-memory phones.
+  if(__r18AttendanceSnapshotIdleHandle!==null&&typeof window.cancelIdleCallback==='function'){
+    try{window.cancelIdleCallback(__r18AttendanceSnapshotIdleHandle);}catch(e){}
+    __r18AttendanceSnapshotIdleHandle=null;
+  }
+  if(__r18AttendanceSnapshotFallbackTimer!==null){
+    clearTimeout(__r18AttendanceSnapshotFallbackTimer);
+    __r18AttendanceSnapshotFallbackTimer=null;
+  }
+  function persist(){
+    __r18AttendanceSnapshotIdleHandle=null;
+    __r18AttendanceSnapshotFallbackTimer=null;
+    var offlineStore=window.DastyarOffline;
+    if(!offlineStore||typeof offlineStore.saveSnapshot!=='function'){
+      try{persistLocalSchoolCache();}catch(e){}
+      return;
+    }
+    // IndexedDB performs structured cloning asynchronously; avoid JSON stringify,
+    // JSON parse and a synchronous localStorage write on the navigation path.
+    var payload={
+      users:cache.users,classes:cache.classes,students:cache.students,attendance:cache.attendance,
+      scores:cache.scores,competencies:cache.competencies,activities:cache.activities,
+      evaluations:cache.evaluations,discipline:cache.discipline,finance:cache.finance,
+      documents:cache.documents||[],parent_contacts:cache.parent_contacts||[]
+    };
+    Promise.resolve(offlineStore.saveSnapshot(payload)).catch(function(error){
+      console.warn('ذخیره پس‌زمینه نسخه محلی حضور و غیاب ناموفق بود؛ مسیر ذخیره کامل اجرا می‌شود.',error);
+      try{persistLocalSchoolCache();}catch(fallbackError){}
+    });
+  }
+  if(typeof window.requestIdleCallback==='function'){
+    __r18AttendanceSnapshotIdleHandle=window.requestIdleCallback(persist,{timeout:1800});
+  }else{
+    __r18AttendanceSnapshotFallbackTimer=setTimeout(persist,900);
+  }
+}
+
 var __dastyarManagerAttendanceRefreshPromises=Object.create(null);
 async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId,forceServerRefresh,callerWillRenderAttendance){
  if(!user||(['admin','manager','teacher'].indexOf(String(user.role||''))<0)||!sb||!navigator.onLine||window.isOffline)return false;
@@ -13510,7 +13551,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 #dastyar-version-tag{position:fixed;z-index:99998;bottom:8px;right:8px;background:#f3f4f6;color:#4b5563;border:1px solid #e5e7eb;border-radius:8px;padding:3px 7px;font:10px Tahoma,Arial,sans-serif;opacity:.82}
 @media print{#dastyar-update-box,#dastyar-version-tag,#dastyar-update-check{display:none!important}}
 </style>
-<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.18.104.1</div>
+<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.18.104.2</div>
 <button aria-label="بررسی به‌روزرسانی" id="dastyar-update-check" type="button">↻ بررسی به‌روزرسانی</button>
 <div aria-live="polite" id="dastyar-update-box" role="status">
 <div class="du-row"><div><strong id="dastyar-update-title">بررسی نسخه برنامه</strong><div id="dastyar-update-message">در حال بررسی…</div><ul id="dastyar-update-changes"></ul></div>
@@ -13519,8 +13560,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.18.104.1';
-    const CURRENT_BUILD = '20261218-v104-shell-refresh-r1';
+    const CURRENT_VERSION = '2026.12.18.104.2';
+    const CURRENT_BUILD = '20261218-attendance-snapshot-idle-v1';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
