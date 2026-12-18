@@ -1,9 +1,9 @@
 {
-  "version": "2026.12.18.104",
-  "build": "20261218-attendance-ui-unfreeze-v104",
+  "version": "2026.12.18.104.1",
+  "build": "20261218-v104-shell-refresh-r1",
   "url": "https://reza-falahatkar55.github.io/r18-school-app/",
   "name": "دستیار مدرسه و معلم",
-  "updatedAt": "2026-12-18T10:40:00.000Z",
+  "updatedAt": "2026-12-18T11:10:00.000Z",
   "schoolId": "r18-master-shared",
   "deploymentMode": "shared",
   "changes": [
