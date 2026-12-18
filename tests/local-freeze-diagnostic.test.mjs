@@ -68,3 +68,12 @@ test('Pages artifact name is unique per workflow run attempt', () => {
   assert.ok(workflow.includes('name: github-pages-') && workflow.includes('github.run_id') && workflow.includes('github.run_attempt'));
   assert.ok(workflow.includes('artifact_name: github-pages-') && workflow.includes('github.run_id') && workflow.includes('github.run_attempt'));
 });
+
+test('standalone diagnostic exporter reads local reports without loading the app or using network', () => {
+  const exporter = fs.readFileSync('diagnostic-export.html', 'utf8');
+  assert.match(exporter, /__r18_local_diagnostic_v1__/);
+  assert.match(exporter, /localStorage\.getItem/);
+  assert.match(exporter, /r18-diagnostics-all-schools-/);
+  assert.match(exporter, /networkUpload:false/);
+  assert.doesNotMatch(exporter, /\bfetch\s*\(|sendBeacon|XMLHttpRequest/);
+});
