@@ -329,6 +329,9 @@ test('weekly reconnect retries only when the first refresh has not fully succeed
   const loaderEnd = html.indexOf('function selectedWeekly()', loaderStart);
   assert.ok(loaderStart >= 0 && loaderEnd > loaderStart);
   const loader = html.slice(loaderStart, loaderEnd);
+  assert.match(html, /let weeklyLoadContextKey='',weeklyLoadGeneration=0,weeklyLastLoadContextKey='';/);
+  assert.match(loader, /if\(weeklyLoadPromise&&weeklyLoadContextKey===contextKey\)return weeklyLoadPromise;/);
+  assert.match(loader, /if\(!requestIsCurrent\(\)\)return;/);
   assert.match(loader, /var weeklyRefreshConfirmed=true/);
   assert.match(loader, /if\(!uploaded\|\|uploaded\.error\)\{\s*weeklyRefreshConfirmed=false/);
   assert.match(loader, /else \{weeklyRefreshConfirmed=false;serverRows=serverRows\.concat\(pending\);\}/);
