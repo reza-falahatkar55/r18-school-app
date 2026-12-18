@@ -35,7 +35,8 @@ function runBootstrap(search, storage) {
     window,
     localStorage: local,
     sessionStorage: session,
-    console: { warn() {} }
+    console: { warn() {} },
+    URLSearchParams
   });
   return window;
 }
