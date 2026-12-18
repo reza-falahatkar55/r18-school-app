@@ -376,25 +376,26 @@ test('manager class refresh reuses a recent successful full baseline only for th
 });
 
 
-test('attendance UI ignores late responses after class, date, page, or tenant changes', () => {
+test('attendance UI ignores late responses after class, date, page, tenant, or account changes', () => {
   assert.match(html, /var __r18AttendanceLoadSequence=0/);
-  assert.match(html, /function r18AttendanceLoadIsCurrent\(sequence,tenantId,classId,date\)/);
+  assert.match(html, /function r18AttendanceLoadIsCurrent\(sequence,tenantId,classId,date,authGeneration,authUser\)/);
   const start = html.indexOf('async function loadAttendance(skipServerReload)');
   const end = html.indexOf('function setAtt(', start);
   const loader = html.slice(start, end);
   assert.match(loader, /const loadSequence=\+\+__r18AttendanceLoadSequence/);
-  assert.match(loader, /r18AttendanceLoadIsCurrent\(loadSequence,loadTenantId,classId,date\)\)return/);
-  assert.match(loader, /if\(!r18AttendanceLoadIsCurrent\(loadSequence,loadTenantId,classId,date\)\)return/);
+  assert.match(loader, /const loadAuthGeneration=Number\(window\.__r18AuthContextGeneration\|\|0\)/);
+  assert.match(loader, /r18AttendanceLoadIsCurrent\(loadSequence,loadTenantId,classId,date,loadAuthGeneration,loadUser\)\)return/);
+  assert.match(loader, /if\(!r18AttendanceLoadIsCurrent\(loadSequence,loadTenantId,classId,date,loadAuthGeneration,loadUser\)\)return/);
 });
 
-test('manager attendance requests are coalesced by tenant, date, and class rather than globally', () => {
+test('manager attendance requests are coalesced by tenant, date, class, and active account', () => {
   assert.match(html, /var __dastyarManagerAttendanceRefreshPromises=Object\.create\(null\)/);
   const start = html.indexOf('async function refreshManagerAttendanceFromServer(');
   const end = html.indexOf('(function setupDashboardLiveRefresh()', start);
   const section = html.slice(start, end);
-  assert.match(section, /var refreshKey=\[tenantId,day,classId\]\.join\('\|'\)/);
+  assert.match(section, /var refreshKey=\[tenantId,day,classId,refreshAuthGeneration,refreshUserKey,String\(refreshUser&&refreshUser\.role\|\|''\)\]\.join\('\|'\)/);
   assert.match(section, /__dastyarManagerAttendanceRefreshPromises\[refreshKey\]/);
-  assert.match(section, /String\(currentSchoolTenantId\(\)\|\|''\)!==tenantId\)return false/);
+  assert.match(section, /refreshContextIsCurrent/);
 });
 
 test('full reload and active-section refresh discard responses after tenant or account context changes', () => {
@@ -410,7 +411,9 @@ test('full reload and active-section refresh discard responses after tenant or a
   const activeEnd = html.indexOf('async function reloadDastyarTables(', activeStart);
   const active = html.slice(activeStart, activeEnd);
   assert.match(active, /var refreshTenantId=String\(currentSchoolTenantId\(\)\|\|''\)/);
-  assert.match(active, /String\(currentSchoolTenantId\(\)\|\|''\)!==refreshTenantId\)return false/);
+  assert.match(active, /refreshAuthGeneration=Number\(window\.__r18AuthContextGeneration\|\|0\)/);
+  assert.match(active, /user===refreshUser/);
+  assert.match(active, /if\(!refreshContextIsCurrent\(\)\)return false/);
 });
 
 
