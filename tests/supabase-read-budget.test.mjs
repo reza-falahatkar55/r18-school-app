@@ -72,7 +72,7 @@ test('global delta processing yields to the browser during large batches', () =>
   assert.ok(start >= 0 && end > start, 'global delta page processor must exist');
   const apply = html.slice(start, end);
   assert.match(apply, /itemOffset%40===0/, 'large row batches must yield to the browser');
-  assert.match(apply, /setTimeout\\(resolve,0\\)/, 'row processing must yield to the event loop');
+  assert.match(apply, /setTimeout\\(resolve,0\\)|setTimeout\\(resolve,\\s*0\\)/, 'row processing must yield to the event loop');
   const syncStart = html.indexOf('async function syncDelta()');
   const syncEnd = html.indexOf('window.__dastyarDeltaSyncNow=syncDelta;', syncStart);
   assert.ok(syncStart >= 0 && syncEnd > syncStart, 'legacy delta sync must exist');
