@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261218-login-baseline-navigation-race-fix-v1 -->
-<!-- release-version: 2026.12.18.104.9 -->
+<!-- release-build: 20261218-navigation-guard-finally-v1 -->
+<!-- release-version: 2026.12.18.104.10 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -5087,6 +5087,7 @@ function go(p){
   if(p==='parentcontact'){try{if(typeof initParentContactPage==='function')initParentContactPage();}catch(e){}}
   if(p==='monthlyreport'){try{if(typeof initMonthlyReportPage==='function')initMonthlyReportPage();}catch(e){}}
   window.__dastyarFastNavigation=true;
+  try{
   if(user&&(user.role==='admin'||user.role==='manager')){try{ensureSchoolDocumentRealtimeSync();}catch(e){}}
   if(p==='dashboard'){if(user){if(user.role!=='teacher'){try{if(typeof refreshDashboardDocumentCache==='function'){if(!__dastyarDashboardDocsRefreshPromise)__dastyarDashboardDocsRefreshAt=0;refreshDashboardDocumentCache();}}catch(e){}}}try{if(typeof refreshSyncStatusPanel==='function')refreshSyncStatusPanel();}catch(e){}refreshDash();if(user&&(user.role==='admin'||user.role==='manager')&&typeof window.r18RefreshManagerClasses==='function'){window.r18RefreshManagerClasses().then(function(ok){if(ok)refreshDash();}).catch(function(e){console.warn('به‌روزرسانی فهرست کلاس‌های داشبورد ناموفق بود.',e);});}if(user&&user.role==='teacher'){renderTeacherNotices();renderTeacherTodaySchedule();loadWeeklySchedules();if(typeof loadTeacherBirthdayReminders==='function')loadTeacherBirthdayReminders();/* Preserve the teacher's current scroll position when opening the dashboard. */}else{var ts=document.getElementById('teacher-today-schedule');if(ts)ts.style.display='none';}}
   if(p==='teacheraccounts'){if(!user||user.role!=='admin'){go('dashboard');toast('این بخش فقط برای مدیر است');return;}renderTeacherAdminList();loadTeacherCreateClassOptions();}
@@ -5115,7 +5116,11 @@ function go(p){
   if(p==='weekly'){fillSelects();fillWeeklyClasses();renderWeeklyEditor();loadWeeklySchedules(true);}
   if(p==='parentmeet'){fillParentClasses();if(!document.getElementById('pm-date').value)document.getElementById('pm-date').value=today();syncParentWeekday();if(!document.getElementById('pm-comments').children.length)addParentComment();renderParentMeetings();}
   if(p==='report'){fillSelects();loadReportStudents(true);document.getElementById('rp-edit').innerHTML='';}
-  window.__dastyarFastNavigation=false;
+  }catch(navigationError){
+    console.error('خطا هنگام آماده‌سازی صفحه؛ قفل ناوبری آزاد شد.',navigationError);
+  }finally{
+    window.__dastyarFastNavigation=false;
+  }
   /* بارگذاری هر بخش در خود go انجام می‌شود؛ از درخواست تکراری پس از هر لمس آیکون جلوگیری کن. */
   if(window.__dastyarBackgroundReloadTimer){clearTimeout(window.__dastyarBackgroundReloadTimer);window.__dastyarBackgroundReloadTimer=null;}
   startDastyarLiveSync();
