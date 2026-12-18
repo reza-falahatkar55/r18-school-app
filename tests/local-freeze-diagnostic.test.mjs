@@ -38,7 +38,7 @@ test('diagnostic report is local-only, bounded, and redacts credentials', () => 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
   assert.equal(metadata.version, '2026.12.19.104.18');
   assert.equal(metadata.build, '20261219-dashboard-function-profiling-v3');
-  assert.match(html, /release-version: 2026\.12\.18\.104\.17/);
+  assert.ok(html.includes('release-version: 2026.12.19.104.18'));
   assert.ok(html.includes('release-build: 20261219-dashboard-function-profiling-v3'));
   assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v103';/);
 });
@@ -50,7 +50,7 @@ test('dashboard bulk expansion is frame-batched and diagnostic download clicks d
 });
 
 test('dashboard and attendance function profiling records slow synchronous work locally', () => {
-  assert.match(html, /window\\.__r18RecordLocalDiagnosticEvent=record/);
+  assert.ok(html.includes('window.__r18RecordLocalDiagnosticEvent=record'));
   const start = html.indexOf('<script id="r18-local-function-profiling-v1">');
   const end = html.indexOf('</script>', start);
   assert.ok(start >= 0 && end > start);
@@ -58,9 +58,9 @@ test('dashboard and attendance function profiling records slow synchronous work 
   for (const name of ['refreshDash','renderSmartReminders','renderTeacherTodaySchedule','loadWeeklySchedules','loadAttendance','reloadAll','go']) {
     assert.ok(source.includes("'" + name + "'"), 'profiling must include ' + name);
   }
-  assert.match(source, /syncMs:Math\\.round\\(syncMs\\)/);
-  assert.match(source, /record\\('profiled_call'/);
-  assert.doesNotMatch(source, /fetch\\s*\\(|sendBeacon|XMLHttpRequest/);
+  assert.ok(source.includes('syncMs:Math.round(syncMs)'));
+  assert.ok(source.includes("record('profiled_call'"));
+  assert.ok(!source.includes('fetch(') && !source.includes('sendBeacon') && !source.includes('XMLHttpRequest'));
 });
 
 test('Pages artifact name is unique per workflow run attempt', () => {
