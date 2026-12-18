@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261218-delta-context-nonblocking-v1 -->
-<!-- release-version: 2026.12.18.104.14 -->
+<!-- release-build: 20261218-teacher-cache-scope-before-render-v1 -->
+<!-- release-version: 2026.12.18.104.15 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.18.104.14</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.18.104.15</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -3742,6 +3742,8 @@ function mergeLocalSchoolCacheIntoMemory(){
     }catch(e){}
   }catch(e){ console.warn('mergeLocalSchoolCacheIntoMemory',e); }
   try{applyLocalImportTombstones();}catch(e){}
+  // A full-school offline snapshot is merged above. Re-scope it before any teacher UI can render.
+  try{if(user&&user.role==='teacher'&&typeof scopeR18TeacherCacheForActiveUser==='function')scopeR18TeacherCacheForActiveUser();}catch(e){console.warn('Teacher cache scope after local merge failed',e);}
 }
 var LOCAL_IMPORT_TOMBSTONE_KEY='dastyar_local_import_tombstones_v1';
 function readLocalImportTombstones(){try{var rows=JSON.parse(localStorage.getItem(LOCAL_IMPORT_TOMBSTONE_KEY)||'[]');return Array.isArray(rows)?rows.map(String):[];}catch(e){return [];}}
@@ -4195,6 +4197,48 @@ function myStudents(){
   const ids=new Set(myClasses().filter(c=>c&&c.id!=null).map(c=>String(c.id).trim()));
   const students=Array.isArray(cache.students)?cache.students:[];
   return students.filter(st=>st&&st.class_id!=null&&ids.has(String(st.class_id).trim()));
+}
+function scopeR18TeacherCacheForActiveUser(){
+  if(!user||user.role!=='teacher'||!cache)return false;
+  // Resolve the teacher's active classes while the full snapshot is still available.
+  var visibleClasses=typeof myClasses==='function'?myClasses():[];
+  var allowedClassIds=new Set((visibleClasses||[]).filter(function(c){return c&&c.id!=null;}).map(function(c){return String(c.id);}));
+  // If class rows are absent from the local snapshot, retain only the signed class IDs.
+  if(!allowedClassIds.size&&Array.isArray(user.class_ids)){
+    user.class_ids.forEach(function(id){if(id!=null&&String(id).trim())allowedClassIds.add(String(id).trim());});
+  }
+  var scopedClasses=(cache.classes||[]).filter(function(row){return row&&row.id!=null&&allowedClassIds.has(String(row.id));});
+  cache.classes=scopedClasses;
+  cache.students=(cache.students||[]).filter(function(row){return row&&row.class_id!=null&&allowedClassIds.has(String(row.class_id));});
+  var allowedStudentIds=new Set(cache.students.map(function(row){return String(row.id);}));
+  function rowBelongsToTeacher(row){
+    if(!row)return false;
+    var classId=row.class_id==null?'':String(row.class_id);
+    var studentId=row.student_id==null?'':String(row.student_id);
+    return (!!classId&&allowedClassIds.has(classId))|| (!!studentId&&allowedStudentIds.has(studentId));
+  }
+  ['attendance','scores','competencies','activities','evaluations','discipline','finance','student_guidance','parent_contacts'].forEach(function(key){
+    if(Array.isArray(cache[key]))cache[key]=cache[key].filter(rowBelongsToTeacher);
+  });
+  // Match the existing server-side teacher document scope: assigned classes or teacher identity.
+  var identities=new Set([user.username,user.full_name].filter(Boolean).map(function(value){return String(value).trim().toLowerCase();}));
+  scopedClasses.forEach(function(row){
+    [row.teacher_name,row.teacher_user].filter(Boolean).forEach(function(value){identities.add(String(value).trim().toLowerCase());});
+  });
+  if(Array.isArray(cache.documents)){
+    cache.documents=cache.documents.filter(function(row){
+      if(!row)return false;
+      if(row.class_id!=null&&allowedClassIds.has(String(row.class_id)))return true;
+      return identities.has(String(row.teacher_username||'').trim().toLowerCase())||
+        identities.has(String(row.teacher_name||'').trim().toLowerCase());
+    });
+  }
+  if(cache.customStudentSpecs&&typeof cache.customStudentSpecs==='object'){
+    var scopedSpecs={};
+    Object.keys(cache.customStudentSpecs).forEach(function(id){if(allowedStudentIds.has(String(id)))scopedSpecs[id]=cache.customStudentSpecs[id];});
+    cache.customStudentSpecs=scopedSpecs;
+  }
+  return allowedClassIds.size>0;
 }
 function subjectsFor(classId){
   const c=cache.classes.find(x=>String(x.id)===String(classId));
@@ -4671,6 +4715,8 @@ async function doLogin(){
   try{cache.users=applyTeacherPasswordOverrides(cache.users||[]);}catch(e){}
   user=u;
   try{window.user=u;}catch(e){}
+  // Scope the full local-school snapshot before go('dashboard') calls synchronous refreshDash().
+  try{if(u.role==='teacher')scopeR18TeacherCacheForActiveUser();}catch(scopeError){console.warn('Teacher cache scope before dashboard render failed',scopeError);}
   // Each successful account activation gets a generation. Async work started
   // by a previous manager/teacher session must not write into the next session's cache.
   window.__r18AuthContextGeneration=(Number(window.__r18AuthContextGeneration)||0)+1;
@@ -13685,7 +13731,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 #dastyar-version-tag{position:fixed;z-index:99998;bottom:8px;right:8px;background:#f3f4f6;color:#4b5563;border:1px solid #e5e7eb;border-radius:8px;padding:3px 7px;font:10px Tahoma,Arial,sans-serif;opacity:.82}
 @media print{#dastyar-update-box,#dastyar-version-tag,#dastyar-update-check{display:none!important}}
 </style>
-<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.18.104.14</div>
+<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.18.104.15</div>
 <button aria-label="بررسی به‌روزرسانی" id="dastyar-update-check" type="button">↻ بررسی به‌روزرسانی</button>
 <div aria-live="polite" id="dastyar-update-box" role="status">
 <div class="du-row"><div><strong id="dastyar-update-title">بررسی نسخه برنامه</strong><div id="dastyar-update-message">در حال بررسی…</div><ul id="dastyar-update-changes"></ul></div>
@@ -13694,8 +13740,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.18.104.14';
-    const CURRENT_BUILD = '20261218-delta-context-nonblocking-v1';
+    const CURRENT_VERSION = '2026.12.18.104.15';
+    const CURRENT_BUILD = '20261218-teacher-cache-scope-before-render-v1';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -21991,7 +22037,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   var saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
   if(saved&&saved.build===BUILD&&Array.isArray(saved.events))events=saved.events.slice(-MAX_EVENTS);
  }catch(e){}
- record('diagnostic_started',{build:BUILD,version:'2026.12.18.104.14'},true);
+ record('diagnostic_started',{build:BUILD,version:'2026.12.18.104.15'},true);
  window.addEventListener('error',function(event){
   var err=event&&event.error;
   record('javascript_error',{message:clean(event&&event.message||err&&err.message),file:clean(event&&event.filename,240),line:Number(event&&event.lineno||0),column:Number(event&&event.colno||0),stack:clean(err&&err.stack,1600)},true);
@@ -22035,7 +22081,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  },10000);
  function download(){
   record('manual_report_export',{eventCount:events.length},true);
-  var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.18.104.14',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,events:events.slice(-MAX_EVENTS)};
+  var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.18.104.15',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,events:events.slice(-MAX_EVENTS)};
   try{
    var blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'});
    var url=URL.createObjectURL(blob),a=document.createElement('a');
