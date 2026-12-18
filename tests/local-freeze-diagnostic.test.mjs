@@ -39,7 +39,7 @@ test('diagnostic release metadata and service-worker shell cache are synchronize
   assert.equal(metadata.version, '2026.12.19.104.18');
   assert.equal(metadata.build, '20261219-dashboard-function-profiling-v3');
   assert.match(html, /release-version: 2026\.12\.18\.104\.17/);
-  assert.match(html, /release-build: 20261218-ui-freeze-weekly-context-fix-v1/);
+  assert.ok(html.includes('release-build: 20261219-dashboard-function-profiling-v3'));
   assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v103';/);
 });
 
