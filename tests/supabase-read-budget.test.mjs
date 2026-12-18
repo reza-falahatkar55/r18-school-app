@@ -68,15 +68,15 @@ test('manager class/date changes never wait for global Delta and refresh only th
 
 test('manager attendance class refresh uses a linear merge and avoids snapshot writes for order-only changes', () => {
   const start = html.indexOf('async function refreshManagerAttendanceFromServer(');
-  const end = html.indexOf('\\n}\\n\\n(function setupDashboardLiveRefresh', start);
+  const end = html.indexOf('\n}\n\n(function setupDashboardLiveRefresh', start);
   assert.ok(start >= 0 && end > start, 'manager attendance refresh must exist');
   const refresh = html.slice(start, end);
-  assert.match(refresh, /var nextIndexById=new Map\\(\\)/, 'index attendance rows once instead of repeatedly scanning history');
-  assert.doesNotMatch(refresh, /next\\.findIndex\\(/, 'class refresh must not perform a full history scan per returned row');
-  assert.match(refresh, /function sameAttendanceRows\\(a,b\\)/, 'compare attendance by row identity rather than array order');
-  assert.match(refresh, /var changed=!sameAttendanceRows\\(previous,next\\)/);
-  assert.match(refresh, /if\\(!changed\\)next=previous/, 'preserve the existing cache and skip writes when only row order changed');
-  assert.match(refresh, /if\\(changed\\)\\{try\\{persistLocalSchoolCache\\(\\);\\}catch\\(e\\)\\{\\}\\}/);
+  assert.match(refresh, /var nextIndexById=new Map\(\)/, 'index attendance rows once instead of repeatedly scanning history');
+  assert.doesNotMatch(refresh, /next\.findIndex\(/, 'class refresh must not perform a full history scan per returned row');
+  assert.match(refresh, /function sameAttendanceRows\(a,b\)/, 'compare attendance by row identity rather than array order');
+  assert.match(refresh, /var changed=!sameAttendanceRows\(previous,next\)/);
+  assert.match(refresh, /if\(!changed\)next=previous/, 'preserve the existing cache and skip writes when only row order changed');
+  assert.match(refresh, /if\(changed\)\{try\{persistLocalSchoolCache\(\);\}catch\(e\)\{\}\}/);
 });
 
 test('manager class panel reuses tenant baseline and Delta cache', () => {
