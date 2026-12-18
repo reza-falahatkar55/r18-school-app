@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261218-attendance-class-switch-cache-fastpath-v100 -->
-<!-- release-version: 2026.12.18.100 -->
+<!-- release-build: 20261218-saeedi-class-safe-attendance-v101 -->
+<!-- release-version: 2026.12.18.101 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.18.100</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.18.101</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -8182,11 +8182,23 @@ function markAllPresent(){
   toast('همه دانش‌آموزان این کلاس «حاضر» شدند — در صورت نیاز تک‌تک را تغییر دهید و ذخیره کنید');
 }
 function loadAttendanceUI(){
-  try{ if(typeof applyStudentPhotosFromLocal==='function') applyStudentPhotosFromLocal(); }catch(e){}
   const classId=String(document.getElementById('at-class')?.value||'');
+  // The first experimental school's Saeedi class has a dedicated safe-render
+  // path: do not parse the device-wide base64 photo map or inject cached photo
+  // payloads into attendance cards for this one class.
+  var saeediClassSafeRender=false;
+  try{
+    saeediClassSafeRender=String(currentSchoolTenantId())==='2684c2a9-4404-4850-bcee-0fa33a1d7225'&&classId==='c1الف';
+  }catch(e){}
+  if(!saeediClassSafeRender){
+    try{ if(typeof applyStudentPhotosFromLocal==='function') applyStudentPhotosFromLocal(); }catch(e){}
+  }
   const students=sortStudentsByLastName((cache.students||[]).filter(s=>String(s.class_id)===classId));
   const box=document.getElementById('alist');
-  if(box)box.innerHTML=students.map(s=>attendanceStudentCard(s,attState[String(s.id)]||'')).join('');
+  if(box)box.innerHTML=students.map(s=>{
+    var row=saeediClassSafeRender?Object.assign({},s,{photo:''}):s;
+    return attendanceStudentCard(row,attState[String(s.id)]||'');
+  }).join('');
 }
 function attendanceAwaitWithTimeout(promise,ms,label){
   var timer=null;
@@ -13444,7 +13456,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 #dastyar-version-tag{position:fixed;z-index:99998;bottom:8px;right:8px;background:#f3f4f6;color:#4b5563;border:1px solid #e5e7eb;border-radius:8px;padding:3px 7px;font:10px Tahoma,Arial,sans-serif;opacity:.82}
 @media print{#dastyar-update-box,#dastyar-version-tag,#dastyar-update-check{display:none!important}}
 </style>
-<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.18.100</div>
+<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.18.101</div>
 <button aria-label="بررسی به‌روزرسانی" id="dastyar-update-check" type="button">↻ بررسی به‌روزرسانی</button>
 <div aria-live="polite" id="dastyar-update-box" role="status">
 <div class="du-row"><div><strong id="dastyar-update-title">بررسی نسخه برنامه</strong><div id="dastyar-update-message">در حال بررسی…</div><ul id="dastyar-update-changes"></ul></div>
@@ -13453,8 +13465,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.18.100';
-    const CURRENT_BUILD = '20261218-attendance-class-switch-cache-fastpath-v100';
+    const CURRENT_VERSION = '2026.12.18.101';
+    const CURRENT_BUILD = '20261218-saeedi-class-safe-attendance-v101';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
