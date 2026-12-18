@@ -6214,7 +6214,12 @@ async function refreshTodayAttendanceFromServer(){
 // به‌روزرسانی هدفمند حضور و غیاب مدیر: فقط تاریخِ داشبورد یا تاریخ/کلاسِ باز را از سرور می‌خواند.
 var __dastyarManagerAttendanceRefreshPromises=Object.create(null);
 async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId,forceServerRefresh,callerWillRenderAttendance){
- if(!user||(user.role!=='admin'&&user.role!=='manager')||!sb||!navigator.onLine||window.isOffline)return false;
+ if(!user||(['admin','manager','teacher'].indexOf(String(user.role||''))<0)||!sb||!navigator.onLine||window.isOffline)return false;
+ if(user.role==='teacher'){
+  var teacherClassId=String(requestedClassId!=null?requestedClassId:((document.getElementById('at-class')||{}).value||''));
+  var teacherClasses=typeof myClasses==='function'?myClasses():[];
+  if(!teacherClassId||!teacherClasses.some(function(item){return String(item&&item.id)===teacherClassId;}))return false;
+ }
  // The initial full baseline already contains attendance. Do not race it with a second REST read.
  if(window.__dastyarDeltaBaselinePending&&!forceServerRefresh)return false;
  var deltaCircuitOpen=!!(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen());
@@ -8176,7 +8181,7 @@ async function loadAttendance(skipServerReload){
   if(!classId){if(box)box.innerHTML='<div class="empty">ابتدا کلاس را انتخاب کنید</div>';return;}
   try{
     if(!skipServerReload){
-      if(user&&(user.role==='admin'||user.role==='manager')&&navigator.onLine&&!window.isOffline&&typeof refreshManagerAttendanceFromServer==='function'){
+      if(user&&(user.role==='admin'||user.role==='manager'||user.role==='teacher')&&navigator.onLine&&!window.isOffline&&typeof refreshManagerAttendanceFromServer==='function'){
         // تغییر کلاس نباید منتظر پردازش سراسری Delta بماند؛ فقط حضور و غیاب همان کلاس/تاریخ را تازه کن.
         // همگام‌سازی سراسری از مسیر Realtime/Pulse مستقل ادامه می‌یابد و این مسیر رابط را معطل نمی‌کند.
         var managerAttendanceRefreshed=await refreshManagerAttendanceFromServer(date,classId,false,true);
