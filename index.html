@@ -3385,7 +3385,7 @@ function r18SnapshotAccountScope(activeUser){
 }
 function r18CurrentSchoolSnapshotLocalKey(activeUser){
   var scope=r18SnapshotAccountScope(activeUser);
-  return scope?'dastyar_teacher_snapshot_v1_'+scope:r18CurrentSchoolSnapshotLocalKey();
+  return scope?'dastyar_teacher_snapshot_v1_'+scope:'dastyar_school_snapshot_v1';
 }
 function r18CurrentSchoolSnapshotStoreKey(activeUser){
   var scope=r18SnapshotAccountScope(activeUser);
