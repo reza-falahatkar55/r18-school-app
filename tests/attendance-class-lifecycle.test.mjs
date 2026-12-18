@@ -79,9 +79,9 @@ test('navigation guard is always released when a page renderer throws', () => {
   const guardEnd = go.indexOf('window.__dastyarFastNavigation=false;', guardStart);
   assert.ok(guardStart >= 0 && guardEnd > guardStart);
   const guarded = go.slice(guardStart, guardEnd + 'window.__dastyarFastNavigation=false;'.length);
-  assert.match(guarded, /window\\.__dastyarFastNavigation=true;\\s*try\\{/);
-  assert.match(guarded, /catch\\(navigationError\\)/);
-  assert.match(guarded, /finally\\{\\s*window\\.__dastyarFastNavigation=false;/);
-  assert.match(guarded, /renderTeacherNotices\\(\\)/);
-  assert.match(guarded, /renderTeacherTodaySchedule\\(\\)/);
+  assert.ok(guarded.includes('window.__dastyarFastNavigation=true;\\n  try{'));
+  assert.ok(guarded.includes('catch(navigationError)'));
+  assert.ok(guarded.includes('finally{\\n    window.__dastyarFastNavigation=false;'));
+  assert.ok(guarded.includes('renderTeacherNotices()'));
+  assert.ok(guarded.includes('renderTeacherTodaySchedule()'));
 });
