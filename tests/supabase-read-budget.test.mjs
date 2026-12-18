@@ -449,7 +449,7 @@ test('attendance roster photo hydration is memoized and scoped to the selected c
   const start = html.indexOf('function loadAttendanceUI(){');
   const end = html.indexOf('function attendanceAwaitWithTimeout', start);
   const section = html.slice(start, end);
-  assert.match(section, /applyStudentPhotosFromLocal\(classId\)/);
+  assert.match(section, /applyStudentPhotosFromLocal\(classId,students\)/);
   assert.doesNotMatch(section, /2684c2a9-4404-4850-bcee-0fa33a1d7225|c1الف|saeediClassSafeRender/);
   assert.match(section, /students\.map\(s=>attendanceStudentCard\(s,/);
   const photoStart = html.indexOf('var __r18StudentPhotoMapLoaded=false;');
@@ -457,4 +457,5 @@ test('attendance roster photo hydration is memoized and scoped to the selected c
   const photoHelpers = html.slice(photoStart, photoEnd);
   assert.match(photoHelpers, /if\(__r18StudentPhotoMapLoaded\)return __r18StudentPhotoMapCache/);
   assert.match(photoHelpers, /__r18StudentPhotoMapLoaded=false/);
+  assert.match(photoHelpers, /students=students\.filter\(function\(s\)/);
 });
