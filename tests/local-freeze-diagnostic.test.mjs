@@ -36,11 +36,11 @@ test('diagnostic report is local-only, bounded, and redacts credentials', () => 
 });
 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
-  assert.equal(metadata.version, '2026.12.19.104.18');
-  assert.equal(metadata.build, '20261219-dashboard-function-profiling-v3');
-  assert.ok(html.includes('release-version: 2026.12.19.104.18'));
-  assert.ok(html.includes('release-build: 20261219-dashboard-function-profiling-v3'));
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v103';/);
+  assert.equal(metadata.version, '2026.12.19.104.19');
+  assert.equal(metadata.build, '20261219-remove-duplicate-teacher-cache-merge-v1');
+  assert.ok(html.includes('release-version: 2026.12.19.104.19'));
+  assert.ok(html.includes('release-build: 20261219-remove-duplicate-teacher-cache-merge-v1'));
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v104';/);
 });
 
 test('dashboard bulk expansion is frame-batched and diagnostic download clicks do not bubble', () => {
@@ -76,4 +76,17 @@ test('standalone diagnostic exporter reads local reports without loading the app
   assert.match(exporter, /r18-diagnostics-all-schools-/);
   assert.match(exporter, /networkUpload:false/);
   assert.doesNotMatch(exporter, /\bfetch\s*\(|sendBeacon|XMLHttpRequest/);
+});
+
+test('teacher login does not merge the same school snapshot twice', () => {
+  const loginStart = html.indexOf('async function doLogin(){');
+  const loginEnd = html.indexOf('async function doLogout(){', loginStart);
+  assert.ok(loginStart >= 0 && loginEnd > loginStart);
+  const login = html.slice(loginStart, loginEnd);
+  assert.match(login, /await reloadAll\(\)/);
+  assert.doesNotMatch(login, /mergeLocalSchoolCacheIntoMemory\(\)/);
+  const reloadStart = html.indexOf('async function reloadAll(){');
+  const reloadEnd = html.indexOf('function setRole(', reloadStart);
+  const reload = html.slice(reloadStart, reloadEnd);
+  assert.equal((reload.match(/mergeLocalSchoolCacheIntoMemory\(\)/g)||[]).length, 1);
 });
