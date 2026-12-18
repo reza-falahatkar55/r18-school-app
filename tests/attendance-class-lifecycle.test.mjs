@@ -24,10 +24,11 @@ test('each attendance class/date owns a fresh render context and stale loads can
   const end = html.indexOf('\nfunction setAtt(', start);
   assert.ok(start >= 0 && end > start);
   const load = html.slice(start, end);
-  assert.match(load, /var activeContext=\[loadTenantId,classId,date\]\.join\('\|'\)/);
+  assert.match(load, /var activeContext=\[loadTenantId,loadUserKey,loadUserRole,classId,date\]\.join\('\|'\)/);
   assert.match(load, /window\.__r18AttendanceActiveContext!==activeContext/);
   assert.match(load, /attState=\{\}/);
-  assert.match(load, /r18AttendanceLoadIsCurrent\(loadSequence,loadTenantId,classId,date\)/);
+  assert.match(load, /const loadAuthGeneration=Number\(window\.__r18AuthContextGeneration\|\|0\)/);
+  assert.match(load, /r18AttendanceLoadIsCurrent\(loadSequence,loadTenantId,classId,date,loadAuthGeneration,loadUser\)/);
 });
 
 test('teacher attendance class changes never fall back to a full-school reload', () => {
@@ -44,6 +45,8 @@ test('attendance server refresh compares and replaces only the selected class/da
   const end = html.indexOf('(function setupDashboardLiveRefresh()', start);
   assert.ok(start >= 0 && end > start);
   const refresh = html.slice(start, end);
+  assert.match(refresh, /refreshContextIsCurrent/);
+  assert.match(refresh, /refreshAuthGeneration/);
   assert.match(refresh, /var preserved=\[\],previousScope=\[\]/);
   assert.match(refresh, /var scopedById=new Map\(\)/);
   assert.match(refresh, /sameAttendanceRows\(previousScope,nextScope\)/);
