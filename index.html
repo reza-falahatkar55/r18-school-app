@@ -3887,6 +3887,13 @@ window.flushPendingAttendanceToServer=flushPendingAttendanceToServer;
 async function reloadAll(){
   if(window.__dastyarFastNavigation)return Promise.resolve();
   var fullReloadTenantId=String(currentSchoolTenantId()||'');
+  var fullReloadAuthGeneration=Number(window.__r18AuthContextGeneration||0);
+  var fullReloadUser=user||null;
+  var fullReloadContextIsCurrent=function(){
+    return String(currentSchoolTenantId()||'')===fullReloadTenantId &&
+      Number(window.__r18AuthContextGeneration||0)===fullReloadAuthGeneration &&
+      user===fullReloadUser;
+  };
   // Teacher baseline is restricted at the database request itself; manager/admin retain the full-school baseline.
   var teacherScope=!!(user&&user.role==='teacher');
   var teacherClassIds=[];
@@ -3908,7 +3915,7 @@ async function reloadAll(){
       teacherClassIds.length?sb.from('sa_classes').select('*').in('id',teacherClassIds).order('grade'):Promise.resolve({data:null,error:{message:'Teacher class scope is unavailable.'}}),
       teacherClassIds.length?sb.from('sa_students').select('*').in('class_id',teacherClassIds):Promise.resolve({data:null,error:{message:'Teacher class scope is unavailable.'}})
     ]);
-    if(String(currentSchoolTenantId()||'')!==fullReloadTenantId)return false;
+    if(!fullReloadContextIsCurrent())return false;
     c=classResult;s=studentResult;
     var studentIds=Array.isArray(s&&s.data)?s.data.map(function(row){return row&&row.id!=null?String(row.id):'';}).filter(Boolean):[];
     function classRows(table,order){
@@ -3950,7 +3957,7 @@ async function reloadAll(){
   if(a&&!a.error&&Array.isArray(a.data)) window.__dastyarAttendanceAuthoritative=true;
   const previous={users:cache.users,classes:cache.classes,students:cache.students,attendance:cache.attendance,scores:cache.scores,competencies:cache.competencies,activities:cache.activities,evaluations:cache.evaluations,discipline:cache.discipline,finance:cache.finance,parent_contacts:cache.parent_contacts,student_guidance:cache.student_guidance};
   // A school/session switch during network reads must never merge the old response into the new tenant cache.
-  if(String(currentSchoolTenantId()||'')!==fullReloadTenantId)return false;
+  if(!fullReloadContextIsCurrent())return false;
   const results=[u,c,s,a,sc,co,ac,ev,di,fi,sg];
   window.__dastyarLastFullReloadServerSuccess=!!(u&&!u.error&&c&&!c.error&&s&&!s.error&&a&&!a.error);
   window.__dastyarLastFullReloadTenantId=window.__dastyarLastFullReloadServerSuccess&&String(currentSchoolTenantId()||'')===fullReloadTenantId?fullReloadTenantId:'';
@@ -3975,7 +3982,8 @@ async function reloadAll(){
   cache.activities=applyQaTombstones(cache.activities);
   try{ mergeLocalSchoolCacheIntoMemory(); }catch(e){ try{ mergePendingAttendanceIntoCache(); }catch(e2){} }
   try{mergeLocalImportedRows(previous);}catch(e){}
-  try{ if(navigator.onLine){ await flushPendingAttendanceToServer(); try{ if(typeof refreshSyncStatusPanel==='function') refreshSyncStatusPanel(); }catch(e){} } }catch(e){ console.warn('همگام‌سازی حضور و غیاب در بارگذاری مجدد کامل نشد؛ صف محلی حفظ می‌شود.',e); }
+  try{ if(navigator.onLine){ if(!fullReloadContextIsCurrent())return false; await flushPendingAttendanceToServer(); if(!fullReloadContextIsCurrent())return false; try{ if(typeof refreshSyncStatusPanel==='function') refreshSyncStatusPanel(); }catch(e){} } }catch(e){ console.warn('همگام‌سازی حضور و غیاب در بارگذاری مجدد کامل نشد؛ صف محلی حفظ می‌شود.',e); }
+  if(!fullReloadContextIsCurrent())return false;
   try{ if(typeof applyStudentPhotosFromLocal==='function') applyStudentPhotosFromLocal(); }catch(e){}
   // اگر سرور دانش‌آموز داده، همان مبنا است (نه ادغام متورم محلی)
   const sRes=results[2];
@@ -3989,6 +3997,7 @@ async function reloadAll(){
     if(removedStudentIds.length){var gone=new Set(removedStudentIds);['attendance','scores','competencies','activities','evaluations','discipline','finance','achievements'].forEach(function(k){if(Array.isArray(cache[k]))cache[k]=cache[k].filter(function(x){return !x||x.student_id==null||!gone.has(String(x.student_id));});});}
     try{
       const localOnly=await collectOfflineOnlyStudents(serverList);
+      if(!fullReloadContextIsCurrent())return false;
       var deletedIds=new Set();try{deletedIds=new Set(JSON.parse(localStorage.getItem('dastyar_deleted_student_ids_v1')||'[]').map(String));}catch(e){}
       if(localOnly.length) serverList=dedupeStudents(serverList.concat(localOnly.filter(function(x){return !deletedIds.has(String(x.id));})));
     }catch(e){}
@@ -4005,15 +4014,19 @@ async function reloadAll(){
     try{ if(typeof toast==='function') toast('تکراری حذف شد: دانش‌آموز '+beforeStu+' → '+afterStu); }catch(e){}
   }
   if((cache.students||[]).length>0 && results.some(r=>r&&!r.error&&r.data!==null&&r.data!==undefined)){
+    if(!fullReloadContextIsCurrent())return false;
     try{if(window.DastyarOffline)await window.DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache)));}catch(e){console.warn('ذخیره نسخه محلی اطلاعات انجام نشد',e);}
+    if(!fullReloadContextIsCurrent())return false;
     try{checkUpcomingStudentBirthdays();}catch(birthdayError){console.warn('یادآوری تولد اجرا نشد',birthdayError);}
   } else if(!(cache.students||[]).length&&!studentsServerAuthoritative){
     await restoreOfflineSnapshot();
+    if(!fullReloadContextIsCurrent())return false;
     try{mergeLocalImportedRows(previous);}catch(e){}
     applyCacheDedupe();
     if(!(cache.students||[]).length && navigator.onLine) await ensureStudentsFromServer();
   }
   try{checkUpcomingStudentBirthdays();}catch(birthdayError){console.warn('یادآوری تولد اجرا نشد',birthdayError);}
+  if(!fullReloadContextIsCurrent())return false;
   try{
     var activePage=document.querySelector('.page.on');
     var activePageId=activePage?String(activePage.id||'').replace(/^page-/,''):'';
@@ -4628,6 +4641,17 @@ async function doLogin(){
   try{cache.users=applyTeacherPasswordOverrides(cache.users||[]);}catch(e){}
   user=u;
   try{window.user=u;}catch(e){}
+  // Each successful account activation gets a generation. Async work started
+  // by a previous manager/teacher session must not write into the next session's cache.
+  window.__r18AuthContextGeneration=(Number(window.__r18AuthContextGeneration)||0)+1;
+  const activeLoginAuthGeneration=Number(window.__r18AuthContextGeneration);
+  const activeLoginUser=u;
+  const activeLoginTenantId=String(expectedTenantId||'');
+  const loginContextStillCurrent=function(){
+    return Number(window.__r18AuthContextGeneration||0)===activeLoginAuthGeneration &&
+      user===activeLoginUser &&
+      String(currentSchoolTenantId()||'')===activeLoginTenantId;
+  };
   try{saveRememberedLogin(loginRole,u.username);}catch(e){}
   // Consume the one-time auth-return marker after the tenant-bound session has
   // been validated, so later launches do not repeat startup authentication.
@@ -4679,11 +4703,16 @@ async function doLogin(){
   if(navigator.onLine && !networkFailed){
     (async function(){
       try{
+        if(!loginContextStillCurrent())return;
         await reloadAll();
+        if(!loginContextStillCurrent())return;
         try{ if(typeof mergeLocalSchoolCacheIntoMemory==='function') mergeLocalSchoolCacheIntoMemory(); }catch(e){}
+        if(!loginContextStillCurrent())return;
         try{ if(navigator.onLine&&typeof flushPendingAttendanceToServer==='function') await flushPendingAttendanceToServer(); }catch(e){}
+        if(!loginContextStillCurrent())return;
         // Document lists are intentionally not fetched during login; they load when the Documents page opens.
         if(typeof ensureStudentsFromServer==='function') await ensureStudentsFromServer();
+        if(!loginContextStillCurrent())return;
         // پس از تکمیل بارگذاری فهرست دانش‌آموزان، سوابق قبلی پرسش‌وپاسخ و آزمون را نیز یکپارچه کن.
         // نمره‌ها و شایستگی‌ها اکنون هنگام بازکردن ارزشیابی/کارنامه بارگذاری می‌شوند؛
         // ساخت مشتقات ارزشیابی نیز در همان مسیرِ پس از hydration اجرا خواهد شد.
@@ -4693,6 +4722,7 @@ async function doLogin(){
             if(typeof refreshStudentPhotosFromServer==='function')await refreshStudentPhotosFromServer(true);
           }else if(typeof ensureStudentPhotosFromServer==='function')await ensureStudentPhotosFromServer(false);
         }catch(photoSyncError){console.warn('student photos sync skipped',photoSyncError);}
+        if(!loginContextStillCurrent())return;
         if(typeof refreshDash==='function') refreshDash();
         if(user&&user.role==='teacher'&&typeof renderTeacherTodaySchedule==='function') renderTeacherTodaySchedule();
         if(typeof fillTeacherSelect==='function') fillTeacherSelect();
@@ -4959,6 +4989,8 @@ function applyAdminInvitationAccess(){
 }
 
 async function doLogout(){
+  // Invalidate pending work immediately, before the asynchronous local sign-out.
+  window.__r18AuthContextGeneration=(Number(window.__r18AuthContextGeneration)||0)+1;
   // Prevent overlapping logout requests and clear only this browser's session.
   // A local sign-out avoids revoking other sessions and keeps repeated logins usable.
   if(window.__r18LogoutRunning)return;
