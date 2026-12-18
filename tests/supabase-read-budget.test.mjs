@@ -392,8 +392,10 @@ test('manager attendance active-section refresh bypasses global Delta before the
   const today = html.slice(todayStart, todayEnd);
   const manager = today.indexOf("if(user&&(user.role==='admin'||user.role==='manager'))");
   assert.ok(manager >= 0);
-  assert.match(today.slice(manager), /return refreshManagerAttendanceFromServer\(\)/);
-  assert.doesNotMatch(today.slice(manager), /await syncDelta\(\)/);
+  const managerEnd = today.indexOf(" }", manager);
+  const managerPath = today.slice(manager, managerEnd);
+  assert.match(managerPath, /return refreshManagerAttendanceFromServer\(\)/);
+  assert.doesNotMatch(managerPath, /await syncDelta\(\)/);
   const activeStart = html.indexOf("window.refreshDastyarActiveSection=async function()");
   const activeEnd = html.indexOf("if(typeof window.refreshDastyarAfterReconnect", activeStart);
   const active = html.slice(activeStart, activeEnd);
