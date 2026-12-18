@@ -82,7 +82,7 @@ test('global delta processing yields to the browser during large batches', () =>
   const scopedEnd = html.indexOf('var r18LegacySyncDelta=syncDelta;', scopedStart);
   assert.ok(scopedStart >= 0 && scopedEnd > scopedStart, 'table-scoped delta sync must exist');
   const scoped = html.slice(scopedStart, scopedEnd);
-  assert.match(scoped, /safe page limit'[\s\S]*?setTimeout\(resolve,0\)/, 'table-scoped delta pages must yield between pages');
+  assert.match(scoped, /if\(page===39\)throw new Error\([^;]+;[\s\S]*?setTimeout\(resolve,0\)/, 'table-scoped delta pages must yield between pages');
 });
 
 test('manager attendance class refresh uses a linear merge and avoids snapshot writes for order-only changes', () => {
