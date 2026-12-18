@@ -68,3 +68,23 @@ test('a late attendance response cannot commit after switching class or leaving 
   assert.match(refresh, /if\(!refreshCallerContextIsCurrent\(\)\)return false;[\s\S]*?cache\.attendance=next/);
   assert.match(refresh, /if\(!refreshCallerContextIsCurrent\(\)\)return false;[\s\S]*?scheduleR18AttendanceSnapshotPersistence/);
 });
+
+
+test('navigation guard is always released when a page renderer throws', () => {
+  const goStart = html.indexOf('function go(p){');
+  const goEnd = html.indexOf('var __dastyarLiveSyncTimer', goStart);
+  assert.ok(goStart >= 0 && goEnd > goStart);
+  const go = html.slice(goStart, goEnd);
+  const guardStart = go.indexOf('window.__dastyarFastNavigation=true;');
+  const catchStart = go.indexOf('catch(navigationError)', guardStart);
+  const finallyStart = go.indexOf('finally{', catchStart);
+  const guardEnd = go.indexOf('window.__dastyarFastNavigation=false;', finallyStart);
+  assert.ok(guardStart >= 0 && catchStart > guardStart && finallyStart > catchStart && guardEnd > finallyStart);
+  const guarded = go.slice(guardStart, guardEnd + 'window.__dastyarFastNavigation=false;'.length);
+  assert.ok(guarded.indexOf('try{') > guardStart - guardStart);
+  assert.ok(guarded.includes('catch(navigationError)'));
+  assert.ok(guarded.includes('finally{'));
+  assert.ok(guarded.includes('window.__dastyarFastNavigation=false;'));
+  assert.ok(guarded.includes('renderTeacherNotices()'));
+  assert.ok(guarded.includes('renderTeacherTodaySchedule()'));
+});
