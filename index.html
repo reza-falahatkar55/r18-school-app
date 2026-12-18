@@ -13711,7 +13711,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
     const CURRENT_VERSION = '2026.12.18.104.17';
-    const CURRENT_BUILD = '20261218-revert-unsafe-teacher-cache-mutation-v1';
+    const CURRENT_BUILD = '20261218-ui-freeze-weekly-context-fix-v1';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -16983,7 +16983,7 @@ window.generateParentPortalFile=async function(classId,studentId,options){
 };
 window.downloadParentPortalFile=function(){
   var item=window.__dastyarParentFile;if(!item||!item.blob){toast('ابتدا فایل پرونده را بسازید');return false;}
-  var url=URL.createObjectURL(item.blob),a=document.createElement('a');a.href=url;a.download=item.fileName;a.style.display='none';a.click();
+  var url=URL.createObjectURL(item.blob),a=document.createElement('a');a.href=url;a.download=item.fileName;a.style.display='none';document.body.appendChild(a);a.click();a.remove();
   setTimeout(function(){try{URL.revokeObjectURL(url);}catch(e){}},30000);return true;
 };
 window.shareParentPortalFile=async function(){
@@ -22066,7 +22066,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
    var blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'});
    var url=URL.createObjectURL(blob),a=document.createElement('a');
    a.href=url;a.download='r18-diagnostic-'+schoolKey+'-'+Date.now()+'.json';
-   a.style.display='none';document.body.appendChild(a);a.click();a.remove();
+   a.style.display='none';a.click();
    setTimeout(function(){URL.revokeObjectURL(url);},15000);
    button.textContent='گزارش آماده شد';
    setTimeout(function(){button.textContent='گزارش فنی';},2500);
