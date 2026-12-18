@@ -52,3 +52,16 @@ test('attendance server refresh compares and replaces only the selected class/da
   assert.match(refresh, /sameAttendanceRows\(previousScope,nextScope\)/);
   assert.doesNotMatch(refresh, /sameAttendanceRows\(previous,next\)/);
 });
+
+test('a late attendance response cannot commit after switching class or leaving attendance', () => {
+  const start = html.indexOf('async function refreshManagerAttendanceFromServer(');
+  const end = html.indexOf('(function setupDashboardLiveRefresh()', start);
+  assert.ok(start >= 0 && end > start);
+  const refresh = html.slice(start, end);
+  assert.match(refresh, /var refreshCallerContextIsCurrent=function\(\)/);
+  assert.match(refresh, /activePage\.id\|\|''\)===?'page-attendance'/);
+  assert.match(refresh, /at-class/);
+  assert.match(refresh, /at-date/);
+  assert.match(refresh, /if\(!refreshCallerContextIsCurrent\(\)\)return false;[\s\S]*?cache\.attendance=next/);
+  assert.match(refresh, /if\(!refreshCallerContextIsCurrent\(\)\)return false;[\s\S]*?scheduleR18AttendanceSnapshotPersistence/);
+});
