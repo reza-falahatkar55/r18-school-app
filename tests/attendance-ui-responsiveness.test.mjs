@@ -26,6 +26,16 @@ test('manager attendance refresh never waits for global Delta before the scoped 
   assert.ok(attendance >= 0 && delta > attendance,
     'attendance navigation must return before global Delta starts');
   assert.match(active, /requested\.indexOf\('sa_attendance_all'\)/);
+  const refreshStart = html.indexOf('async function refreshManagerAttendanceFromServer(');
+  const refreshEnd = html.indexOf('(function setupDashboardLiveRefresh()', refreshStart);
+  const refresh = html.slice(refreshStart, refreshEnd);
+  assert.match(refresh, /'teacher'/);
+  assert.match(refresh, /teacherClasses\.some/);
+  const loadStart = html.indexOf('async function loadAttendance(skipServerReload)');
+  const loadEnd = html.indexOf('function setAtt(', loadStart);
+  const load = html.slice(loadStart, loadEnd);
+  assert.match(load, /user\.role==='teacher'/);
+  assert.match(load, /refreshManagerAttendanceFromServer\(date,classId,false,true\)/);
 });
 
 test('one attendance status tap replaces only the selected student row', () => {
