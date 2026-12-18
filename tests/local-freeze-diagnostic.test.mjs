@@ -36,15 +36,35 @@ test('diagnostic report is local-only, bounded, and redacts credentials', () => 
 });
 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
-  assert.equal(metadata.version, '2026.12.18.104.17');
-  assert.equal(metadata.build, '20261218-ui-freeze-weekly-context-fix-v1');
-  assert.match(html, /release-version: 2026\.12\.18\.104\.17/);
-  assert.match(html, /release-build: 20261218-ui-freeze-weekly-context-fix-v1/);
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v102';/);
+  assert.equal(metadata.version, '2026.12.19.104.18');
+  assert.equal(metadata.build, '20261219-dashboard-function-profiling-v3');
+  assert.ok(html.includes('release-version: 2026.12.19.104.18'));
+  assert.ok(html.includes('release-build: 20261219-dashboard-function-profiling-v3'));
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v103';/);
 });
 
 test('dashboard bulk expansion is frame-batched and diagnostic download clicks do not bubble', () => {
   assert.match(html, /requestAnimationFrame\(applyQuickGroupBatch\)/);
   assert.match(html, /cursor\+3/);
   assert.match(html, /button\.addEventListener\('click',function\(event\)\{if\(event\)\{event\.preventDefault\(\);event\.stopPropagation\(\);\}download\(\);\}\)/);
+});
+
+test('dashboard and attendance function profiling records slow synchronous work locally', () => {
+  assert.ok(html.includes('window.__r18RecordLocalDiagnosticEvent=record'));
+  const start = html.indexOf('<script id="r18-local-function-profiling-v1">');
+  const end = html.indexOf('</script>', start);
+  assert.ok(start >= 0 && end > start);
+  const source = html.slice(start, end);
+  for (const name of ['refreshDash','renderSmartReminders','renderTeacherTodaySchedule','loadWeeklySchedules','loadAttendance','reloadAll','go']) {
+    assert.ok(source.includes("'" + name + "'"), 'profiling must include ' + name);
+  }
+  assert.ok(source.includes('syncMs:Math.round(syncMs)'));
+  assert.ok(source.includes("record('profiled_call'"));
+  assert.ok(!source.includes('fetch(') && !source.includes('sendBeacon') && !source.includes('XMLHttpRequest'));
+});
+
+test('Pages artifact name is unique per workflow run attempt', () => {
+  const workflow = fs.readFileSync('.github/workflows/pages.yml', 'utf8');
+  assert.ok(workflow.includes('name: github-pages-') && workflow.includes('github.run_id') && workflow.includes('github.run_attempt'));
+  assert.ok(workflow.includes('artifact_name: github-pages-') && workflow.includes('github.run_id') && workflow.includes('github.run_attempt'));
 });
