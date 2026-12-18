@@ -6261,27 +6261,48 @@ function refreshDash(){
 }
 
 
-var __dastyarTodayAttendanceRefreshPromise=null;
+var __dastyarTodayAttendanceRefreshPromises=Object.create(null);
 async function refreshTodayAttendanceFromServer(){
- if(__dastyarTodayAttendanceRefreshPromise)return __dastyarTodayAttendanceRefreshPromise;
+ var refreshUser=user||null;
+ var refreshTenantId=String(currentSchoolTenantId()||'');
+ var refreshAuthGeneration=Number(window.__r18AuthContextGeneration||0);
+ var refreshRole=String(refreshUser&&refreshUser.role||'');
+ var refreshAccountKey=String(refreshUser&&(refreshUser.account_id||refreshUser.id||refreshUser.username)||'');
+ var day=String(today());
+ var teacherAttendanceClassIds=[];
+ if(refreshRole==='teacher'){
+  teacherAttendanceClassIds=(typeof myClasses==='function'?myClasses():[]).map(function(c){return c&&c.id!=null?String(c.id):'';}).filter(Boolean);
+  if(!teacherAttendanceClassIds.length&&Array.isArray(refreshUser&&refreshUser.class_ids))teacherAttendanceClassIds=refreshUser.class_ids.map(String).filter(Boolean);
+  teacherAttendanceClassIds=Array.from(new Set(teacherAttendanceClassIds)).sort();
+  if(!teacherAttendanceClassIds.length)return false;
+ }
+ var refreshKey=[refreshTenantId,refreshAccountKey,refreshRole,refreshAuthGeneration,day,teacherAttendanceClassIds.join(',')].join('|');
+ var refreshContextIsCurrent=function(){
+  var activeUser=user||null;
+  return activeUser===refreshUser&&
+   String(currentSchoolTenantId()||'')===refreshTenantId&&
+   Number(window.__r18AuthContextGeneration||0)===refreshAuthGeneration&&
+   String(activeUser&&activeUser.role||'')===refreshRole&&
+   String(activeUser&&(activeUser.account_id||activeUser.id||activeUser.username)||'')===refreshAccountKey;
+ };
+ if(__dastyarTodayAttendanceRefreshPromises[refreshKey])return __dastyarTodayAttendanceRefreshPromises[refreshKey];
  var task=(async function(){
-  if(!navigator.onLine||window.isOffline||!SB_URL||!SB_KEY)return false;
-  var day=String(today());
-  var tenantId=currentSchoolTenantId();
-  var url=String(SB_URL).replace(/\/$/,'')+'/rest/v1/sa_attendance?select=*&tenant_id=eq.'+encodeURIComponent(tenantId)+'&date=eq.'+encodeURIComponent(day);
-  // Teacher dashboard fallback must be restricted to the teacher's own classes at the query itself.
-  if(user&&user.role==='teacher'){
-   var teacherAttendanceClassIds=(typeof myClasses==='function'?myClasses():[]).map(function(c){return c&&c.id!=null?String(c.id):'';}).filter(Boolean);
-   if(!teacherAttendanceClassIds.length&&Array.isArray(user.class_ids))teacherAttendanceClassIds=user.class_ids.map(String).filter(Boolean);
-   teacherAttendanceClassIds=Array.from(new Set(teacherAttendanceClassIds));
-   if(!teacherAttendanceClassIds.length)return false;
+  if(!refreshContextIsCurrent()||!navigator.onLine||window.isOffline||!SB_URL||!SB_KEY)return false;
+  var url=String(SB_URL).replace(/\\/$/,'')+'/rest/v1/sa_attendance?select=*&tenant_id=eq.'+encodeURIComponent(refreshTenantId)+'&date=eq.'+encodeURIComponent(day);
+  // Teacher dashboard fallback must be restricted to the initiating teacher's classes.
+  if(refreshRole==='teacher'){
    url+='&class_id=in.('+teacherAttendanceClassIds.map(function(id){return JSON.stringify(id);}).join(',')+')';
   }
-  var response=await fetch(url,{method:'GET',headers:await schoolRestHeaders({'Accept':'application/json'})});
-  var raw=await response.text(),data=null;
+  var headers=await schoolRestHeaders({'Accept':'application/json'});
+  if(!refreshContextIsCurrent())return false;
+  var response=await fetch(url,{method:'GET',headers:headers});
+  var raw=await response.text();
+  if(!refreshContextIsCurrent())return false;
+  var data=null;
   try{data=raw?JSON.parse(raw):[];}catch(e){throw new Error(raw||'پاسخ نامعتبر حضور و غیاب');}
   if(!response.ok)throw new Error((data&&(data.message||data.details||data.hint))||raw||('HTTP '+response.status));
   if(!Array.isArray(data))throw new Error('فهرست حضور و غیاب امروز معتبر نیست');
+  if(!refreshContextIsCurrent())return false;
   var oldToday=(cache.attendance||[]).filter(function(r){return r&&String(r.date||'')===day;}).map(function(r){return JSON.stringify(r);}).sort().join(String.fromCharCode(10));
   var byId={};
   (cache.attendance||[]).forEach(function(r){if(r&&String(r.date||'')!==day&&r.id!=null)byId[String(r.id)]=r;});
@@ -6299,17 +6320,19 @@ async function refreshTodayAttendanceFromServer(){
   var nextAttendance=Object.keys(byId).map(function(k){return byId[k];});
   var nextToday=nextAttendance.filter(function(r){return r&&String(r.date||'')===day;}).map(function(r){return JSON.stringify(r);}).sort().join(String.fromCharCode(10));
   var changed=oldToday!==nextToday;
+  if(!refreshContextIsCurrent())return false;
   cache.attendance=nextAttendance;
   window.__dastyarAttendanceAuthoritative=true;
   if(changed){try{scheduleR18AttendanceSnapshotPersistence();}catch(e){}}
-  // حتی اگر داده در cache از قبل یکسان باشد، UI مدیر را پس از پاسخ سرور بازترسیم کن.
+  // Only the account that started this request may refresh the visible dashboard.
+  if(!refreshContextIsCurrent())return false;
   try{refreshDash();}catch(e){}
   try{var ab=document.getElementById('absent-dash-list');if(ab&&ab.style.display==='block')renderAbsentDashList();}catch(e){}
   try{var cl=document.getElementById('attendance-class-list');if(cl&&cl.style.display==='block')renderAttendanceClassList();}catch(e){}
   return true;
  })();
- __dastyarTodayAttendanceRefreshPromise=task;
- try{return await task;}finally{if(__dastyarTodayAttendanceRefreshPromise===task)__dastyarTodayAttendanceRefreshPromise=null;}
+ __dastyarTodayAttendanceRefreshPromises[refreshKey]=task;
+ try{return await task;}finally{if(__dastyarTodayAttendanceRefreshPromises[refreshKey]===task)delete __dastyarTodayAttendanceRefreshPromises[refreshKey];}
 }
 
 // به‌روزرسانی هدفمند حضور و غیاب مدیر: فقط تاریخِ داشبورد یا تاریخ/کلاسِ باز را از سرور می‌خواند.
