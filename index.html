@@ -6237,29 +6237,69 @@ async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId
    if(!row||String(row.date)!==day)return true;
    return !!classId&&String(row.class_id)!==classId;
   });
+  // Index once. The previous implementation searched the entire attendance array
+  // for every server row, producing O(history × class rows) work on each class switch.
+  var nextIndexById=new Map();
+  function rebuildAttendanceIndex(){
+   nextIndexById.clear();
+   next.forEach(function(row,index){if(row&&row.id!=null)nextIndexById.set(String(row.id),index);});
+  }
+  rebuildAttendanceIndex();
   response.data.forEach(function(row){
-   if(row&&row.id!=null){
-    var ix=next.findIndex(function(old){return old&&String(old.id)===String(row.id);});
-    if(ix>=0)next[ix]=Object.assign({},next[ix],row);else next.push(row);
-   }
+   if(!row||row.id==null)return;
+   var id=String(row.id),ix=nextIndexById.get(id);
+   if(ix!==undefined)next[ix]=Object.assign({},next[ix],row);
+   else{nextIndexById.set(id,next.length);next.push(row);}
   });
-  // تغییرات آفلاینِ همین کلاس/تاریخ را حفظ کن تا دریافت سرور آن‌ها را پنهان نکند.
+  // Keep queued offline edits and deletions visible over the server response.
   try{
    var pending=JSON.parse(localStorage.getItem('dastyar_pending_attendance_v1')||'[]')||[];
    if(Array.isArray(pending))pending.forEach(function(item){
     if(!item||String(item.date)!==day||(classId&&String(item.class_id)!==classId))return;
-    if(item.deleteAll)next=next.filter(function(row){return !row||String(row.date)!==day||String(row.class_id)!==String(item.class_id);});
+    if(item.deleteAll){
+     next=next.filter(function(row){return !row||String(row.date)!==day||String(row.class_id)!==String(item.class_id);});
+     rebuildAttendanceIndex();
+    }
     var deleted=(item.deleteStudentIds||[]).map(String);
-    if(deleted.length)next=next.filter(function(row){return !row||String(row.date)!==day||String(row.class_id)!==String(item.class_id)||!deleted.includes(String(row.student_id));});
+    if(deleted.length){
+     next=next.filter(function(row){return !row||String(row.date)!==day||String(row.class_id)!==String(item.class_id)||!deleted.includes(String(row.student_id));});
+     rebuildAttendanceIndex();
+    }
     (item.rows||[]).forEach(function(row){
      if(!row||row.id==null)return;
-     var ix=next.findIndex(function(old){return old&&String(old.id)===String(row.id);});
+     var id=String(row.id),ix=nextIndexById.get(id);
      var local=Object.assign({},row,{_offline:true});
-     if(ix>=0)next[ix]=local;else next.push(local);
+     if(ix!==undefined)next[ix]=local;
+     else{nextIndexById.set(id,next.length);next.push(local);}
     });
    });
   }catch(e){}
-  var changed=JSON.stringify(previous)!==JSON.stringify(next);
+  // Compare by row identity, not array order. Replacing a class's rows used to move
+  // them to the end, so JSON.stringify always reported a change and rewrote the
+  // entire school snapshot even when the server data was identical.
+  function sameAttendanceRows(a,b){
+   if(a.length!==b.length)return false;
+   var byId=new Map();
+   a.forEach(function(row){if(row&&row.id!=null)byId.set(String(row.id),row);});
+   if(byId.size!==a.length)return false;
+   for(var i=0;i<b.length;i++){
+    var row=b[i];if(!row||row.id==null)return false;
+    var prior=byId.get(String(row.id));if(!prior)return false;
+    var ak=Object.keys(prior).sort(),bk=Object.keys(row).sort();
+    if(ak.length!==bk.length)return false;
+    for(var k=0;k<ak.length;k++){
+     if(ak[k]!==bk[k])return false;
+     var av=prior[ak[k]],bv=row[bk[k]];
+     if(av===bv)continue;
+     if(av&&bv&&typeof av==='object'&&typeof bv==='object'){
+      if(JSON.stringify(av)!==JSON.stringify(bv))return false;
+     }else return false;
+    }
+   }
+   return true;
+  }
+  var changed=!sameAttendanceRows(previous,next);
+  if(!changed)next=previous;
   cache.attendance=next;
   window.__dastyarAttendanceAuthoritative=true;
   if(changed){try{persistLocalSchoolCache();}catch(e){}}
