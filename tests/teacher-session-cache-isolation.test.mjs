@@ -7,7 +7,7 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 test('successful login creates a new auth-context generation for background work', () => {
   assert.match(html, /window\.__r18AuthContextGeneration=\(Number\(window\.__r18AuthContextGeneration\)\|\|0\)\+1/);
   assert.match(html, /const loginContextStillCurrent=function\(\)/);
-  assert.match(html, /if\(!loginContextStillCurrent\(\)\)return;\s*await reloadAll\(\);\s*if\(!loginContextStillCurrent\(\)\)return;/);
+  assert.match(html, /if\(!loginContextStillCurrent\(\)\)return;\s*await new Promise\(function\(resolve\)\{[\s\S]*?requestAnimationFrame\(function\(\)\{requestAnimationFrame\(resolve\);\}\);[\s\S]*?\}\);\s*if\(!loginContextStillCurrent\(\)\)return;\s*await reloadAll\(\);\s*if\(!loginContextStillCurrent\(\)\)return;/);
 });
 
 test('logout invalidates pending account work before awaiting sign-out', () => {

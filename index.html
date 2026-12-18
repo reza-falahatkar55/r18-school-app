@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261218-attendance-guard-recursion-fix-v1 -->
-<!-- release-version: 2026.12.18.104.8 -->
+<!-- release-build: 20261218-login-baseline-navigation-race-fix-v1 -->
+<!-- release-version: 2026.12.18.104.9 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.18.104.8</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.18.104.9</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -4703,6 +4703,17 @@ async function doLogin(){
   if(navigator.onLine && !networkFailed){
     (async function(){
       try{
+        if(!loginContextStillCurrent())return;
+        // go('dashboard') holds the fast-navigation guard until its second animation frame.
+        // Wait for that navigation to finish; otherwise reloadAll() silently skips the
+        // teacher-scoped baseline and leaves the previous account's class cache in place.
+        await new Promise(function(resolve){
+          if(typeof requestAnimationFrame==='function'){
+            requestAnimationFrame(function(){requestAnimationFrame(resolve);});
+          }else{
+            setTimeout(resolve,80);
+          }
+        });
         if(!loginContextStillCurrent())return;
         await reloadAll();
         if(!loginContextStillCurrent())return;
@@ -13639,7 +13650,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 #dastyar-version-tag{position:fixed;z-index:99998;bottom:8px;right:8px;background:#f3f4f6;color:#4b5563;border:1px solid #e5e7eb;border-radius:8px;padding:3px 7px;font:10px Tahoma,Arial,sans-serif;opacity:.82}
 @media print{#dastyar-update-box,#dastyar-version-tag,#dastyar-update-check{display:none!important}}
 </style>
-<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.18.104.8</div>
+<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.18.104.9</div>
 <button aria-label="بررسی به‌روزرسانی" id="dastyar-update-check" type="button">↻ بررسی به‌روزرسانی</button>
 <div aria-live="polite" id="dastyar-update-box" role="status">
 <div class="du-row"><div><strong id="dastyar-update-title">بررسی نسخه برنامه</strong><div id="dastyar-update-message">در حال بررسی…</div><ul id="dastyar-update-changes"></ul></div>
@@ -13648,8 +13659,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.18.104.8';
-    const CURRENT_BUILD = '20261218-attendance-guard-recursion-fix-v1';
+    const CURRENT_VERSION = '2026.12.18.104.9';
+    const CURRENT_BUILD = '20261218-login-baseline-navigation-race-fix-v1';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
