@@ -449,7 +449,7 @@ test('Saeedi class in experimental school uses isolated photo-safe attendance re
   const start = html.indexOf('function loadAttendanceUI(){');
   const end = html.indexOf('async function attendanceAwaitWithTimeout', start);
   const section = html.slice(start, end);
-  assert.match(section, /currentSchoolTenantId\(\)\)==='2684c2a9-4404-4850-bcee-0fa33a1d7225'&&classId==='c1الف'/);
+  assert.match(section, /String\(currentSchoolTenantId\(\)\)==='2684c2a9-4404-4850-bcee-0fa33a1d7225'&&classId==='c1الف'/);
   assert.match(section, /if\(!saeediClassSafeRender\)[\s\S]{0,150}applyStudentPhotosFromLocal/);
   assert.match(section, /saeediClassSafeRender\?Object\.assign\(\{\},s,\{photo:''\}\):s/);
   assert.match(section, /return attendanceStudentCard\(row,/);
