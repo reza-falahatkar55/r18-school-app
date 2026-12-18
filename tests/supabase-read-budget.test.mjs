@@ -108,7 +108,7 @@ test('manager attendance class refresh uses a linear merge and avoids snapshot w
   assert.match(refresh, /function sameAttendanceRows\(a,b\)/, 'compare attendance by row identity rather than array order');
   assert.match(refresh, /var changed=!sameAttendanceRows\(previous,next\)/);
   assert.match(refresh, /if\(!changed\)next=previous/, 'preserve the existing cache and skip writes when only row order changed');
-  assert.match(refresh, /if\(changed\)\{try\{persistLocalSchoolCache\(\);\}catch\(e\)\{\}\}/);
+  assert.match(refresh, /if\(changed\)\{try\{scheduleR18AttendanceSnapshotPersistence\(\);\}catch\(e\)\{\}\}/);
 });
 
 test('manager class panel reuses tenant baseline and Delta cache', () => {
