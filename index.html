@@ -20237,26 +20237,44 @@ async function applyDeltaPage(events,includeTableScoped){
   }
   var byId=Object.create(null);
   found.forEach(function(row){if(row&&row[cfg.pk]!=null)byId[String(row[cfg.pk])]=row});
+  // Build one index for the existing cache. Repeated findIndex/filter calls here
+  // made a page of Delta events quadratic in the size of the local table.
+  var cacheRows=Array.isArray(cache[cfg.key])?cache[cfg.key]:[];
+  var cacheIndexById=new Map();
+  cacheRows.forEach(function(cachedRow,index){
+   if(cachedRow&&cachedRow[cfg.pk]!=null){
+    var cacheId=String(cachedRow[cfg.pk]);
+    if(!cacheIndexById.has(cacheId))cacheIndexById.set(cacheId,index);
+   }
+  });
+  var removedCacheIds=new Set();
   for(var itemOffset=0;itemOffset<items.length;itemOffset++){
-   var item=items[itemOffset],row=byId[item.id];
+   var item=items[itemOffset],row=byId[item.id],cachedIndex=cacheIndexById.get(item.id);
    if(item.op==='DELETE'){
-    if(removeCacheRow(cfg.key,cfg.pk,item.id))changed=true;
+    if(cachedIndex!==undefined){removedCacheIds.add(item.id);cacheIndexById.delete(item.id);changed=true;}
     if(table==='sa_students')removeStudentDependents(item.id);
    }else{
     if(!row)throw new Error('Delta row is not visible for '+table+'/'+item.id+'; cursor retained for safe retry');
     if(table==='sa_documents'&&String(row.file_name||'').indexOf('__DASTYAR_DELETED__:')===0){
-     if(removeCacheRow(cfg.key,cfg.pk,item.id))changed=true;
+     if(cachedIndex!==undefined){removedCacheIds.add(item.id);cacheIndexById.delete(item.id);changed=true;}
     }else{
      if(table==='sa_students'){
-      var oldStudent=(cache.students||[]).find(function(st){return st&&String(st.id)===String(item.id);});
+      var oldStudent=cachedIndex!==undefined?cacheRows[cachedIndex]:null;
       if(String(oldStudent&&oldStudent.photo_path||'')!==String(row.photo_path||'')){if(!Array.isArray(special.sa_student_photo_paths))special.sa_student_photo_paths=[];special.sa_student_photo_paths.push(String(item.id));}
      }
-     upsertCacheRow(cfg.key,cfg.pk,row);changed=true;
+     var nextRow=cachedIndex!==undefined?Object.assign({},cacheRows[cachedIndex],row):Object.assign({},row);
+     if(cfg.key==='documents'&&cachedIndex!==undefined&&cacheRows[cachedIndex].local_archive_data_url&&!nextRow.local_archive_data_url)nextRow.local_archive_data_url=cacheRows[cachedIndex].local_archive_data_url;
+     delete nextRow._offline;delete nextRow._savedAt;
+     if(cachedIndex!==undefined)cacheRows[cachedIndex]=nextRow;
+     else{cacheIndexById.set(item.id,cacheRows.length);cacheRows.push(nextRow);}
+     changed=true;
     }
    }
    // Give scrolling, taps and navigation time to run during large delta batches.
    if(itemOffset>0&&itemOffset%40===0)await new Promise(function(resolve){setTimeout(resolve,0)});
   }
+  if(removedCacheIds.size)cacheRows=cacheRows.filter(function(cachedRow){return !cachedRow||!removedCacheIds.has(String(cachedRow[cfg.pk]));});
+  cache[cfg.key]=cacheRows;
  });
  await Promise.all(work);
  return {changed:changed,special:special,tables:Object.keys(grouped)};
