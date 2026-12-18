@@ -109,6 +109,8 @@ const context = {
   globalStatus() {},
   saveRememberedLogin() {},
   user: null,
+  r18CurrentSchoolSnapshotStoreKey(activeUser) { return activeUser && activeUser.role === 'teacher' ? '__dastyar_teacher_snapshot__' + String(activeUser.r18_account_id || activeUser.account_id || activeUser.username) : '__dastyar_full_snapshot__'; },
+  r18CurrentSchoolSnapshotLocalKey(activeUser) { return activeUser && activeUser.role === 'teacher' ? 'dastyar_teacher_snapshot_v1_' + String(activeUser.r18_account_id || activeUser.account_id || activeUser.username) : 'dastyar_school_snapshot_v1'; },
   document: {
     body: { classList: { add() {}, remove() {} } },
     getElementById() { return { classList: { add() {}, remove() {} }, textContent: '' }; }
