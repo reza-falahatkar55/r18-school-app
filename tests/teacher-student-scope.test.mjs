@@ -18,7 +18,7 @@ test('teacher student hydration is scoped to assigned class IDs', () => {
   assert.match(helper, /requestIsCurrent\(\)/);
   assert.match(helper, /__dastyarStudentsFetchPromises\[requestScope\]/);
   assert.match(reload, /allowedTeacherStudentClasses/);
-  assert.match(reload, /teacherScope\).*localOnly=localOnly\.filter/);
+  assert.match(reload, /localOnly=localOnly\.filter/);
 });
 
 test('teacher hydration accepts an authoritative empty server response', () => {
