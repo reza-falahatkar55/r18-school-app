@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>استخراج مستقل گزارش فنی دستیار مدرسه</title>
+<style>
+*{box-sizing:border-box}body{font-family:Tahoma,Arial,sans-serif;margin:0;padding:24px;background:#f1f5f9;color:#0f172a;line-height:1.9}
+main{max-width:680px;margin:32px auto;background:#fff;border:1px solid #dbeafe;border-radius:18px;padding:22px;box-shadow:0 8px 28px #0f172a12}
+h1{font-size:1.2rem;margin:0 0 12px}p{font-size:.92rem;color:#334155}
+button{border:0;border-radius:12px;padding:12px 18px;background:#1d4ed8;color:#fff;font:inherit;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.5;cursor:not-allowed}
+#status{margin-top:16px;padding:12px;border-radius:10px;background:#f8fafc;white-space:pre-wrap;font-size:.86rem}
+small{color:#64748b}
+</style>
+</head>
+<body>
+<main>
+<h1>استخراج گزارش فنی، بدون باز کردن برنامه</h1>
+<p>این صفحه مستقل از داشبورد است. گزارش‌های تشخیصی ذخیره‌شده روی همین مرورگر و همین مبدأ را می‌خواند و در یک فایل دانلود می‌کند.</p>
+<p><b>هیچ اطلاعاتی به سرور ارسال نمی‌شود.</b> این صفحه فقط حافظه محلی مرورگر را می‌خواند.</p>
+<button id="export" type="button">استخراج گزارش‌های ذخیره‌شده</button>
+<div id="status" role="status" aria-live="polite">در حال بررسی حافظه محلی…</div>
+<p><small>اگر گزارشی پیدا نشد، این صفحه را در همان مرورگر و همان پروفایلی باز کن که برنامه مدرسه در آن نصب و استفاده می‌شود.</small></p>
+</main>
+<script>
+(function(){
+ 'use strict';
+ var prefix='__r18_local_diagnostic_v1__';
+ var button=document.getElementById('export');
+ var status=document.getElementById('status');
+ function readReports(){
+  var reports=[];
+  try{
+   for(var i=0;i<localStorage.length;i++){
+    var key=localStorage.key(i);
+    if(!key||key.indexOf(prefix)!==0)continue;
+    try{
+     var value=JSON.parse(localStorage.getItem(key)||'null');
+     if(!value||!Array.isArray(value.events))continue;
+     var events=value.events.filter(function(event){return event&&typeof event==='object';});
+     if(!events.length)continue;
+     reports.push({school:String(value.school||key.slice(prefix.length)),build:String(value.build||''),events:events.slice(-250),latestAt:String(events[events.length-1].at||'')});
+    }catch(ignore){}
+   }
+  }catch(error){throw new Error('خواندن حافظه محلی ممکن نشد: '+String(error&&error.message||error));}
+  reports.sort(function(a,b){return String(b.latestAt).localeCompare(String(a.latestAt));});
+  return reports;
+ }
+ function refresh(){
+  try{
+   var reports=readReports();
+   var total=reports.reduce(function(n,r){return n+r.events.length;},0);
+   status.textContent=reports.length
+    ? 'گزارش ذخیره‌شده: '+reports.length+' مدرسه\nتعداد رویدادها: '+total+'\nآخرین ثبت: '+(reports[0].latestAt||'نامشخص')+'\n\nبا زدن دکمه، همه گزارش‌های موجود در یک فایل ذخیره می‌شوند.'
+    : 'هیچ گزارش محلی پیدا نشد. این صفحه باید در همان مرورگر/پروفایل و همان مبدأ برنامه باز شود. اگر برنامه قبلاً فرصت ثبت رویدادها را نداشته باشد، ممکن است گزارشی موجود نباشد.';
+   button.disabled=!reports.length;
+  }catch(error){status.textContent=String(error&&error.message||error);button.disabled=true;}
+ }
+ button.addEventListener('click',function(){
+  try{
+   var reports=readReports();
+   if(!reports.length){refresh();return;}
+   var payload={product:'دستیار مدرسه و معلم',exportedAt:new Date().toISOString(),source:'standalone-local-exporter',networkUpload:false,schoolCount:reports.length,totalEvents:reports.reduce(function(n,r){return n+r.events.length;},0),reports:reports};
+   var blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json;charset=utf-8'});
+   var url=URL.createObjectURL(blob),a=document.createElement('a');
+   a.href=url;a.download='r18-diagnostics-all-schools-'+Date.now()+'.json';
+   document.body.appendChild(a);a.click();a.remove();
+   setTimeout(function(){URL.revokeObjectURL(url);},15000);
+   status.textContent='فایل گزارش ساخته شد. ارسال خودکار انجام نشده است.';
+  }catch(error){status.textContent='استخراج ناموفق بود: '+String(error&&error.message||error);}
+ });
+ refresh();
+})();
+</script>
+</body>
+</html>
