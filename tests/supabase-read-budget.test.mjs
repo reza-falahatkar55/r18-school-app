@@ -66,6 +66,25 @@ test('manager class/date changes never wait for global Delta and refresh only th
   assert.match(classSwitch, /reloadDastyarTables\(\['sa_attendance'\]\)/, 'retain the existing attendance-only fallback');
 });
 
+test('global delta processing yields to the browser during large batches', () => {
+  const start = html.indexOf('async function applyDeltaPage(events,includeTableScoped)');
+  const end = html.indexOf('async function fetchAuthorizedDeltaPage(after)', start);
+  assert.ok(start >= 0 && end > start, 'global delta page processor must exist');
+  const apply = html.slice(start, end);
+  assert.match(apply, /itemOffset%40===0/, 'large row batches must yield to the browser');
+  assert.match(apply, /setTimeout\(resolve,0\)|setTimeout\(resolve,\s*0\)/, 'row processing must yield to the event loop');
+  const syncStart = html.indexOf('async function syncDelta()');
+  const syncEnd = html.indexOf('window.__dastyarDeltaSyncNow=syncDelta;', syncStart);
+  assert.ok(syncStart >= 0 && syncEnd > syncStart, 'legacy delta sync must exist');
+  const sync = html.slice(syncStart, syncEnd);
+  assert.match(sync, /Incremental sync backlog exceeds safe page limit'[\s\S]*?setTimeout\(resolve,0\)/, 'legacy delta pages must yield between pages');
+  const scopedStart = html.indexOf('async function syncR18TableScopedDelta()');
+  const scopedEnd = html.indexOf('var r18LegacySyncDelta=syncDelta;', scopedStart);
+  assert.ok(scopedStart >= 0 && scopedEnd > scopedStart, 'table-scoped delta sync must exist');
+  const scoped = html.slice(scopedStart, scopedEnd);
+  assert.match(scoped, /if\(page===39\)throw new Error\([^;]+;[\s\S]*?setTimeout\(resolve,0\)/, 'table-scoped delta pages must yield between pages');
+});
+
 test('manager attendance class refresh uses a linear merge and avoids snapshot writes for order-only changes', () => {
   const start = html.indexOf('async function refreshManagerAttendanceFromServer(');
   const end = html.indexOf('\n}\n\n(function setupDashboardLiveRefresh', start);
