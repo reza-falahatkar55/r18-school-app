@@ -136,7 +136,7 @@ test('a late dashboard attendance response from teacher A cannot overwrite teach
     console
   };
   vm.createContext(context);
-  vm.runInContext(source + '\\nthis.runRefresh=refreshTodayAttendanceFromServer;', context);
+  vm.runInContext(source + '\nthis.runRefresh=refreshTodayAttendanceFromServer;', context);
   const requestA = context.runRefresh();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(pending.length, 1, 'teacher A should start its own request');
