@@ -360,3 +360,24 @@ test('full reload and active-section refresh discard responses if tenant changed
   assert.match(active, /var refreshTenantId=String\(currentSchoolTenantId\(\)\|\|''\)/);
   assert.match(active, /String\(currentSchoolTenantId\(\)\|\|''\)!==refreshTenantId\)return false/);
 });
+
+
+test('late manager attendance refresh never redraws or invalidates a different selected class/date', () => {
+  const start = html.indexOf('async function refreshManagerAttendanceFromServer(');
+  const end = html.indexOf('(function setupDashboardLiveRefresh()', start);
+  const manager = html.slice(start, end);
+  assert.match(manager, /pageId==='attendance'&&typeof loadAttendance==='function'/);
+  assert.match(manager, /document\.getElementById\('at-class'\)[\s\S]{0,180}===classId/);
+  assert.match(manager, /document\.getElementById\('at-date'\)[\s\S]{0,180}===day/);
+  assert.doesNotMatch(manager, /if\(isAttendancePage&&typeof loadAttendance/);
+});
+
+test('active-section attendance refresh redraws only the same class and date it queried', () => {
+  const start = html.indexOf('async function refreshDastyarActiveSection(');
+  const end = html.indexOf('async function reloadDastyarTables(', start);
+  const active = html.slice(start, end);
+  assert.match(active, /var attendanceClassAtStart=/);
+  assert.match(active, /var cl=attendanceClassAtStart,dt=attendanceDateAtStart/);
+  assert.match(active, /pageId==='attendance'&&attendanceClassAtStart===String/);
+  assert.match(active, /attendanceDateAtStart===String/);
+});
