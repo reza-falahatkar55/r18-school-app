@@ -8065,8 +8065,9 @@ function r18AttendanceLoadIsCurrent(sequence,tenantId,classId,date){
  try{if(String(currentSchoolTenantId()||'')!==tenantId)return false;}catch(e){return false;}
  var selectedClass=String(document.getElementById('at-class')?.value||'');
  var selectedDate=String(document.getElementById('at-date')?.value||today());
- var page=document.getElementById('page-attendance');
- return !!page&&page.classList.contains('on')&&selectedClass===classId&&selectedDate===date;
+ var page=document.querySelector('.page.on');
+ var pageId=page?String(page.id||'').replace(/^page-/,''):'';
+ return (pageId==='attendance'||pageId==='absentees')&&selectedClass===classId&&selectedDate===date;
 }
 async function loadAttendance(skipServerReload){
   const loadSequence=++__r18AttendanceLoadSequence;
