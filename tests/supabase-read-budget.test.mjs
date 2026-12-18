@@ -67,7 +67,7 @@ test('manager class/date changes never wait for global Delta and refresh only th
 });
 
 test('global delta processing yields to the browser during large batches', () => {
-  const start = html.indexOf('async function applyDeltaPage(events,includeTableScoped)');
+  const start = html.indexOf('async function applyDeltaPage(events,includeTableScoped,context)');
   const end = html.indexOf('async function fetchAuthorizedDeltaPage(after)', start);
   assert.ok(start >= 0 && end > start, 'global delta page processor must exist');
   const apply = html.slice(start, end);
@@ -87,7 +87,7 @@ test('global delta processing yields to the browser during large batches', () =>
 
 
 test('Delta cache application indexes each affected table once instead of rescanning it per event', () => {
-  const start = html.indexOf('async function applyDeltaPage(events,includeTableScoped)');
+  const start = html.indexOf('async function applyDeltaPage(events,includeTableScoped,context)');
   const end = html.indexOf('var deltaUiTimer=null;', start);
   assert.ok(start >= 0 && end > start, 'Delta page processor must exist');
   const apply = html.slice(start, end);
@@ -124,7 +124,7 @@ test('manager class panel reuses tenant baseline and Delta cache', () => {
 });
 
 test('Delta keeps its cursor safe when a changed row cannot be read', () => {
-  const start = html.indexOf('async function applyDeltaPage(events,includeTableScoped)');
+  const start = html.indexOf('async function applyDeltaPage(events,includeTableScoped,context)');
   const end = html.indexOf('async function fetchAuthorizedDeltaPage(after)', start);
   assert.ok(start !== -1 && end > start);
   const delta = html.slice(start, end);
@@ -159,7 +159,7 @@ test('successful full photo-list metadata is reused for 30 minutes while targete
 
 
 test('teacher Delta sync never selects other teachers user rows outside the self-only RLS policy', () => {
-  const start = html.indexOf('async function applyDeltaPage(events,includeTableScoped)');
+  const start = html.indexOf('async function applyDeltaPage(events,includeTableScoped,context)');
   const gate = html.indexOf("if(table==='sa_users'&&user&&user.role==='teacher')", start);
   const ids = html.indexOf('var ids=items.filter', gate);
   assert.ok(start >= 0 && gate > start && ids > gate);
@@ -172,7 +172,7 @@ test('teacher Delta sync never selects other teachers user rows outside the self
 
 test('Delta sa_users reads only the same safe profile columns used by the login baseline', () => {
   assert.match(html, /sa_users:\{key:'users',pk:'id',select:'tenant_id,id,username,full_name,role,class_ids'\}/);
-  const start = html.indexOf('async function applyDeltaPage(events,includeTableScoped)');
+  const start = html.indexOf('async function applyDeltaPage(events,includeTableScoped,context)');
   const query = html.indexOf("sb.from(table).select(cfg.select||'*').in(cfg.pk,batch)", start);
   assert.ok(start >= 0 && query > start, 'Delta fetch must honor the per-table safe projection');
 });
@@ -240,7 +240,7 @@ test('per-table watermark is captured before baseline and legacy global Delta ca
   const watermark = html.indexOf("await ensureR18TableWatermarks()", wrapper);
   const cursor = html.indexOf("var cursorPresent=", watermark);
   assert.ok(wrapper >= 0 && watermark > wrapper && cursor > watermark, 'watermark must be established before baseline or delta');
-  const applyStart = html.indexOf('async function applyDeltaPage(events,includeTableScoped)');
+  const applyStart = html.indexOf('async function applyDeltaPage(events,includeTableScoped,context)');
   const filter = html.indexOf('if(!includeTableScoped&&tableScopedNames.indexOf(table)>=0)return;', applyStart);
   assert.ok(applyStart >= 0 && filter > applyStart, 'legacy global Delta must leave deferred tables for their own cursors');
   assert.match(html, /var R18_TABLE_STATE_KEY='dastyar_table_sync_state_v1'/);
@@ -270,11 +270,11 @@ test('table-scoped RPC renews expired sync tokens before retrying', () => {
 });
 
 test('new per-table state always starts from a fresh watermark, never an old global cursor', () => {
-  const start = html.indexOf('async function ensureR18TableWatermarks()');
+  const start = html.indexOf('async function ensureR18TableWatermarks(context)');
   const end = html.indexOf('async function syncR18TableScopedDelta()', start);
   assert.ok(start >= 0 && end > start);
   const section = html.slice(start, end);
-  assert.match(section, /r18TableSyncRpc\('get_sa_sync_table_watermarks',\{\}\)/);
+  assert.match(section, /r18TableSyncRpc\('get_sa_sync_table_watermarks',\{\},context\)/);
   assert.doesNotMatch(section, /legacyCursor|CURSOR_KEY/);
   assert.match(section, /hydrated=\[\]/);
 });
