@@ -432,14 +432,14 @@ test('active-section attendance refresh redraws only the same class and date it 
 
 test('attendance class switch does not recursively render or rebuild dashboard', () => {
   const start = html.indexOf('async function refreshManagerAttendanceFromServer(');
-  const end = html.indexOf('\\n}\\n\\n(function setupDashboardLiveRefresh', start);
+  const end = html.indexOf('\n}\n\n(function setupDashboardLiveRefresh', start);
   assert.ok(start >= 0 && end > start);
   const refresh = html.slice(start, end);
   assert.match(refresh, /callerWillRenderAttendance/);
-  assert.match(refresh, /if\\(pageId!=='attendance'&&pageId!=='absentees'\\)/);
-  assert.match(refresh, /if\\(!callerWillRenderAttendance&&pageId==='attendance'/);
+  assert.match(refresh, /if\(pageId!=='attendance'&&pageId!=='absentees'\)/);
+  assert.match(refresh, /if\(!callerWillRenderAttendance&&pageId==='attendance'/);
   const loadStart = html.indexOf('async function loadAttendance(skipServerReload)');
   const loadEnd = html.indexOf('function setAtt(', loadStart);
   const load = html.slice(loadStart, loadEnd);
-  assert.match(load, /refreshManagerAttendanceFromServer\\(date,classId,false,true\\)/);
+  assert.match(load, /refreshManagerAttendanceFromServer\(date,classId,false,true\)/);
 });
