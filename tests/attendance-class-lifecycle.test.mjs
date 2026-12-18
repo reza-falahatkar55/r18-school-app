@@ -72,7 +72,7 @@ test('a late attendance response cannot commit after switching class or leaving 
 
 test('navigation guard is always released when a page renderer throws', () => {
   const goStart = html.indexOf('function go(p){');
-  const goEnd = html.indexOf('\\nvar __dastyarLiveSyncTimer', goStart);
+  const goEnd = html.indexOf('var __dastyarLiveSyncTimer', goStart);
   assert.ok(goStart >= 0 && goEnd > goStart);
   const go = html.slice(goStart, goEnd);
   const guardStart = go.indexOf('window.__dastyarFastNavigation=true;');
