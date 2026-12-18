@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261218-class-school-switch-stability-v98 -->
-<!-- release-version: 2026.12.18.98 -->
+<!-- release-build: 20261218-attendance-stale-redraw-guard-v99 -->
+<!-- release-version: 2026.12.18.99 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.18.98</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.18.99</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -5070,7 +5070,8 @@ async function refreshDastyarActiveSection(force,requestedTables){
  __dastyarLiveSyncBusy=true;__dastyarLiveSyncAt=Date.now();
  try{
   if(window.DastyarOffline&&typeof DastyarOffline.pending==='function'){var q=await DastyarOffline.pending();if(Array.isArray(q)&&q.length)return false;}
-  var req=(needStudents?[sb.from('sa_students').select('*')]:[]).concat(tables.map(function(t){if(t==='sa_attendance'||t==='sa_attendance_all'){var cl=String((document.getElementById('at-class')||{}).value||''),dt=String((document.getElementById('at-date')||{}).value||today());var q=sb.from('sa_attendance').select('*');if(pageId==='attendance'&&cl)q=q.eq('class_id',cl);if(t==='sa_attendance'&&pageId==='attendance'&&dt)q=q.eq('date',dt);return q;}return sb.from(t).select('*');}));
+  var attendanceClassAtStart=String((document.getElementById('at-class')||{}).value||''),attendanceDateAtStart=String((document.getElementById('at-date')||{}).value||today());
+  var req=(needStudents?[sb.from('sa_students').select('*')]:[]).concat(tables.map(function(t){if(t==='sa_attendance'||t==='sa_attendance_all'){var cl=attendanceClassAtStart,dt=attendanceDateAtStart;var q=sb.from('sa_attendance').select('*');if(pageId==='attendance'&&cl)q=q.eq('class_id',cl);if(t==='sa_attendance'&&pageId==='attendance'&&dt)q=q.eq('date',dt);return q;}return sb.from(t).select('*');}));
   var res=await Promise.all(req),offset=needStudents?1:0;
   if(String(currentSchoolTenantId()||'')!==refreshTenantId)return false;
   if(needStudents&&(!res[0]||res[0].error||!Array.isArray(res[0].data)))return false;
@@ -5092,7 +5093,7 @@ async function refreshDastyarActiveSection(force,requestedTables){
   }
   if(!changed)return true;try{persistLocalSchoolCache();}catch(e){}try{if(window.DastyarOffline&&DastyarOffline.saveSnapshot)await DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache)));}catch(e){}
   var active=document.querySelector('.page.on');if(!active||active.id.replace(/^page-/,'')!==pageId)return;
-  try{if(pageId==='dashboard')refreshDash();else if(pageId==='students'||pageId==='studentdata')renderStudents();else if(pageId==='studentfile')searchStudentFile();else if(pageId==='attendance')loadAttendance(true);else if(pageId==='discipline'){fillDisciplineStudents();renderDisciplineList();}else if(pageId==='activity')loadActivities(true);else if(pageId==='evaluation')loadEvals(true);else if(pageId==='finance'){fillFinanceStudents();renderFinance();}else if(pageId==='absentees')loadAbsenteesReport(true);else if(pageId==='report')renderReportStudentsList();else if(pageId==='charts'){loadChartStudents();renderChartView();}else if(pageId==='teacherreport'&&typeof initTeacherReportPage==='function')initTeacherReportPage();else if(pageId==='monthlyreport'&&typeof initMonthlyReportPage==='function')initMonthlyReportPage();}catch(e){console.warn('به‌روزرسانی زنده صفحه ناموفق بود',e);}
+  try{if(pageId==='dashboard')refreshDash();else if(pageId==='students'||pageId==='studentdata')renderStudents();else if(pageId==='studentfile')searchStudentFile();else if(pageId==='attendance'&&attendanceClassAtStart===String((document.getElementById('at-class')||{}).value||'')&&attendanceDateAtStart===String((document.getElementById('at-date')||{}).value||today()))loadAttendance(true);else if(pageId==='discipline'){fillDisciplineStudents();renderDisciplineList();}else if(pageId==='activity')loadActivities(true);else if(pageId==='evaluation')loadEvals(true);else if(pageId==='finance'){fillFinanceStudents();renderFinance();}else if(pageId==='absentees')loadAbsenteesReport(true);else if(pageId==='report')renderReportStudentsList();else if(pageId==='charts'){loadChartStudents();renderChartView();}else if(pageId==='teacherreport'&&typeof initTeacherReportPage==='function')initTeacherReportPage();else if(pageId==='monthlyreport'&&typeof initMonthlyReportPage==='function')initMonthlyReportPage();}catch(e){console.warn('به‌روزرسانی زنده صفحه ناموفق بود',e);}
   return true;
  }catch(e){console.warn('همگام‌سازی زنده با سرور ناموفق بود',e);return false;}finally{__dastyarLiveSyncBusy=false;}
 }
@@ -6263,7 +6264,10 @@ async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId
   window.__dastyarAttendanceAuthoritative=true;
   if(changed){try{persistLocalSchoolCache();}catch(e){}}
   try{if(typeof refreshDash==='function')refreshDash();}catch(e){}
-  if(isAttendancePage&&typeof loadAttendance==='function')await loadAttendance(true);
+  // A response for an old class/date may update its own cache rows, but must never redraw or invalidate the newly selected class.
+  if(pageId==='attendance'&&typeof loadAttendance==='function'&&
+     String((document.getElementById('at-class')||{}).value||'')===classId&&
+     String((document.getElementById('at-date')||{}).value||today())===day)await loadAttendance(true);
   return true;
  })();
  __dastyarManagerAttendanceRefreshPromises[refreshKey]=task;
@@ -13399,8 +13403,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.18.98';
-    const CURRENT_BUILD = '20261218-class-school-switch-stability-v98';
+    const CURRENT_VERSION = '2026.12.18.99';
+    const CURRENT_BUILD = '20261218-attendance-stale-redraw-guard-v99';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
