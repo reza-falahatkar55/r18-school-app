@@ -36,7 +36,7 @@ test('diagnostic report is local-only, bounded, and redacts credentials', () => 
 });
 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
-  assert.equal(metadata.version, '2026.12.18.104.15');
+  assert.equal(metadata.version, '2026.12.18.104.16');
   assert.equal(metadata.build, '20261218-revert-unsafe-teacher-cache-mutation-v1');
   assert.match(html, /release-version: 2026\.12\.18\.104\.16/);
   assert.match(html, /release-build: 20261218-revert-unsafe-teacher-cache-mutation-v1/);
