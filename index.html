@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261217-weekly-and-manager-class-read-dedupe-v97 -->
-<!-- release-version: 2026.12.17.97 -->
+<!-- release-build: 20261218-class-school-switch-stability-v98 -->
+<!-- release-version: 2026.12.18.98 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.17.97</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.18.98</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -3897,6 +3897,7 @@ async function reloadAll(){
       teacherClassIds.length?sb.from('sa_classes').select('*').in('id',teacherClassIds).order('grade'):Promise.resolve({data:null,error:{message:'Teacher class scope is unavailable.'}}),
       teacherClassIds.length?sb.from('sa_students').select('*').in('class_id',teacherClassIds):Promise.resolve({data:null,error:{message:'Teacher class scope is unavailable.'}})
     ]);
+    if(String(currentSchoolTenantId()||'')!==fullReloadTenantId)return false;
     c=classResult;s=studentResult;
     var studentIds=Array.isArray(s&&s.data)?s.data.map(function(row){return row&&row.id!=null?String(row.id):'';}).filter(Boolean):[];
     function classRows(table,order){
@@ -3937,6 +3938,8 @@ async function reloadAll(){
   }
   if(a&&!a.error&&Array.isArray(a.data)) window.__dastyarAttendanceAuthoritative=true;
   const previous={users:cache.users,classes:cache.classes,students:cache.students,attendance:cache.attendance,scores:cache.scores,competencies:cache.competencies,activities:cache.activities,evaluations:cache.evaluations,discipline:cache.discipline,finance:cache.finance,parent_contacts:cache.parent_contacts,student_guidance:cache.student_guidance};
+  // A school/session switch during network reads must never merge the old response into the new tenant cache.
+  if(String(currentSchoolTenantId()||'')!==fullReloadTenantId)return false;
   const results=[u,c,s,a,sc,co,ac,ev,di,fi,sg];
   window.__dastyarLastFullReloadServerSuccess=!!(u&&!u.error&&c&&!c.error&&s&&!s.error&&a&&!a.error);
   window.__dastyarLastFullReloadTenantId=window.__dastyarLastFullReloadServerSuccess&&String(currentSchoolTenantId()||'')===fullReloadTenantId?fullReloadTenantId:'';
@@ -5060,7 +5063,7 @@ async function refreshDastyarActiveSection(force,requestedTables){
  if(__dastyarLiveSyncBusy||!user||!sb||!navigator.onLine||window.isOffline||document.visibilityState!=='visible')return false;
  if(!force&&!Array.isArray(requestedTables)&&__dastyarRealtimeSubscribed&&window.__dastyarDeltaSyncReady&&!(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen())){queueDastyarMinimalRealtimeSync();return true;}
  if(!force&&Date.now()-__dastyarLiveSyncAt<5500)return false;
- var page=document.querySelector('.page.on');if(!page)return false;var pageId=String(page.id||'').replace(/^page-/,'');var tables=[];
+ var page=document.querySelector('.page.on');if(!page)return false;var refreshTenantId=String(currentSchoolTenantId()||'');var pageId=String(page.id||'').replace(/^page-/,'');var tables=[];
  if(pageId==='dashboard')tables=['sa_activities'];else if(pageId==='attendance'||pageId==='absentees')tables=['sa_attendance'];else if(pageId==='discipline')tables=['sa_discipline'];else if(pageId==='activity')tables=['sa_activities'];else if(pageId==='evaluation')tables=['sa_evaluations','sa_activities'];else if(pageId==='finance')tables=['sa_finance'];else if(pageId==='report'||pageId==='charts')tables=['sa_scores','sa_competencies','sa_evaluations','sa_activities'];else if(pageId==='studentfile'||pageId==='teacherreport'||pageId==='monthlyreport')tables=['sa_attendance','sa_scores','sa_competencies','sa_activities','sa_evaluations','sa_discipline','sa_finance','sa_student_guidance'];else if(pageId!=='students'&&pageId!=='studentdata'&&!Array.isArray(requestedTables))return false;
  if(Array.isArray(requestedTables)){var allowedRefreshTables=['sa_attendance','sa_attendance_all','sa_scores','sa_competencies','sa_activities','sa_evaluations','sa_discipline','sa_finance','sa_student_guidance','sa_students','sa_classes'];tables=requestedTables.filter(function(t,i,a){return allowedRefreshTables.indexOf(t)>=0&&t!=='sa_students'&&a.indexOf(t)===i;});}
  var needStudents=pageId==='students'||pageId==='studentdata'||(Array.isArray(requestedTables)&&requestedTables.indexOf('sa_students')>=0);
@@ -5069,6 +5072,7 @@ async function refreshDastyarActiveSection(force,requestedTables){
   if(window.DastyarOffline&&typeof DastyarOffline.pending==='function'){var q=await DastyarOffline.pending();if(Array.isArray(q)&&q.length)return false;}
   var req=(needStudents?[sb.from('sa_students').select('*')]:[]).concat(tables.map(function(t){if(t==='sa_attendance'||t==='sa_attendance_all'){var cl=String((document.getElementById('at-class')||{}).value||''),dt=String((document.getElementById('at-date')||{}).value||today());var q=sb.from('sa_attendance').select('*');if(pageId==='attendance'&&cl)q=q.eq('class_id',cl);if(t==='sa_attendance'&&pageId==='attendance'&&dt)q=q.eq('date',dt);return q;}return sb.from(t).select('*');}));
   var res=await Promise.all(req),offset=needStudents?1:0;
+  if(String(currentSchoolTenantId()||'')!==refreshTenantId)return false;
   if(needStudents&&(!res[0]||res[0].error||!Array.isArray(res[0].data)))return false;
   var changed=false;
   if(needStudents){
@@ -6199,7 +6203,7 @@ async function refreshTodayAttendanceFromServer(){
 }
 
 // به‌روزرسانی هدفمند حضور و غیاب مدیر: فقط تاریخِ داشبورد یا تاریخ/کلاسِ باز را از سرور می‌خواند.
-var __dastyarManagerAttendanceRefreshPromise=null;
+var __dastyarManagerAttendanceRefreshPromises=Object.create(null);
 async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId,forceServerRefresh){
  if(!user||(user.role!=='admin'&&user.role!=='manager')||!sb||!navigator.onLine||window.isOffline)return false;
  // The initial full baseline already contains attendance. Do not race it with a second REST read.
@@ -6213,17 +6217,19 @@ async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId
   try{var classBox=document.getElementById('attendance-class-list');if(classBox&&classBox.style.display==='block'&&typeof renderAttendanceClassList==='function')renderAttendanceClassList();}catch(e){}
   return true;
  }
- if(__dastyarManagerAttendanceRefreshPromise)return __dastyarManagerAttendanceRefreshPromise;
+ var page=document.querySelector('.page.on');
+ var pageId=page?String(page.id||'').replace(/^page-/,''):'';
+ var isAttendancePage=pageId==='attendance'||pageId==='absentees';
+ var day=String(requestedDate!=null?requestedDate:(isAttendancePage?((document.getElementById('at-date')||{}).value||today()):today()));
+ var classId=String(requestedClassId!=null?requestedClassId:(isAttendancePage?((document.getElementById('at-class')||{}).value||''):''));
+ var tenantId=currentSchoolTenantId();
+ var refreshKey=[tenantId,day,classId].join('|');
+ if(__dastyarManagerAttendanceRefreshPromises[refreshKey])return __dastyarManagerAttendanceRefreshPromises[refreshKey];
  var task=(async function(){
-  var page=document.querySelector('.page.on');
-  var pageId=page?String(page.id||'').replace(/^page-/,''):'';
-  var isAttendancePage=pageId==='attendance'||pageId==='absentees';
-  var day=String(requestedDate!=null?requestedDate:(isAttendancePage?((document.getElementById('at-date')||{}).value||today()):today()));
-  var classId=String(requestedClassId!=null?requestedClassId:(isAttendancePage?((document.getElementById('at-class')||{}).value||''):''));
-  var tenantId=currentSchoolTenantId();
   var query=sb.from('sa_attendance').select('*').eq('tenant_id',tenantId).eq('date',day);
   if(classId)query=query.eq('class_id',classId);
   var response=await query;
+  if(String(currentSchoolTenantId()||'')!==tenantId)return false;
   if(!response||response.error||!Array.isArray(response.data))throw new Error(response&&response.error&&response.error.message||'دریافت حضور و غیاب از سرور ناموفق بود');
   var previous=Array.isArray(cache.attendance)?cache.attendance:[];
   var next=previous.filter(function(row){
@@ -6260,8 +6266,8 @@ async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId
   if(isAttendancePage&&typeof loadAttendance==='function')await loadAttendance(true);
   return true;
  })();
- __dastyarManagerAttendanceRefreshPromise=task;
- try{return await task;}finally{if(__dastyarManagerAttendanceRefreshPromise===task)__dastyarManagerAttendanceRefreshPromise=null;}
+ __dastyarManagerAttendanceRefreshPromises[refreshKey]=task;
+ try{return await task;}finally{if(__dastyarManagerAttendanceRefreshPromises[refreshKey]===task)delete __dastyarManagerAttendanceRefreshPromises[refreshKey];}
 }
 
 (function setupDashboardLiveRefresh(){
@@ -8053,7 +8059,18 @@ async function deleteAttendanceRecord(id){
    else toast('رکورد از این دستگاه حذف شد'+(serverMsg?('؛ سرور: '+serverMsg):''));
  }catch(e){toast('حذف انجام نشد: '+(e&&e.message||e));}
 }
+var __r18AttendanceLoadSequence=0;
+function r18AttendanceLoadIsCurrent(sequence,tenantId,classId,date){
+ if(sequence!==__r18AttendanceLoadSequence)return false;
+ try{if(String(currentSchoolTenantId()||'')!==tenantId)return false;}catch(e){return false;}
+ var selectedClass=String(document.getElementById('at-class')?.value||'');
+ var selectedDate=String(document.getElementById('at-date')?.value||today());
+ var page=document.getElementById('page-attendance');
+ return !!page&&page.classList.contains('on')&&selectedClass===classId&&selectedDate===date;
+}
 async function loadAttendance(skipServerReload){
+  const loadSequence=++__r18AttendanceLoadSequence;
+  const loadTenantId=String(currentSchoolTenantId()||'');
   const classId=String(document.getElementById('at-class')?.value||'');
   const date=String(document.getElementById('at-date')?.value||today());
   const box=document.getElementById('alist');
@@ -8069,6 +8086,8 @@ async function loadAttendance(skipServerReload){
         await reloadDastyarTables(['sa_attendance']);
       }
     }
+    // Ignore late responses from a previously selected class/date or school.
+    if(!r18AttendanceLoadIsCurrent(loadSequence,loadTenantId,classId,date))return;
     const students=(cache.students||[]).filter(s=>String(s.class_id)===classId);
     attState={};
     // خانه‌ها خالی می‌مانند تا معلم «همه حاضر» بزند یا وضعیت را تک‌به‌تک انتخاب کند.
@@ -8091,6 +8110,7 @@ async function loadAttendance(skipServerReload){
     if(!students.length){if(box)box.innerHTML='<div class="empty">دانش‌آموزی در این کلاس نیست</div>';return;}
     loadAttendanceUI();
   }catch(error){
+    if(!r18AttendanceLoadIsCurrent(loadSequence,loadTenantId,classId,date))return;
     console.error('loadAttendance failed',error);
     if(box)box.innerHTML='<div class="empty">بارگذاری حضور و غیاب ناموفق بود: '+escHtml(error&&error.message||String(error))+'</div>';
     toast('خطا در دریافت حضور و غیاب: '+(error&&error.message||String(error)));
@@ -13081,6 +13101,7 @@ async function loadWeeklySchedules(force){
   var weeklyRefreshConfirmed=true;
   try{
    const result=await sb.from('sa_weekly_schedules').select('*').in('class_id',classIds);
+   if(String(currentSchoolTenantId()||'')!==weeklyLoadTenantId)return;
    if(!result||result.error||!Array.isArray(result.data)){console.warn('دریافت برنامه هفتگی ناموفق بود',result&&result.error);return;}
    let serverRows=result.data.slice();
    const localRows=localRead(weeklyKey());
@@ -13377,8 +13398,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.17.97';
-    const CURRENT_BUILD = '20261217-weekly-and-manager-class-read-dedupe-v97';
+    const CURRENT_VERSION = '2026.12.18.98';
+    const CURRENT_BUILD = '20261218-class-school-switch-stability-v98';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
