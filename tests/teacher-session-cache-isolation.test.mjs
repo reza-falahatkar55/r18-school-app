@@ -4,10 +4,17 @@ import { readFileSync } from 'node:fs';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
-test('successful login creates a new auth-context generation for background work', () => {
+test('successful login creates a new auth-context generation and waits for dashboard navigation before baseline reload', () => {
   assert.match(html, /window\.__r18AuthContextGeneration=\(Number\(window\.__r18AuthContextGeneration\)\|\|0\)\+1/);
   assert.match(html, /const loginContextStillCurrent=function\(\)/);
-  assert.match(html, /if\(!loginContextStillCurrent\(\)\)return;\s*await new Promise\(function\(resolve\)\{[\s\S]*?requestAnimationFrame\(function\(\)\{requestAnimationFrame\(resolve\);\}\);[\s\S]*?\}\);\s*if\(!loginContextStillCurrent\(\)\)return;\s*await reloadAll\(\);\s*if\(!loginContextStillCurrent\(\)\)return;/);
+  const loginContextStart = html.indexOf('const loginContextStillCurrent=function()');
+  const navigationWaitStart = html.indexOf('await new Promise(function(resolve){', loginContextStart);
+  const reloadStart = html.indexOf('await reloadAll();', navigationWaitStart);
+  assert.ok(loginContextStart >= 0 && navigationWaitStart > loginContextStart && reloadStart > navigationWaitStart);
+  const waitBlock = html.slice(navigationWaitStart, reloadStart);
+  assert.match(waitBlock, /requestAnimationFrame\(function\(\)\{requestAnimationFrame\(resolve\);\}\);/);
+  assert.match(waitBlock, /setTimeout\(resolve,80\)/);
+  assert.match(html.slice(reloadStart, reloadStart + 180), /await reloadAll\(\);\s*if\(!loginContextStillCurrent\(\)\)return;/);
 });
 
 test('logout invalidates pending account work before awaiting sign-out', () => {
