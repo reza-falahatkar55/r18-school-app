@@ -166,3 +166,18 @@ test('a late dashboard attendance response from teacher A cannot overwrite teach
   assert.ok(context.cache.attendance.some(row => row.id === 'attendance-b'));
   assert.equal(dashboardRefreshes, 1, 'stale teacher A response must not redraw teacher B dashboard');
 });
+
+
+test('teacher-scoped reload never treats another teacher class roster as deleted students', () => {
+  const start = html.indexOf('async function reloadAll(){');
+  const end = html.indexOf('function setRole(', start);
+  assert.ok(start >= 0 && end > start);
+  const reload = html.slice(start, end);
+  const guard = reload.indexOf('if(!teacherScope){');
+  const oldIds = reload.indexOf('var oldStudentIds=new Set((previous.students||[])');
+  const tombstone = reload.indexOf("localStorage.setItem('dastyar_deleted_student_ids_v1'");
+  assert.ok(guard >= 0 && oldIds > guard && tombstone > oldIds,
+    'global deletion tombstones must only be calculated for a full-school roster');
+  assert.match(reload.slice(guard, reload.indexOf('try{\n      let localOnly', guard)),
+    /if\(!teacherScope\)[\s\S]*?oldStudentIds[\s\S]*?serverStudentIds[\s\S]*?dastyar_deleted_student_ids_v1/);
+});
