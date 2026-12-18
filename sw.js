@@ -4,7 +4,7 @@ var DASTYAR_NATIVE_IDB_OPEN = self.indexedDB && self.indexedDB.open.bind(self.in
 var DASTYAR_CONFIG = self.DASTYAR_SCHOOL_CONFIG_API.activate();
 var SCHOOL_ID = DASTYAR_CONFIG.school.id;
 var CACHE_PREFIX = 'dastyar-shell-' + SCHOOL_ID + '-';
-var CACHE = CACHE_PREFIX + 'v83';
+var CACHE = CACHE_PREFIX + 'v84';
 var BASE = DASTYAR_CONFIG.deployment.basePath;
 
 
@@ -125,6 +125,19 @@ async function handleSharedInboxPost(request) {
   var redirectUrl = new URL(BASE + '?shared=1', self.location.origin);
   redirectUrl.searchParams.set('source', 'pwa');
   redirectUrl.searchParams.set('school', tenantKey);
+  // Preserve only the public tenant context supplied by this school's verified manifest.
+  var contextId = String(requestUrl.searchParams.get('r18_tenant_id') || '');
+  var contextKey = String(requestUrl.searchParams.get('r18_tenant_key') || '').trim().toLowerCase();
+  var contextName = String(requestUrl.searchParams.get('r18_tenant_name') || '');
+  if (requestUrl.searchParams.get('r18_tenant_context') === '1' &&
+      contextKey === tenantKey &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(contextId) &&
+      contextName.trim().length >= 2 && contextName.length <= 120) {
+    redirectUrl.searchParams.set('r18_tenant_context', '1');
+    redirectUrl.searchParams.set('r18_tenant_id', contextId);
+    redirectUrl.searchParams.set('r18_tenant_key', contextKey);
+    redirectUrl.searchParams.set('r18_tenant_name', contextName);
+  }
   return Response.redirect(redirectUrl.href, 303);
 }
 
