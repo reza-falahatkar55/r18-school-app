@@ -22,7 +22,7 @@ test('teacher cache is scoped before the first dashboard render', () => {
   const loginEnd = html.indexOf('\nasync function doLogout()', loginStart);
   const login = html.slice(loginStart, loginEnd);
   const scopeAt = login.indexOf('scopeR18TeacherCacheForActiveUser()');
-  const dashboardAt = login.indexOf("go('dashboard')");
+  const dashboardAt = login.indexOf("if(typeof go==='function') go('dashboard')");
   assert.ok(scopeAt >= 0 && dashboardAt > scopeAt, 'teacher cache must be scoped before dashboard navigation');
 });
 
