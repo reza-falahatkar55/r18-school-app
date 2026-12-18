@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261218-account-context-cache-v1 -->
-<!-- release-version: 2026.12.18.104.4 -->
+<!-- release-build: 20261218-account-scoped-teacher-cache-v1 -->
+<!-- release-version: 2026.12.18.104.5 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.18.104.4</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.18.104.5</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -752,9 +752,9 @@ async function syncQueue(){if(!global.navigator.onLine)return;if(global.__r18Off
     setLocalOnly:function(v){var next=!!v,changed=forceLocal!==next;forceLocal=next;global.isOffline=!!networkOfflineConfirmed||forceLocal;if(changed)updateOfflineBadge();var restricted=false;try{restricted=global.localStorage.getItem('dastyar_server_restricted_v1')==='1';}catch(e){}if(next&&restricted)scheduleServerRecoveryRetry(serverRecoveryDelay);if(!next){serverRecoveryDelay=60000;if(serverRecoveryTimer){clearTimeout(serverRecoveryTimer);serverRecoveryTimer=null;}}},
     scheduleRecovery:scheduleServerRecoveryRetry,noteServerProbeSuccess:noteServerProbeSuccess,
     isLocalOnly:function(){return forceLocal;},
-    saveSnapshot:function(value){return saveResponse('__dastyar_full_snapshot__',value);},
+    saveSnapshot:function(value,scopeKey){var key=scopeKey||(typeof global.r18CurrentSchoolSnapshotStoreKey==='function'?global.r18CurrentSchoolSnapshotStoreKey(global.user):'__dastyar_full_snapshot__');return saveResponse(key,value);},
     putPendingDocument:putPendingDocument,pendingDocuments:allPendingDocuments,removePendingDocument:removePendingDocument,
-    loadSnapshot:function(){return getResponse('__dastyar_full_snapshot__').then(function(x){return x?x.value:null;});},
+    loadSnapshot:function(scopeKey){var key=scopeKey||(typeof global.r18CurrentSchoolSnapshotStoreKey==='function'?global.r18CurrentSchoolSnapshotStoreKey(global.user):'__dastyar_full_snapshot__');return getResponse(key).then(function(x){return x?x.value:null;});},
     status:function(){return {online:!!global.navigator.onLine,pending:allQueue()};}
   };
   global.addEventListener('online',function(){
@@ -3374,10 +3374,42 @@ function globalStatus(offline){
   try{ if(!offline && window.DastyarOffline && window.DastyarOffline.sync) window.DastyarOffline.sync(); }catch(e){}
   try{ updateOfflineBadgeSafe(); }catch(e){}
 }
+function r18SnapshotAccountScope(activeUser){
+  var current=activeUser||window.user||null;
+  if(!current||String(current.role||'')!=='teacher')return '';
+  var school=(window.DASTYAR_CONFIG&&window.DASTYAR_CONFIG.school)||{};
+  var tenant=String(current.tenant_id||school.tenantId||'').trim();
+  var account=String(current.account_id||current.r18_account_id||current.id||current.username||'').trim();
+  if(!tenant||!account)return '';
+  return encodeURIComponent(tenant)+'__'+encodeURIComponent(account);
+}
+function r18CurrentSchoolSnapshotLocalKey(activeUser){
+  var scope=r18SnapshotAccountScope(activeUser);
+  return scope?'dastyar_teacher_snapshot_v1_'+scope:'dastyar_school_snapshot_v1';
+}
+function r18CurrentSchoolSnapshotStoreKey(activeUser){
+  var scope=r18SnapshotAccountScope(activeUser);
+  return scope?'__dastyar_teacher_snapshot__'+scope:'__dastyar_full_snapshot__';
+}
+async function r18PrepareCacheForAccount(activeUser,restoreAccountSnapshot){
+  if(!activeUser||String(activeUser.role||'')!=='teacher')return true;
+  var snapshot=null;
+  if(restoreAccountSnapshot){
+    try{snapshot=JSON.parse(localStorage.getItem(r18CurrentSchoolSnapshotLocalKey(activeUser))||'null');}catch(e){}
+    if(!snapshot&&window.DastyarOffline&&typeof window.DastyarOffline.loadSnapshot==='function'){
+      try{snapshot=await window.DastyarOffline.loadSnapshot(r18CurrentSchoolSnapshotStoreKey(activeUser));}catch(e){}
+    }
+  }
+  var arrays=['classes','students','attendance','scores','competencies','activities','evaluations','discipline','finance','documents','parent_contacts','student_guidance','achievements'];
+  arrays.forEach(function(name){cache[name]=snapshot&&Array.isArray(snapshot[name])?snapshot[name].slice():[];});
+  cache.users=[activeUser];
+  cache.customStudentSpecs=snapshot&&snapshot.customStudentSpecs&&typeof snapshot.customStudentSpecs==='object'?snapshot.customStudentSpecs:{};
+  return true;
+}
 async function restoreOfflineSnapshot(){
   try{
     let snap=window.DastyarOffline&&await window.DastyarOffline.loadSnapshot();
-    if(!snap){try{snap=JSON.parse(localStorage.getItem('dastyar_school_snapshot_v1')||'null');}catch(_){snap=null;}}
+    if(!snap){try{snap=JSON.parse(localStorage.getItem(r18CurrentSchoolSnapshotLocalKey())||'null');}catch(_){snap=null;}}
     if(snap&&typeof snap==='object'){
       cache.users=applyTeacherPasswordOverrides(snap.users||[]);cache.classes=snap.classes||[];cache.students=snap.students||[];cache.attendance=snap.attendance||[];cache.scores=snap.scores||[];cache.competencies=snap.competencies||[];cache.activities=snap.activities||[];cache.evaluations=snap.evaluations||[];cache.discipline=snap.discipline||[];cache.finance=snap.finance||[];cache.documents=Array.isArray(snap.documents)?snap.documents:[];cache.parent_contacts=Array.isArray(snap.parent_contacts)?snap.parent_contacts:[];cache.customStudentSpecs=snap.customStudentSpecs&&typeof snap.customStudentSpecs==='object'?snap.customStudentSpecs:{};
       if(typeof fillTeacherSelect=='function') fillTeacherSelect();
@@ -3442,7 +3474,7 @@ async function restoreOfflineSnapshot(){
     if(principalAccount) principalAccount.full_name=PRINCIPAL;
     if(typeof fillTeacherSelect==='function')fillTeacherSelect();
     if(window.DastyarOffline)await window.DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache)));
-    try{localStorage.setItem('dastyar_school_snapshot_v1',JSON.stringify(cache));}catch(_){}
+    try{localStorage.setItem(r18CurrentSchoolSnapshotLocalKey(),JSON.stringify(cache));}catch(_){}
   }catch(e){console.warn('نسخه محلی اطلاعات در دسترس نیست.',e);}
 }
 
@@ -3592,7 +3624,7 @@ async function fetchAllAttendanceRows(classIds){
     }
     if(!rows.length){
       try{
-        const snap=JSON.parse(localStorage.getItem('dastyar_school_snapshot_v1')||'null');
+        const snap=JSON.parse(localStorage.getItem(r18CurrentSchoolSnapshotLocalKey())||'null');
         if(snap&&Array.isArray(snap.attendance)) rows=snap.attendance;
       }catch(e){}
     }
@@ -3654,7 +3686,7 @@ function persistLocalSchoolCache(){
       evaluations:cache.evaluations,discipline:cache.discipline,finance:cache.finance,
       documents:cache.documents||[], parent_contacts:cache.parent_contacts||[], savedAt:Date.now()
     };
-    localStorage.setItem('dastyar_school_snapshot_v1', JSON.stringify(payload));
+    localStorage.setItem(r18CurrentSchoolSnapshotLocalKey(), JSON.stringify(payload));
   }catch(e){ console.warn('persistLocalSchoolCache',e); }
   try{
     if(window.DastyarOffline&&typeof DastyarOffline.saveSnapshot==='function'){
@@ -3671,7 +3703,7 @@ function mergeLocalSchoolCacheIntoMemory(){
   try{
     var tables=['attendance','scores','competencies','activities','evaluations','discipline','finance','documents','students','parent_contacts'];
     var snap=null;
-    try{ snap=JSON.parse(localStorage.getItem('dastyar_school_snapshot_v1')||'null'); }catch(e){ snap=null; }
+    try{ snap=JSON.parse(localStorage.getItem(r18CurrentSchoolSnapshotLocalKey())||'null'); }catch(e){ snap=null; }
     tables.forEach(function(name){
       var map={};
       (cache[name]||[]).forEach(function(r){ if(r&&r.id!=null) map[String(r.id)]=r; });
@@ -3865,7 +3897,7 @@ async function flushPendingAttendanceToServer(){
       });
     });
   }catch(e){console.warn('نهایی‌سازی صف حضور و غیاب ناموفق بود؛ صف قبلی حفظ شد.',e);}
-  try{localStorage.setItem('dastyar_school_snapshot_v1',JSON.stringify({
+  try{localStorage.setItem(r18CurrentSchoolSnapshotLocalKey(),JSON.stringify({
     users:cache.users,classes:cache.classes,students:cache.students,attendance:cache.attendance,
     scores:cache.scores,competencies:cache.competencies,activities:cache.activities,
     evaluations:cache.evaluations,discipline:cache.discipline,finance:cache.finance,documents:cache.documents||[],parent_contacts:cache.parent_contacts||[]
@@ -3906,11 +3938,9 @@ async function reloadAll(){
   }
   var u,c,s,a,sc,co,ac,ev,di,fi,sg;
   if(teacherScope){
-    var localUsers=Array.isArray(cache.users)?cache.users.slice():[];
     var currentUser=user;
-    localUsers=localUsers.filter(function(x){return x&&String(x.id||'')!==String(currentUser.id||'')&&String(x.username||'')!==String(currentUser.username||'');});
-    localUsers.push(currentUser);
-    u={data:localUsers,error:null,local:true};
+    // Teacher cache is account-scoped. Never retain other teacher/manager identities from a prior snapshot.
+    u={data:[currentUser],error:null,local:true};
     const [classResult,studentResult]=await Promise.all([
       teacherClassIds.length?sb.from('sa_classes').select('*').in('id',teacherClassIds).order('grade'):Promise.resolve({data:null,error:{message:'Teacher class scope is unavailable.'}}),
       teacherClassIds.length?sb.from('sa_students').select('*').in('class_id',teacherClassIds):Promise.resolve({data:null,error:{message:'Teacher class scope is unavailable.'}})
@@ -4283,9 +4313,10 @@ async function r18VerifyOfflineCredential(username,password,tenantId,tenantKey,r
       return row&&String(row.accountKey||'')===accountKey&&String(row.username||'')===String(username)&&String(row.role||'')===String(role)&&String(row.tenantId||'')===String(tenantId)&&String(row.tenantKey||'')===String(tenantKey)&&Number(row.expiresAt)>Date.now();
     });
     if(!record||!record.metadata)return null;
-    const snapshot=window.DastyarOffline&&typeof window.DastyarOffline.loadSnapshot==='function'?await window.DastyarOffline.loadSnapshot():null;
+    const accountSnapshotKey=r18CurrentSchoolSnapshotStoreKey(record.metadata);
+    const snapshot=window.DastyarOffline&&typeof window.DastyarOffline.loadSnapshot==='function'?await window.DastyarOffline.loadSnapshot(accountSnapshotKey):null;
     let localSnapshot=snapshot;
-    if(!localSnapshot){try{localSnapshot=JSON.parse(localStorage.getItem('dastyar_school_snapshot_v1')||'null');}catch(e){}}
+    if(!localSnapshot){try{localSnapshot=JSON.parse(localStorage.getItem(r18CurrentSchoolSnapshotLocalKey(record.metadata))||'null');}catch(e){}}
     if(!localSnapshot||!Array.isArray(localSnapshot.users)||!Array.isArray(localSnapshot.classes)||!Array.isArray(localSnapshot.students)||!Array.isArray(localSnapshot.attendance))return null;
     const localUser=localSnapshot.users.find(function(row){return row&&String(row.username||'')===String(username)&&String(row.role||'')===String(role);});
     if(!localUser)return null;
@@ -4641,6 +4672,11 @@ async function doLogin(){
   try{cache.users=applyTeacherPasswordOverrides(cache.users||[]);}catch(e){}
   user=u;
   try{window.user=u;}catch(e){}
+  // A teacher must never inherit the previous teacher/manager's shared-school cache.
+  // Online logins start with a clean scoped cache; offline logins restore only this account's snapshot.
+  if(role==='teacher'){
+    try{await r18PrepareCacheForAccount(u,networkFailed);}catch(snapshotError){console.warn('آماده‌سازی حافظه اختصاصی معلم انجام نشد.',snapshotError);}
+  }
   // Each successful account activation gets a generation. Async work started
   // by a previous manager/teacher session must not write into the next session's cache.
   window.__r18AuthContextGeneration=(Number(window.__r18AuthContextGeneration)||0)+1;
@@ -5846,7 +5882,7 @@ async function importOfflineTeacherPack(ev){
     var localSnapshot={users:cache.users,classes:cache.classes,students:cache.students,attendance:cache.attendance,scores:cache.scores,competencies:cache.competencies,activities:cache.activities,evaluations:cache.evaluations,discipline:cache.discipline,finance:cache.finance,documents:cache.documents||[],parent_contacts:cache.parent_contacts||[]};
     var localSnapshotSaved=false,localSnapshotError=null;
     try{if(window.DastyarOffline&&DastyarOffline.saveSnapshot){await DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache)));localSnapshotSaved=true;}}catch(e){localSnapshotError=e;}
-    if(!localSnapshotSaved){try{localStorage.setItem('dastyar_school_snapshot_v1',JSON.stringify(localSnapshot));localSnapshotSaved=true;}catch(e){localSnapshotError=e;}}
+    if(!localSnapshotSaved){try{localStorage.setItem(r18CurrentSchoolSnapshotLocalKey(),JSON.stringify(localSnapshot));localSnapshotSaved=true;}catch(e){localSnapshotError=e;}}
     if(!localSnapshotSaved)throw new Error('ذخیره پایدار اطلاعات بسته در حافظه محلی ناموفق بود؛ فضای ذخیره‌سازی دستگاه را بررسی کنید.'+(localSnapshotError&&localSnapshotError.message?' '+localSnapshotError.message:''));
     if(importedAttendanceMarkers)localStorage.setItem('dastyar_imported_attendance_fingerprints_v1',JSON.stringify(importedAttendanceMarkers));
     /* بسته در این مرحله فقط در حافظه محلی مدیر ثبت می‌شود. هیچ sync، flush، reloadAll یا درخواست شبکه‌ای از مسیر ورود اجرا نمی‌شود. */
@@ -6872,7 +6908,7 @@ async function saveStudentEdit(){
     Object.assign(st, row);
     try{ if(window.DastyarOffline&&DastyarOffline.saveSnapshot) await DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache))); }catch(e){}
     try{
-      localStorage.setItem('dastyar_school_snapshot_v1', JSON.stringify({
+      localStorage.setItem(r18CurrentSchoolSnapshotLocalKey(), JSON.stringify({
         users:cache.users,classes:cache.classes,students:cache.students,attendance:cache.attendance,
         scores:cache.scores,competencies:cache.competencies,activities:cache.activities,
         evaluations:cache.evaluations,discipline:cache.discipline,finance:cache.finance,
@@ -7383,7 +7419,7 @@ async function saveSixthRosterOffline(section, rows, status){
   window.isOffline=true;
   if(!window.DastyarOffline||!window.DastyarOffline.saveSnapshot)throw new Error('ذخیره‌ساز محلی برنامه در دسترس نیست');
   await window.DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache)));
-  try{localStorage.setItem('dastyar_school_snapshot_v1',JSON.stringify(cache));}catch(_){}
+  try{localStorage.setItem(r18CurrentSchoolSnapshotLocalKey(),JSON.stringify(cache));}catch(_){}
  }catch(e){status.textContent='ذخیره محلی ناموفق بود: '+(e.message||e);return;}
  // Render immediately. No waiting for the unavailable server.
  renderStudents();refreshDash();
@@ -8244,7 +8280,7 @@ async function deleteAttendanceRecord(id){
    removePendingAttendanceRows(row.class_id,row.date,row.student_id,isPendingLocalAttendanceRow(row));
    cache.attendance=(cache.attendance||[]).filter(a=>String(a.id)!==String(id));
    try{ if(row.student_id) attState[row.student_id]=''; }catch(e){}
-   try{localStorage.setItem('dastyar_school_snapshot_v1',JSON.stringify(cache));}catch(e){}
+   try{localStorage.setItem(r18CurrentSchoolSnapshotLocalKey(),JSON.stringify(cache));}catch(e){}
    try{if(window.DastyarOffline&&DastyarOffline.saveSnapshot)await DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache)));}catch(e){}
    const node=document.getElementById('att-hist-row-'+String(id).replace(/[^a-zA-Z0-9_-]/g,''));if(node)node.remove();
    // سرور
@@ -8560,7 +8596,7 @@ async function saveAttendance(){
       if(row){var st=String(row.status||'').trim().toLowerCase();if(st==='absent')st='unexcused';attState[sid]=st||row.status;}
     });
     try{
-      localStorage.setItem('dastyar_school_snapshot_v1',JSON.stringify({
+      localStorage.setItem(r18CurrentSchoolSnapshotLocalKey(),JSON.stringify({
         users:cache.users,classes:cache.classes,students:cache.students,attendance:cache.attendance,
         scores:cache.scores,competencies:cache.competencies,activities:cache.activities,
         evaluations:cache.evaluations,discipline:cache.discipline,finance:cache.finance,
@@ -8853,7 +8889,7 @@ async function saveExamRecord(){
     cache.activities=(cache.activities||[]).concat([row]);
     try{ if(window.DastyarOffline&&DastyarOffline.saveSnapshot) await DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache))); }catch(e){}
     try{
-      localStorage.setItem('dastyar_school_snapshot_v1', JSON.stringify({
+      localStorage.setItem(r18CurrentSchoolSnapshotLocalKey(), JSON.stringify({
         users:cache.users,classes:cache.classes,students:cache.students,attendance:cache.attendance,
         scores:cache.scores,competencies:cache.competencies,activities:cache.activities,
         evaluations:cache.evaluations,discipline:cache.discipline,finance:cache.finance,
@@ -10175,7 +10211,7 @@ async function saveScores(){
  cache.scores=(cache.scores||[]).filter(function(x){return String(x.student_id)!==sid;}).concat(keptAuto,manualRows);
  cache.competencies=(cache.competencies||[]).filter(function(x){return String(x.student_id)!==sid;}).concat(compRows);
  try{if(window.DastyarOffline&&DastyarOffline.saveSnapshot)await DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache)));}catch(e){}
- try{localStorage.setItem('dastyar_school_snapshot_v1',JSON.stringify({users:cache.users,classes:cache.classes,students:cache.students,attendance:cache.attendance,scores:cache.scores,competencies:cache.competencies,activities:cache.activities,evaluations:cache.evaluations,discipline:cache.discipline,finance:cache.finance,documents:cache.documents||[],parent_contacts:cache.parent_contacts||[]}));}catch(e){}
+ try{localStorage.setItem(r18CurrentSchoolSnapshotLocalKey(),JSON.stringify({users:cache.users,classes:cache.classes,students:cache.students,attendance:cache.attendance,scores:cache.scores,competencies:cache.competencies,activities:cache.activities,evaluations:cache.evaluations,discipline:cache.discipline,finance:cache.finance,documents:cache.documents||[],parent_contacts:cache.parent_contacts||[]}));}catch(e){}
  if(sb){
   try{
    const newIds=new Set(manualRows.map(function(x){return String(x.id);}));
@@ -13629,7 +13665,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 #dastyar-version-tag{position:fixed;z-index:99998;bottom:8px;right:8px;background:#f3f4f6;color:#4b5563;border:1px solid #e5e7eb;border-radius:8px;padding:3px 7px;font:10px Tahoma,Arial,sans-serif;opacity:.82}
 @media print{#dastyar-update-box,#dastyar-version-tag,#dastyar-update-check{display:none!important}}
 </style>
-<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.18.104.4</div>
+<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.18.104.5</div>
 <button aria-label="بررسی به‌روزرسانی" id="dastyar-update-check" type="button">↻ بررسی به‌روزرسانی</button>
 <div aria-live="polite" id="dastyar-update-box" role="status">
 <div class="du-row"><div><strong id="dastyar-update-title">بررسی نسخه برنامه</strong><div id="dastyar-update-message">در حال بررسی…</div><ul id="dastyar-update-changes"></ul></div>
@@ -13638,8 +13674,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.18.104.4';
-    const CURRENT_BUILD = '20261218-account-context-cache-v1';
+    const CURRENT_VERSION = '2026.12.18.104.5';
+    const CURRENT_BUILD = '20261218-account-scoped-teacher-cache-v1';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -14497,7 +14533,7 @@ function jsonCopy(v){return JSON.parse(JSON.stringify(v));}
 function customMap(){if(!window.cache) return {};cache.customStudentSpecs=cache.customStudentSpecs||{};return cache.customStudentSpecs;}
 function pairsToObject(pairs){var o={};(pairs||[]).forEach(function(p){var k=String(p&&p.title||'').trim();if(k)o[k]=String(p.value==null?'':p.value)});return o;}
 function objectToPairs(v){if(Array.isArray(v))return v.filter(function(x){return x&&String(x.title||'').trim()}).map(function(x){return {title:String(x.title).trim(),value:String(x.value==null?'':x.value)}});if(v&&typeof v==='object')return Object.keys(v).map(function(k){return {title:k,value:String(v[k]==null?'':v[k])}});return [];}
-function persistSnapshot(){var snap;try{snap=jsonCopy(cache||{});}catch(e){return Promise.resolve(false)};try{localStorage.setItem('dastyar_school_snapshot_v1',JSON.stringify(snap));}catch(e){}if(window.DastyarOffline&&typeof window.DastyarOffline.saveSnapshot==='function')return Promise.resolve(window.DastyarOffline.saveSnapshot(snap)).then(function(){return true}).catch(function(){return false});return Promise.resolve(false);}
+function persistSnapshot(){var snap;try{snap=jsonCopy(cache||{});}catch(e){return Promise.resolve(false)};try{localStorage.setItem(r18CurrentSchoolSnapshotLocalKey(),JSON.stringify(snap));}catch(e){}if(window.DastyarOffline&&typeof window.DastyarOffline.saveSnapshot==='function')return Promise.resolve(window.DastyarOffline.saveSnapshot(snap)).then(function(){return true}).catch(function(){return false});return Promise.resolve(false);}
 var originalGetCustom=window.getStudentCustomFields;
 window.getStudentCustomFields=function(studentId){
   var m=(window.cache&&cache.customStudentSpecs)||{};var id=String(studentId);
@@ -14564,7 +14600,7 @@ function clone(v){try{return JSON.parse(JSON.stringify(v))}catch(e){return v}}
 function normalizeSpecs(v){if(Array.isArray(v))return v.filter(function(x){return x&&String(x.title||'').trim()}).map(function(x){return {title:String(x.title).trim(),value:String(x.value==null?'':x.value)}});if(v&&typeof v==='object')return Object.keys(v).map(function(k){return {title:String(k).trim(),value:String(v[k]==null?'':v[k])}}).filter(function(x){return x.title});return []}
 function specsFor(st){if(!st)return [];var arr=normalizeSpecs(st.custom_specs);if(arr.length)return arr;var map=(typeof cache!=='undefined'&&cache.customStudentSpecs)||((window.cache&&window.cache.customStudentSpecs)||{});if(Object.prototype.hasOwnProperty.call(map,String(st.id)))return normalizeSpecs(map[String(st.id)]);var cf=st.custom_fields;if(typeof cf==='string'){try{cf=JSON.parse(cf)}catch(e){cf={}}}return normalizeSpecs(cf)}
 function objectCompat(arr){var o={};(arr||[]).forEach(function(x){var k=String(x.title||'').trim();if(k)o[k]=String(x.value==null?'':x.value)});return o}
-function persistLocal(st,arr){var c=(typeof cache!=='undefined'?cache:window.cache);if(!c)return Promise.resolve();st.custom_specs=clone(arr);st.custom_fields=objectCompat(arr);c.customStudentSpecs=c.customStudentSpecs||{};c.customStudentSpecs[String(st.id)]=clone(arr);try{localStorage.setItem('dastyar_school_snapshot_v1',JSON.stringify(c))}catch(e){}if(window.DastyarOffline&&typeof DastyarOffline.saveSnapshot==='function')return Promise.resolve(DastyarOffline.saveSnapshot(clone(c))).catch(function(e){console.warn('ذخیره snapshot:',e)});return Promise.resolve()}
+function persistLocal(st,arr){var c=(typeof cache!=='undefined'?cache:window.cache);if(!c)return Promise.resolve();st.custom_specs=clone(arr);st.custom_fields=objectCompat(arr);c.customStudentSpecs=c.customStudentSpecs||{};c.customStudentSpecs[String(st.id)]=clone(arr);try{localStorage.setItem(r18CurrentSchoolSnapshotLocalKey(),JSON.stringify(c))}catch(e){}if(window.DastyarOffline&&typeof DastyarOffline.saveSnapshot==='function')return Promise.resolve(DastyarOffline.saveSnapshot(clone(c))).catch(function(e){console.warn('ذخیره snapshot:',e)});return Promise.resolve()}
 async function syncSpecs(st,arr){
   // The existing Supabase-compatible client routes offline writes into its sync_queue/sync store.
   // custom_specs is the canonical IndexedDB array. custom_fields is the existing compatibility column.
@@ -15626,7 +15662,7 @@ window.parseAndRegisterBulkStudents=async function(){
     cache.students=list;
     try{
       if(window.DastyarOffline&&DastyarOffline.saveSnapshot) await DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache)));
-      else try{ localStorage.setItem('dastyar_school_snapshot_v1', JSON.stringify({students:cache.students,classes:cache.classes})); }catch(e){}
+      else try{ localStorage.setItem(r18CurrentSchoolSnapshotLocalKey(), JSON.stringify({students:cache.students,classes:cache.classes})); }catch(e){}
     }catch(e){}
     if(window.sb){
       try{
@@ -20338,7 +20374,7 @@ var TABLES={
 function readJson(key){try{return JSON.parse(localStorage.getItem(key)||'null')}catch(e){return null}}
 async function loadLocalSnapshot(){
  if(snapshotLoaded)return snapshotValid;
- var snap=null,local=readJson('dastyar_school_snapshot_v1');
+ var snap=null,local=readJson(r18CurrentSchoolSnapshotLocalKey());
  try{if(window.DastyarOffline&&typeof DastyarOffline.loadSnapshot==='function')snap=await withTimeout(DastyarOffline.loadSnapshot(),700,'local snapshot read timeout')}catch(e){}
  if(!snap||typeof snap!=='object'||!Array.isArray(snap.users)||!Array.isArray(snap.classes)||!Array.isArray(snap.students)||!Array.isArray(snap.attendance))snap=local;
  if(!snap||typeof snap!=='object')return false;
@@ -20716,9 +20752,9 @@ var originalPersist=window.persistLocalSchoolCache;
 if(typeof originalPersist==='function')window.persistLocalSchoolCache=function(){
  var result=originalPersist.apply(this,arguments);
  try{
-  var snap=readJson('dastyar_school_snapshot_v1')||{};
+  var snap=readJson(r18CurrentSchoolSnapshotLocalKey())||{};
   snap.student_guidance=Array.isArray(cache.student_guidance)?cache.student_guidance:[];
-  localStorage.setItem('dastyar_school_snapshot_v1',JSON.stringify(snap));
+  localStorage.setItem(r18CurrentSchoolSnapshotLocalKey(),JSON.stringify(snap));
  }catch(e){}
  try{if(window.DastyarOffline&&typeof DastyarOffline.saveSnapshot==='function')DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache)))}catch(e){}
  return result;
@@ -20726,7 +20762,7 @@ if(typeof originalPersist==='function')window.persistLocalSchoolCache=function()
 var originalRestore=window.restoreOfflineSnapshot;
 if(typeof originalRestore==='function')window.restoreOfflineSnapshot=async function(){
  var result=await originalRestore.apply(this,arguments);
- var local=readJson('dastyar_school_snapshot_v1');
+ var local=readJson(r18CurrentSchoolSnapshotLocalKey());
  if(local&&Array.isArray(local.student_guidance))cache.student_guidance=local.student_guidance.slice();
  return result;
 };
