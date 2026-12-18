@@ -4024,8 +4024,10 @@ async function reloadAll(){
     try{var tomb=JSON.parse(localStorage.getItem('dastyar_deleted_student_ids_v1')||'[]');removedStudentIds.forEach(function(id){if(!tomb.includes(id))tomb.push(id);});localStorage.setItem('dastyar_deleted_student_ids_v1',JSON.stringify(tomb.slice(-1000)));}catch(e){}
     if(removedStudentIds.length){var gone=new Set(removedStudentIds);['attendance','scores','competencies','activities','evaluations','discipline','finance','achievements'].forEach(function(k){if(Array.isArray(cache[k]))cache[k]=cache[k].filter(function(x){return !x||x.student_id==null||!gone.has(String(x.student_id));});});}
     try{
-      const localOnly=await collectOfflineOnlyStudents(serverList);
+      let localOnly=await collectOfflineOnlyStudents(serverList);
       if(!fullReloadContextIsCurrent())return false;
+      // Teacher snapshots must never absorb queued students from another assigned class.
+      if(teacherScope){var allowedTeacherStudentClasses=new Set(teacherClassIds.map(String));localOnly=localOnly.filter(function(row){return row&&row.class_id!=null&&allowedTeacherStudentClasses.has(String(row.class_id));});}
       var deletedIds=new Set();try{deletedIds=new Set(JSON.parse(localStorage.getItem('dastyar_deleted_student_ids_v1')||'[]').map(String));}catch(e){}
       if(localOnly.length) serverList=dedupeStudents(serverList.concat(localOnly.filter(function(x){return !deletedIds.has(String(x.id));})));
     }catch(e){}
