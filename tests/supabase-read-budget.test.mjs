@@ -103,11 +103,12 @@ test('manager attendance class refresh uses a linear merge and avoids snapshot w
   const end = html.indexOf('\n}\n\n(function setupDashboardLiveRefresh', start);
   assert.ok(start >= 0 && end > start, 'manager attendance refresh must exist');
   const refresh = html.slice(start, end);
-  assert.match(refresh, /var nextIndexById=new Map\(\)/, 'index attendance rows once instead of repeatedly scanning history');
+  assert.match(refresh, /var preserved=\[\],previousScope=\[\]/, 'partition the old attendance cache into preserved rows and the selected class/date slice');
+  assert.match(refresh, /var scopedById=new Map\(\)/, 'index only the selected class/date rows');
   assert.doesNotMatch(refresh, /next\.findIndex\(/, 'class refresh must not perform a full history scan per returned row');
   assert.match(refresh, /function sameAttendanceRows\(a,b\)/, 'compare attendance by row identity rather than array order');
   assert.match(refresh, /var changed=!sameAttendanceRows\(previousScope,nextScope\)/);
-  assert.match(refresh, /if\(!changed\)next=previous/, 'preserve the existing cache and skip writes when only row order changed');
+  assert.match(refresh, /var next=changed\?preserved\.concat\(nextScope\):previous/, 'preserve the existing cache and skip writes when the selected slice is unchanged');
   assert.match(refresh, /if\(changed\)\{try\{scheduleR18AttendanceSnapshotPersistence\(\);\}catch\(e\)\{\}\}/);
 });
 
