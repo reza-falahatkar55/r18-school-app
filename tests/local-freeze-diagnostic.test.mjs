@@ -36,9 +36,9 @@ test('diagnostic report is local-only, bounded, and redacts credentials', () => 
 });
 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
-  assert.equal(metadata.version, '2026.12.18.104.13');
-  assert.equal(metadata.build, '20261218-delta-session-serialization-v1');
+  assert.equal(metadata.version, '2026.12.18.104.14');
+  assert.equal(metadata.build, '20261218-delta-context-nonblocking-v1');
   assert.match(html, /release-version: 2026\.12\.18\.104\.13/);
-  assert.match(html, /release-build: 20261218-delta-session-serialization-v1/);
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v98';/);
+  assert.match(html, /release-build: 20261218-delta-context-nonblocking-v1/);
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v99';/);
 });
