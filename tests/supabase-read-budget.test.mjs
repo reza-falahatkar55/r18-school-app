@@ -384,3 +384,22 @@ test('active-section attendance refresh redraws only the same class and date it 
   assert.match(active, /pageId==='attendance'&&attendanceClassAtStart===String/);
   assert.match(active, /attendanceDateAtStart===String/);
 });
+
+
+test('manager attendance active-section refresh bypasses global Delta before the class/date-scoped read', () => {
+  const todayStart = html.indexOf("window.refreshTodayAttendanceFromServer=async function()");
+  const todayEnd = html.indexOf("if(typeof window.refreshDastyarActiveSection", todayStart);
+  const today = html.slice(todayStart, todayEnd);
+  const manager = today.indexOf("if(user&&(user.role==='admin'||user.role==='manager'))");
+  assert.ok(manager >= 0);
+  const managerEnd = today.indexOf(" }", manager);
+  const managerPath = today.slice(manager, managerEnd);
+  assert.match(managerPath, /return refreshManagerAttendanceFromServer\(\)/);
+  assert.doesNotMatch(managerPath, /await syncDelta\(\)/);
+  const activeStart = html.indexOf("window.refreshDastyarActiveSection=async function()");
+  const activeEnd = html.indexOf("if(typeof window.refreshDastyarAfterReconnect", activeStart);
+  const active = html.slice(activeStart, activeEnd);
+  const attendance = active.indexOf("if(attendanceRequested)return refreshManagerAttendanceFromServer()");
+  const delta = active.indexOf("if(window.__dastyarDeltaSyncReady)await syncDelta()");
+  assert.ok(attendance >= 0 && delta > attendance, 'attendance must return before global Delta starts');
+});
