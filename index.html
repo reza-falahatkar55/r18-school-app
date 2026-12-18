@@ -2008,10 +2008,10 @@ body.app-ready #dastyar-update-box.is-open { display:block !important; }
    }
   }catch(error){console.warn('بازیابی زمینه مدرسه از نشست مرورگر انجام نشد:',error);}
  }
- // Each school-specific installed app restores only its own validated tenant context.
- // A missing context must never fall back to another school's last-opened context.
+ // Each installed school app may carry its own validated public tenant context in start_url.
+ // Prefer that matching URL context; localStorage remains a compatibility fallback only.
  if(isPwaTenantLaunch&&pwaSchoolKey){
-  context=null;
+  context=context&&context.tenantKey===pwaSchoolKey?context:null;
   try{
    const map=JSON.parse(localStorage.getItem('r18_pwa_tenant_contexts_v2')||'{}');
    const saved=map&&typeof map==='object'?map[pwaSchoolKey]:null;
