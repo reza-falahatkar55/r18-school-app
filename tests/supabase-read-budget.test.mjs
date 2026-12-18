@@ -325,3 +325,38 @@ test('manager class refresh reuses a recent successful full baseline only for th
   assert.match(guard, /managerRows=cache\.classes\.slice\(\)/);
   assert.match(guard, /managerCacheAt=Number\(window\.__dastyarLastFullReloadAt\|\|Date\.now\(\)\)/);
 });
+
+
+test('attendance UI ignores late responses after class, date, page, or tenant changes', () => {
+  assert.match(html, /var __r18AttendanceLoadSequence=0/);
+  assert.match(html, /function r18AttendanceLoadIsCurrent\(sequence,tenantId,classId,date\)/);
+  const start = html.indexOf('async function loadAttendance(skipServerReload)');
+  const end = html.indexOf('function setAtt(', start);
+  const loader = html.slice(start, end);
+  assert.match(loader, /const loadSequence=\+\+__r18AttendanceLoadSequence/);
+  assert.match(loader, /r18AttendanceLoadIsCurrent\(loadSequence,loadTenantId,classId,date\)\)return/);
+  assert.match(loader, /if\(!r18AttendanceLoadIsCurrent\(loadSequence,loadTenantId,classId,date\)\)return/);
+});
+
+test('manager attendance requests are coalesced by tenant, date, and class rather than globally', () => {
+  assert.match(html, /var __dastyarManagerAttendanceRefreshPromises=Object\.create\(null\)/);
+  const start = html.indexOf('async function refreshManagerAttendanceFromServer(');
+  const end = html.indexOf('(function setupDashboardLiveRefresh()', start);
+  const section = html.slice(start, end);
+  assert.match(section, /var refreshKey=\[tenantId,day,classId\]\.join\('\|'\)/);
+  assert.match(section, /__dastyarManagerAttendanceRefreshPromises\[refreshKey\]/);
+  assert.match(section, /String\(currentSchoolTenantId\(\)\|\|''\)!==tenantId\)return false/);
+});
+
+test('full reload and active-section refresh discard responses if tenant changed during network work', () => {
+  const reloadStart = html.indexOf('async function reloadAll(){');
+  const reloadEnd = html.indexOf('function setRole(', reloadStart);
+  const reload = html.slice(reloadStart, reloadEnd);
+  assert.match(reload, /var fullReloadTenantId=String\(currentSchoolTenantId\(\)\|\|''\)/);
+  assert.match(reload, /String\(currentSchoolTenantId\(\)\|\|''\)!==fullReloadTenantId\)return false/);
+  const activeStart = html.indexOf('async function refreshDastyarActiveSection(');
+  const activeEnd = html.indexOf('async function reloadDastyarTables(', activeStart);
+  const active = html.slice(activeStart, activeEnd);
+  assert.match(active, /var refreshTenantId=String\(currentSchoolTenantId\(\)\|\|''\)/);
+  assert.match(active, /String\(currentSchoolTenantId\(\)\|\|''\)!==refreshTenantId\)return false/);
+});
