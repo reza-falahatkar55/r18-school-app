@@ -20522,7 +20522,7 @@ if(typeof window.refreshDashboardEvaluationDisciplineCache==='function')window.r
 if(typeof window.refreshTodayAttendanceFromServer==='function')window.refreshTodayAttendanceFromServer=async function(){
  if(window.__dastyarDeltaBaselinePending)return true;
  if(user&&(user.role==='admin'||user.role==='manager')){
-  if(window.__dastyarDeltaSyncReady)await syncDelta();
+  // حضور و غیاب نباید برای نمایش/تغییر کلاس منتظر Delta سراسری بماند.
   return refreshManagerAttendanceFromServer();
  }
  if(window.__dastyarDeltaSyncReady){await syncDelta();try{if(typeof refreshDash==='function')refreshDash()}catch(e){}return true}
@@ -20535,8 +20535,9 @@ if(typeof window.refreshDastyarActiveSection==='function')window.refreshDastyarA
   var requested=arguments[1],page=document.querySelector('.page.on');
   var pageId=page?String(page.id||'').replace(/^page-/,''):'';
   var attendanceRequested=(Array.isArray(requested)&&requested.indexOf('sa_attendance')>=0)||pageId==='attendance'||pageId==='absentees';
-  if(window.__dastyarDeltaSyncReady)await syncDelta();
+  // مسیر حضور و غیاب فقط داده همان کلاس/تاریخ را تازه می‌کند؛ Delta در پس‌زمینه مستقل است.
   if(attendanceRequested)return refreshManagerAttendanceFromServer();
+  if(window.__dastyarDeltaSyncReady)await syncDelta();
   if(window.__dastyarDeltaSyncReady)return true;
  }
  if(window.__dastyarDeltaSyncReady)return syncDelta();
