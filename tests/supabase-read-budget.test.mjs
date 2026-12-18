@@ -397,12 +397,15 @@ test('manager attendance requests are coalesced by tenant, date, and class rathe
   assert.match(section, /String\(currentSchoolTenantId\(\)\|\|''\)!==tenantId\)return false/);
 });
 
-test('full reload and active-section refresh discard responses if tenant changed during network work', () => {
+test('full reload and active-section refresh discard responses after tenant or account context changes', () => {
   const reloadStart = html.indexOf('async function reloadAll(){');
   const reloadEnd = html.indexOf('function setRole(', reloadStart);
   const reload = html.slice(reloadStart, reloadEnd);
   assert.match(reload, /var fullReloadTenantId=String\(currentSchoolTenantId\(\)\|\|''\)/);
-  assert.match(reload, /String\(currentSchoolTenantId\(\)\|\|''\)!==fullReloadTenantId\)return false/);
+  assert.match(reload, /return String\(currentSchoolTenantId\(\)\|\|''\)===fullReloadTenantId/);
+  assert.match(reload, /Number\(window\.__r18AuthContextGeneration\|\|0\)===fullReloadAuthGeneration/);
+  assert.match(reload, /user===fullReloadUser/);
+  assert.match(reload, /if\(!fullReloadContextIsCurrent\(\)\)return false/);
   const activeStart = html.indexOf('async function refreshDastyarActiveSection(');
   const activeEnd = html.indexOf('async function reloadDastyarTables(', activeStart);
   const active = html.slice(activeStart, activeEnd);
