@@ -2,32 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<script id="r18-freeze-diagnostics-v105">
-(function(){
- 'use strict';
- var KEY='r18_freeze_trace_v105', events=[], lastBeat=Date.now(), max=240, button=null;
- function pageName(){var p=document.querySelector('.page.on');return p?String(p.id||'').replace(/^page-/,''):'unknown';}
- function classValue(){var e=document.getElementById('at-class');return e?String(e.value||'').slice(0,80):'';}
- function safeMessage(value){return String(value||'').replace(/https?:\/\/[^\s]+/g,'[url-redacted]').replace(/[?&](?:token|access_token|apikey|key)=[^&\s]+/gi,'?[secret-redacted]').slice(0,240);}
- function save(){try{localStorage.setItem(KEY,JSON.stringify(events.slice(-max)));}catch(e){}}
- function record(type,detail){try{var item={t:Date.now(),ms:Math.round(performance.now()),type:String(type).slice(0,40),page:pageName(),classId:classValue(),detail:detail||{}};events.push(item);if(events.length>max)events=events.slice(-max);save();}catch(e){}}
- try{var old=JSON.parse(localStorage.getItem(KEY)||'[]');if(Array.isArray(old))events=old.slice(-max);}catch(e){}
- record('diagnostic-start',{version:'2026.12.18.105',build:'20261218-freeze-diagnostics-v105'});
- window.addEventListener('error',function(e){record('error',{message:safeMessage(e.message),file:safeMessage(e.filename),line:e.lineno||0,col:e.colno||0});},true);
- window.addEventListener('unhandledrejection',function(e){record('unhandledrejection',{message:safeMessage(e.reason&&e.reason.message||e.reason)});});
- window.addEventListener('visibilitychange',function(){record('visibility',{hidden:!!document.hidden});},true);
- window.addEventListener('pagehide',function(){record('pagehide',{});});
- document.addEventListener('click',function(e){var el=e.target&&e.target.closest?e.target.closest('button,a,[role="button"],select,input'):null;if(el)record('interaction',{kind:'click',tag:String(el.tagName||''),id:String(el.id||'').slice(0,80)});},true);
- document.addEventListener('change',function(e){var el=e.target;if(el&&el.id)record('interaction',{kind:'change',id:String(el.id).slice(0,80),value:el.id==='at-class'?String(el.value||'').slice(0,80):''});},true);
- try{if(typeof PerformanceObserver==='function'){var observer=new PerformanceObserver(function(list){list.getEntries().forEach(function(entry){if(entry.duration>=1500)record('longtask',{duration:Math.round(entry.duration),start:Math.round(entry.startTime)});});});observer.observe({entryTypes:['longtask']});}}catch(e){record('longtask-observer-unavailable',{});}
- setInterval(function(){var now=Date.now(),gap=now-lastBeat;lastBeat=now;if(gap>1800)record('main-thread-stall',{gapMs:gap});},1000);
- function addExportButton(){if(!document.body||button)return;button=document.createElement('button');button.type='button';button.id='r18-freeze-trace-export';button.textContent='خروجی گزارش فنی';button.setAttribute('aria-label','دریافت گزارش فنی قفل برنامه');button.style.cssText='position:fixed;left:8px;bottom:8px;z-index:2147483647;padding:8px 11px;border:1px solid #64748b;border-radius:10px;background:#fff;color:#111827;font:12px Tahoma,sans-serif;box-shadow:0 2px 8px #0003;opacity:.92';button.addEventListener('click',function(){record('trace-exported',{});var report={version:'2026.12.18.105',build:'20261218-freeze-diagnostics-v105',createdAt:new Date().toISOString(),userAgent:navigator.userAgent,online:!!navigator.onLine,screen:{width:screen.width,height:screen.height},trace:events.slice(-max)};var blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});var url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='r18-freeze-trace-v105.json';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url);},1000);});document.body.appendChild(button);}
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',addExportButton,{once:true});else addExportButton();
-})();
-</script>
-
-<!-- release-build: 20261218-freeze-diagnostics-v105 -->
-<!-- release-version: 2026.12.18.105 -->
+<!-- release-build: 20261218-attendance-ui-unfreeze-v104 -->
+<!-- release-version: 2026.12.18.104 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -69,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.18.105</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.18.104</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -13531,7 +13507,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 #dastyar-version-tag{position:fixed;z-index:99998;bottom:8px;right:8px;background:#f3f4f6;color:#4b5563;border:1px solid #e5e7eb;border-radius:8px;padding:3px 7px;font:10px Tahoma,Arial,sans-serif;opacity:.82}
 @media print{#dastyar-update-box,#dastyar-version-tag,#dastyar-update-check{display:none!important}}
 </style>
-<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.18.105</div>
+<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.18.104</div>
 <button aria-label="بررسی به‌روزرسانی" id="dastyar-update-check" type="button">↻ بررسی به‌روزرسانی</button>
 <div aria-live="polite" id="dastyar-update-box" role="status">
 <div class="du-row"><div><strong id="dastyar-update-title">بررسی نسخه برنامه</strong><div id="dastyar-update-message">در حال بررسی…</div><ul id="dastyar-update-changes"></ul></div>
@@ -13540,8 +13516,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.18.105';
-    const CURRENT_BUILD = '20261218-freeze-diagnostics-v105';
+    const CURRENT_VERSION = '2026.12.18.104';
+    const CURRENT_BUILD = '20261218-attendance-ui-unfreeze-v104';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
