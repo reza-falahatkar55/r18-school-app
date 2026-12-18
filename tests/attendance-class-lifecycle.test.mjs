@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 
 const html = fs.readFileSync('index.html', 'utf8');
 
@@ -87,4 +88,81 @@ test('navigation guard is always released when a page renderer throws', () => {
   assert.ok(guarded.includes('window.__dastyarFastNavigation=false;'));
   assert.ok(guarded.includes('renderTeacherNotices()'));
   assert.ok(guarded.includes('renderTeacherTodaySchedule()'));
+});
+
+test('today attendance refresh is isolated by authenticated account and rejects stale responses', () => {
+  const start = html.indexOf('async function refreshTodayAttendanceFromServer(){');
+  const end = html.indexOf('// به‌روزرسانی هدفمند حضور و غیاب مدیر', start);
+  assert.ok(start >= 0 && end > start);
+  const refresh = html.slice(start, end);
+  assert.ok(html.includes('var __dastyarTodayAttendanceRefreshPromises=Object.create(null);'));
+  assert.ok(refresh.includes('refreshAuthGeneration=Number(window.__r18AuthContextGeneration||0)'));
+  assert.ok(refresh.includes('refreshTenantId=String(currentSchoolTenantId()||\'\')'));
+  assert.ok(refresh.includes('refreshAccountKey'));
+  assert.ok(refresh.includes('__dastyarTodayAttendanceRefreshPromises[refreshKey]'));
+  assert.ok(refresh.includes('if(!refreshContextIsCurrent())return false;'));
+  assert.ok(refresh.includes('cache.attendance=nextAttendance'));
+  assert.ok(refresh.includes('refreshDash()'));
+  assert.ok(refresh.includes('delete __dastyarTodayAttendanceRefreshPromises[refreshKey]'));
+  assert.ok(!refresh.includes('__dastyarTodayAttendanceRefreshPromise=null'));
+});
+
+
+test('a late dashboard attendance response from teacher A cannot overwrite teacher B cache', async () => {
+  const start = html.indexOf('var __dastyarTodayAttendanceRefreshPromises=Object.create(null);');
+  const end = html.indexOf('// به‌روزرسانی هدفمند حضور و غیاب مدیر', start);
+  assert.ok(start >= 0 && end > start);
+  const source = html.slice(start, end);
+  const teacherA = { id: 'teacher-a', account_id: 'account-a', username: 'teacher-a', role: 'teacher', class_ids: ['class-a'] };
+  const teacherB = { id: 'teacher-b', account_id: 'account-b', username: 'teacher-b', role: 'teacher', class_ids: ['class-b'] };
+  const pending = [];
+  let dashboardRefreshes = 0;
+  const context = {
+    window: { __r18AuthContextGeneration: 1, isOffline: false },
+    navigator: { onLine: true },
+    user: teacherA,
+    SB_URL: 'https://example.supabase.co/',
+    SB_KEY: 'public-key',
+    cache: { attendance: [{ id: 'older', date: '1405/09/25', class_id: 'class-a' }] },
+    currentSchoolTenantId() { return 'tenant-a'; },
+    today() { return '1405/09/26'; },
+    myClasses() { return context.user === teacherA ? [{ id: 'class-a' }] : [{ id: 'class-b' }]; },
+    async schoolRestHeaders() { return { Authorization: 'Bearer test' }; },
+    fetch(url) { return new Promise(resolve => pending.push({ url, resolve })); },
+    localStorage: { getItem() { return '[]'; } },
+    refreshDash() { dashboardRefreshes++; },
+    renderAbsentDashList() {},
+    renderAttendanceClassList() {},
+    console
+  };
+  vm.createContext(context);
+  vm.runInContext(source + '\nthis.runRefresh=refreshTodayAttendanceFromServer;', context);
+  const requestA = context.runRefresh();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(pending.length, 1, 'teacher A should start its own request');
+  assert.match(pending[0].url, /class-a/);
+
+  context.user = teacherB;
+  context.window.__r18AuthContextGeneration = 2;
+  const requestB = context.runRefresh();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(pending.length, 2, 'teacher B must not reuse teacher A in-flight promise');
+  assert.match(pending[1].url, /class-b/);
+
+  pending[1].resolve({
+    ok: true,
+    async text() { return JSON.stringify([{ id: 'attendance-b', class_id: 'class-b', date: '1405/09/26', status: 'present' }]); }
+  });
+  assert.equal(await requestB, true);
+  assert.ok(context.cache.attendance.some(row => row.id === 'attendance-b'));
+  assert.equal(dashboardRefreshes, 1);
+
+  pending[0].resolve({
+    ok: true,
+    async text() { return JSON.stringify([{ id: 'attendance-a', class_id: 'class-a', date: '1405/09/26', status: 'late' }]); }
+  });
+  assert.equal(await requestA, false, 'teacher A response must be discarded after account switch');
+  assert.ok(!context.cache.attendance.some(row => row.id === 'attendance-a'));
+  assert.ok(context.cache.attendance.some(row => row.id === 'attendance-b'));
+  assert.equal(dashboardRefreshes, 1, 'stale teacher A response must not redraw teacher B dashboard');
 });
