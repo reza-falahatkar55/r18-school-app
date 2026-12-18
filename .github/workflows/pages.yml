@@ -15,7 +15,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  regression-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run R18 regression tests
+        run: node --test tests/*.test.mjs
+
   deploy:
+    needs: regression-tests
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
