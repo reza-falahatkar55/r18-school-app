@@ -6349,7 +6349,7 @@ async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId
  // Reject class/date-scoped attendance responses after the teacher changes
  // the active class or leaves the attendance page.
  var refreshCallerContextIsCurrent=function(){
-  if(!refreshCallerContextIsCurrent())return false;
+  if(!refreshContextIsCurrent())return false;
   if(!callerWillRenderAttendance)return true;
   var activePage=document.querySelector('.page.on');
   return !!activePage&&String(activePage.id||'')==='page-attendance'&&
