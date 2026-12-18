@@ -54,13 +54,16 @@ test('manager attendance reuses authoritative Delta cache after baseline', () =>
   assert.match(html.slice(start, fastPath), /forceServerRefresh/);
 });
 
-test('manager attendance class/date changes check Delta before fallback reads', () => {
+test('manager class/date changes never wait for global Delta and refresh only the selected attendance scope', () => {
   const start = html.indexOf('async function loadAttendance(skipServerReload)');
   const manager = html.indexOf("if(user&&(user.role==='admin'||user.role==='manager')&&navigator.onLine&&!window.isOffline&&typeof refreshManagerAttendanceFromServer==='function'){", start);
-  const delta = html.indexOf("window.__dastyarDeltaSyncNow()", manager);
-  const read = html.indexOf("refreshManagerAttendanceFromServer(date,classId)", manager);
-  assert.ok(start !== -1 && manager > start && delta > manager && read > delta);
-  assert.match(html.slice(manager, read), /__dastyarDeltaSyncReady/);
+  const read = html.indexOf("refreshManagerAttendanceFromServer(date,classId,true)", manager);
+  const end = html.indexOf("}else{", read);
+  assert.ok(start !== -1 && manager > start && read > manager && end > read);
+  const classSwitch = html.slice(manager, end);
+  assert.doesNotMatch(classSwitch, /__dastyarDeltaSyncNow/, 'class switching must not wait for global Delta processing');
+  assert.match(classSwitch, /refreshManagerAttendanceFromServer\(date,classId,true\)/, 'force a class/date-scoped attendance read');
+  assert.match(classSwitch, /reloadDastyarTables\(\['sa_attendance'\]\)/, 'retain the existing attendance-only fallback');
 });
 
 test('manager class panel reuses tenant baseline and Delta cache', () => {
