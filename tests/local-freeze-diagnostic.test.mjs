@@ -18,6 +18,8 @@ test('local diagnostic recorder is installed and records runtime failures', () =
   assert.match(source, /main_thread_gap/);
   assert.match(source, /navigation_guard_stuck/);
   assert.match(source, /__r18AttendanceLoadSequence/);
+  assert.match(source, /document.querySelector\\('.page\\.on/);
+  assert.match(source, /getElementById\\('at-class'\\)/);
   assert.match(source, /r18-local-diagnostic-download/);
 });
 
