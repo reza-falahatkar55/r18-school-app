@@ -6346,6 +6346,16 @@ async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId
    Number(window.__r18AuthContextGeneration||0)===refreshAuthGeneration&&
    user===refreshUser;
  };
+ // Reject class/date-scoped attendance responses after the teacher changes
+ // the active class or leaves the attendance page.
+ var refreshCallerContextIsCurrent=function(){
+  if(!refreshCallerContextIsCurrent())return false;
+  if(!callerWillRenderAttendance)return true;
+  var activePage=document.querySelector('.page.on');
+  return !!activePage&&String(activePage.id||'')==='page-attendance'&&
+   String((document.getElementById('at-class')||{}).value||'')===classId&&
+   String((document.getElementById('at-date')||{}).value||today())===day;
+ };
  var refreshUserKey=String(refreshUser&&(refreshUser.account_id||refreshUser.id||refreshUser.username)||'');
  var refreshKey=[tenantId,day,classId,refreshAuthGeneration,refreshUserKey,String(refreshUser&&refreshUser.role||'')].join('|');
  if(__dastyarManagerAttendanceRefreshPromises[refreshKey])return __dastyarManagerAttendanceRefreshPromises[refreshKey];
@@ -6353,7 +6363,7 @@ async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId
   var query=sb.from('sa_attendance').select('*').eq('tenant_id',tenantId).eq('date',day);
   if(classId)query=query.eq('class_id',classId);
   var response=await query;
-  if(!refreshContextIsCurrent())return false;
+  if(!refreshCallerContextIsCurrent())return false;
   if(!response||response.error||!Array.isArray(response.data))throw new Error(response&&response.error&&response.error.message||'دریافت حضور و غیاب از سرور ناموفق بود');
   var previous=Array.isArray(cache.attendance)?cache.attendance:[];
   // Close the selected class/date slice independently. Do not rebuild an index
@@ -6427,11 +6437,11 @@ async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId
   if(pageId!=='attendance'&&pageId!=='absentees'){
    try{if(typeof refreshDash==='function')refreshDash();}catch(e){}
   }
-  if(!refreshContextIsCurrent())return false;
+  if(!refreshCallerContextIsCurrent())return false;
   if(!callerWillRenderAttendance&&pageId==='attendance'&&typeof loadAttendance==='function'&&
      String((document.getElementById('at-class')||{}).value||'')===classId&&
      String((document.getElementById('at-date')||{}).value||today())===day)await loadAttendance(true);
-  if(!refreshContextIsCurrent())return false;
+  if(!refreshCallerContextIsCurrent())return false;
   return true;
  })();
  __dastyarManagerAttendanceRefreshPromises[refreshKey]=task;
