@@ -57,12 +57,12 @@ test('manager attendance reuses authoritative Delta cache after baseline', () =>
 test('manager class/date changes never wait for global Delta and refresh only the selected attendance scope', () => {
   const start = html.indexOf('async function loadAttendance(skipServerReload)');
   const manager = html.indexOf("if(user&&(user.role==='admin'||user.role==='manager'||user.role==='teacher')&&navigator.onLine&&!window.isOffline&&typeof refreshManagerAttendanceFromServer==='function'){", start);
-  const read = html.indexOf("refreshManagerAttendanceFromServer(date,classId,false,true)", manager);
+  const read = html.indexOf("refreshManagerAttendanceFromServer(date,classId,user.role==='teacher',true)", manager);
   const end = html.indexOf("}else{", read);
   assert.ok(start !== -1 && manager > start && read > manager && end > read);
   const classSwitch = html.slice(manager, end);
   assert.doesNotMatch(classSwitch, /__dastyarDeltaSyncNow/, 'class switching must not wait for global Delta processing');
-  assert.match(classSwitch, /refreshManagerAttendanceFromServer\(date,classId,false,true\)/, 'reuse the authoritative Delta cache and let the caller render once');
+  assert.match(classSwitch, /refreshManagerAttendanceFromServer\(date,classId,user\.role==='teacher',true\)/, "force the teacher's scoped class/date refresh and let the caller render once");
   assert.match(classSwitch, /reloadDastyarTables\(\['sa_attendance'\]\)/, 'retain the existing attendance-only fallback');
 });
 
@@ -103,11 +103,12 @@ test('manager attendance class refresh uses a linear merge and avoids snapshot w
   const end = html.indexOf('\n}\n\n(function setupDashboardLiveRefresh', start);
   assert.ok(start >= 0 && end > start, 'manager attendance refresh must exist');
   const refresh = html.slice(start, end);
-  assert.match(refresh, /var nextIndexById=new Map\(\)/, 'index attendance rows once instead of repeatedly scanning history');
+  assert.match(refresh, /var preserved=\[\],previousScope=\[\]/, 'partition the old attendance cache into preserved rows and the selected class/date slice');
+  assert.match(refresh, /var scopedById=new Map\(\)/, 'index only the selected class/date rows');
   assert.doesNotMatch(refresh, /next\.findIndex\(/, 'class refresh must not perform a full history scan per returned row');
   assert.match(refresh, /function sameAttendanceRows\(a,b\)/, 'compare attendance by row identity rather than array order');
-  assert.match(refresh, /var changed=!sameAttendanceRows\(previous,next\)/);
-  assert.match(refresh, /if\(!changed\)next=previous/, 'preserve the existing cache and skip writes when only row order changed');
+  assert.match(refresh, /var changed=!sameAttendanceRows\(previousScope,nextScope\)/);
+  assert.match(refresh, /var next=changed\?preserved\.concat\(nextScope\):previous/, 'preserve the existing cache and skip writes when the selected slice is unchanged');
   assert.match(refresh, /if\(changed\)\{try\{scheduleR18AttendanceSnapshotPersistence\(\);\}catch\(e\)\{\}\}/);
 });
 
@@ -441,7 +442,7 @@ test('attendance class switch does not recursively render or rebuild dashboard',
   const loadStart = html.indexOf('async function loadAttendance(skipServerReload)');
   const loadEnd = html.indexOf('function setAtt(', loadStart);
   const load = html.slice(loadStart, loadEnd);
-  assert.match(load, /refreshManagerAttendanceFromServer\(date,classId,false,true\)/);
+  assert.match(load, /refreshManagerAttendanceFromServer\(date,classId,user\.role==='teacher',true\)/);
 });
 
 

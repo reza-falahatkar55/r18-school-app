@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const html = fs.readFileSync('index.html', 'utf8');
+
+test('leaving the attendance page closes and invalidates the active class context', () => {
+  const closeStart = html.indexOf('function closeR18AttendanceClassContext(nextPage){');
+  const closeEnd = html.indexOf('\nfunction go(p){', closeStart);
+  assert.ok(closeStart >= 0 && closeEnd > closeStart);
+  const close = html.slice(closeStart, closeEnd);
+  assert.match(close, /__r18AttendanceLoadSequence\+\+/);
+  assert.match(close, /window\.__r18AttendanceActiveContext=null/);
+  assert.match(close, /attState=\{\}/);
+  assert.match(close, /getElementById\('alist'\).*replaceChildren/);
+  const goStart = html.indexOf('function go(p){', closeEnd);
+  const goEnd = html.indexOf('\nvar __dastyarLiveSyncTimer', goStart);
+  assert.ok(goStart >= 0 && goEnd > goStart);
+  assert.match(html.slice(goStart, goEnd), /closeR18AttendanceClassContext\(p\)/);
+});
+
+test('each attendance class/date owns a fresh render context and stale loads cannot render', () => {
+  const start = html.indexOf('async function loadAttendance(skipServerReload){');
+  const end = html.indexOf('\nfunction setAtt(', start);
+  assert.ok(start >= 0 && end > start);
+  const load = html.slice(start, end);
+  assert.match(load, /var activeContext=\[loadTenantId,classId,date\]\.join\('\|'\)/);
+  assert.match(load, /window\.__r18AttendanceActiveContext!==activeContext/);
+  assert.match(load, /attState=\{\}/);
+  assert.match(load, /r18AttendanceLoadIsCurrent\(loadSequence,loadTenantId,classId,date\)/);
+});
+
+test('teacher attendance class changes never fall back to a full-school reload', () => {
+  const start = html.indexOf('async function loadAttendance(skipServerReload){');
+  const end = html.indexOf('\nfunction setAtt(', start);
+  const load = html.slice(start, end);
+  assert.match(load, /refreshManagerAttendanceFromServer\(date,classId,user\.role==='teacher',true\)/);
+  assert.match(load, /if\(user\.role==='teacher'\)throw new Error/);
+  assert.match(load, /await reloadDastyarTables\(\['sa_attendance'\]\)/);
+});
+
+test('attendance server refresh compares and replaces only the selected class/date slice', () => {
+  const start = html.indexOf('async function refreshManagerAttendanceFromServer(');
+  const end = html.indexOf('(function setupDashboardLiveRefresh()', start);
+  assert.ok(start >= 0 && end > start);
+  const refresh = html.slice(start, end);
+  assert.match(refresh, /var preserved=\[\],previousScope=\[\]/);
+  assert.match(refresh, /var scopedById=new Map\(\)/);
+  assert.match(refresh, /sameAttendanceRows\(previousScope,nextScope\)/);
+  assert.doesNotMatch(refresh, /sameAttendanceRows\(previous,next\)/);
+});

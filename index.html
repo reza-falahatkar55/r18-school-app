@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261218-attendance-snapshot-idle-v1 -->
-<!-- release-version: 2026.12.18.104.2 -->
+<!-- release-build: 20261218-attendance-class-close-v1 -->
+<!-- release-version: 2026.12.18.104.3 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.18.104.2</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.18.104.3</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -5002,6 +5002,18 @@ async function doLogout(){
   document.getElementById('login-screen').classList.remove('hidden');
 }
 
+function closeR18AttendanceClassContext(nextPage){
+  if(nextPage==='attendance')return;
+  var active=document.querySelector('.page.on');
+  if(!active||active.id!=='page-attendance')return;
+  // Invalidate any late response from the class being closed before another
+  // page or class can become active.
+  __r18AttendanceLoadSequence++;
+  window.__r18AttendanceActiveContext=null;
+  attState={};
+  var roster=document.getElementById('alist');if(roster)roster.replaceChildren();
+  var history=document.getElementById('att-history');if(history)history.replaceChildren();
+}
 function go(p){
   if(p==='monthlyreport'&&(!user||(user.role!=='admin'&&user.role!=='manager'))){toast('گزارش ماهانه فقط برای مدیر است');return;}
   // صدور و چاپ دعوتنامه فقط در اختیار مدیر است.
@@ -5012,6 +5024,7 @@ function go(p){
   // دعوتنامه صفحه مستقل ندارد؛ آن را به بخش انضباطی هدایت کن و پنل دعوتنامه را نمایش بده.
   const openInvitation = p==='invitation';
   if(openInvitation) p='discipline';
+  closeR18AttendanceClassContext(p);
   document.querySelectorAll('.page').forEach(x=>x.classList.remove('on'));
   document.querySelectorAll('.ni').forEach(x=>x.classList.remove('on'));
   const page=document.getElementById('page-'+p);
@@ -6296,50 +6309,45 @@ async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId
   if(String(currentSchoolTenantId()||'')!==tenantId)return false;
   if(!response||response.error||!Array.isArray(response.data))throw new Error(response&&response.error&&response.error.message||'دریافت حضور و غیاب از سرور ناموفق بود');
   var previous=Array.isArray(cache.attendance)?cache.attendance:[];
-  var next=previous.filter(function(row){
-   if(!row||String(row.date)!==day)return true;
-   return !!classId&&String(row.class_id)!==classId;
+  // Close the selected class/date slice independently. Do not rebuild an index
+  // or deep-compare every attendance row in the entire school on each class switch.
+  var preserved=[],previousScope=[];
+  previous.forEach(function(row){
+   var inScope=!!row&&String(row.date)===day&&(!classId||String(row.class_id)===classId);
+   if(inScope)previousScope.push(row);else preserved.push(row);
   });
-  // Index once. The previous implementation searched the entire attendance array
-  // for every server row, producing O(history × class rows) work on each class switch.
-  var nextIndexById=new Map();
-  function rebuildAttendanceIndex(){
-   nextIndexById.clear();
-   next.forEach(function(row,index){if(row&&row.id!=null)nextIndexById.set(String(row.id),index);});
-  }
-  rebuildAttendanceIndex();
+  var scopedById=new Map();
   response.data.forEach(function(row){
    if(!row||row.id==null)return;
-   var id=String(row.id),ix=nextIndexById.get(id);
-   if(ix!==undefined)next[ix]=Object.assign({},next[ix],row);
-   else{nextIndexById.set(id,next.length);next.push(row);}
+   var id=String(row.id),prior=scopedById.get(id);
+   scopedById.set(id,prior?Object.assign({},prior,row):row);
   });
-  // Keep queued offline edits and deletions visible over the server response.
+  // Keep only this class/date's queued offline edits and deletions in the slice.
   try{
    var pending=JSON.parse(localStorage.getItem('dastyar_pending_attendance_v1')||'[]')||[];
    if(Array.isArray(pending))pending.forEach(function(item){
     if(!item||String(item.date)!==day||(classId&&String(item.class_id)!==classId))return;
+    var pendingClassId=String(item.class_id);
     if(item.deleteAll){
-     next=next.filter(function(row){return !row||String(row.date)!==day||String(row.class_id)!==String(item.class_id);});
-     rebuildAttendanceIndex();
+     Array.from(scopedById.entries()).forEach(function(entry){
+      var row=entry[1];
+      if(row&&String(row.date)===day&&String(row.class_id)===pendingClassId)scopedById.delete(entry[0]);
+     });
     }
     var deleted=(item.deleteStudentIds||[]).map(String);
     if(deleted.length){
-     next=next.filter(function(row){return !row||String(row.date)!==day||String(row.class_id)!==String(item.class_id)||!deleted.includes(String(row.student_id));});
-     rebuildAttendanceIndex();
+     Array.from(scopedById.entries()).forEach(function(entry){
+      var row=entry[1];
+      if(row&&String(row.date)===day&&String(row.class_id)===pendingClassId&&deleted.includes(String(row.student_id)))scopedById.delete(entry[0]);
+     });
     }
     (item.rows||[]).forEach(function(row){
-     if(!row||row.id==null)return;
-     var id=String(row.id),ix=nextIndexById.get(id);
-     var local=Object.assign({},row,{_offline:true});
-     if(ix!==undefined)next[ix]=local;
-     else{nextIndexById.set(id,next.length);next.push(local);}
+     if(!row||row.id==null||String(row.date)!==day||String(row.class_id)!==pendingClassId)return;
+     scopedById.set(String(row.id),Object.assign({},row,{_offline:true}));
     });
    });
   }catch(e){}
-  // Compare by row identity, not array order. Replacing a class's rows used to move
-  // them to the end, so JSON.stringify always reported a change and rewrote the
-  // entire school snapshot even when the server data was identical.
+  var nextScope=Array.from(scopedById.values());
   function sameAttendanceRows(a,b){
    if(a.length!==b.length)return false;
    var byId=new Map();
@@ -6361,8 +6369,8 @@ async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId
    }
    return true;
   }
-  var changed=!sameAttendanceRows(previous,next);
-  if(!changed)next=previous;
+  var changed=!sameAttendanceRows(previousScope,nextScope);
+  var next=changed?preserved.concat(nextScope):previous;
   cache.attendance=next;
   window.__dastyarAttendanceAuthoritative=true;
   if(changed){try{scheduleR18AttendanceSnapshotPersistence();}catch(e){}}
@@ -8222,14 +8230,30 @@ async function loadAttendance(skipServerReload){
   const classId=String(document.getElementById('at-class')?.value||'');
   const date=String(document.getElementById('at-date')?.value||today());
   const box=document.getElementById('alist');
-  if(!classId){if(box)box.innerHTML='<div class="empty">ابتدا کلاس را انتخاب کنید</div>';return;}
+  if(!classId){
+    window.__r18AttendanceActiveContext=null;
+    attState={};
+    if(box)box.innerHTML='<div class="empty">ابتدا کلاس را انتخاب کنید</div>';
+    return;
+  }
+  var activeContext=[loadTenantId,classId,date].join('|');
+  if(window.__r18AttendanceActiveContext!==activeContext){
+    window.__r18AttendanceActiveContext=activeContext;
+    attState={};
+    if(box)box.innerHTML='<div class="empty">در حال بستن وضعیت کلاس قبلی و آماده‌سازی کلاس انتخاب‌شده…</div>';
+  }
   try{
     if(!skipServerReload){
       if(user&&(user.role==='admin'||user.role==='manager'||user.role==='teacher')&&navigator.onLine&&!window.isOffline&&typeof refreshManagerAttendanceFromServer==='function'){
         // تغییر کلاس نباید منتظر پردازش سراسری Delta بماند؛ فقط حضور و غیاب همان کلاس/تاریخ را تازه کن.
         // همگام‌سازی سراسری از مسیر Realtime/Pulse مستقل ادامه می‌یابد و این مسیر رابط را معطل نمی‌کند.
-        var managerAttendanceRefreshed=await refreshManagerAttendanceFromServer(date,classId,false,true);
-        if(!managerAttendanceRefreshed)await reloadDastyarTables(['sa_attendance']);
+        // Teachers must use the selected class/date REST slice even while the
+        // global Delta baseline is pending; never fall back to a full-school reload.
+        var managerAttendanceRefreshed=await refreshManagerAttendanceFromServer(date,classId,user.role==='teacher',true);
+        if(!managerAttendanceRefreshed){
+          if(user.role==='teacher')throw new Error('تازه‌سازی محدود حضور و غیاب این کلاس تأیید نشد؛ برای جلوگیری از بارگذاری کامل مدرسه، داده قبلی حفظ شد.');
+          await reloadDastyarTables(['sa_attendance']);
+        }
       }else{
         await reloadDastyarTables(['sa_attendance']);
       }
@@ -13551,7 +13575,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 #dastyar-version-tag{position:fixed;z-index:99998;bottom:8px;right:8px;background:#f3f4f6;color:#4b5563;border:1px solid #e5e7eb;border-radius:8px;padding:3px 7px;font:10px Tahoma,Arial,sans-serif;opacity:.82}
 @media print{#dastyar-update-box,#dastyar-version-tag,#dastyar-update-check{display:none!important}}
 </style>
-<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.18.104.2</div>
+<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.18.104.3</div>
 <button aria-label="بررسی به‌روزرسانی" id="dastyar-update-check" type="button">↻ بررسی به‌روزرسانی</button>
 <div aria-live="polite" id="dastyar-update-box" role="status">
 <div class="du-row"><div><strong id="dastyar-update-title">بررسی نسخه برنامه</strong><div id="dastyar-update-message">در حال بررسی…</div><ul id="dastyar-update-changes"></ul></div>
@@ -13560,8 +13584,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.18.104.2';
-    const CURRENT_BUILD = '20261218-attendance-snapshot-idle-v1';
+    const CURRENT_VERSION = '2026.12.18.104.3';
+    const CURRENT_BUILD = '20261218-attendance-class-close-v1';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
