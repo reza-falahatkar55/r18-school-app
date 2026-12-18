@@ -6365,7 +6365,7 @@ async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId
   if(!changed)next=previous;
   cache.attendance=next;
   window.__dastyarAttendanceAuthoritative=true;
-  if(changed){try{persistLocalSchoolCache();}catch(e){}}
+  if(changed){try{scheduleR18AttendanceSnapshotPersistence();}catch(e){}}
   // Attendance-page callers render the selected class themselves after this
   // promise resolves. Avoid a recursive loadAttendance() that invalidates the
   // caller's sequence and performs a second full list render.
