@@ -109,7 +109,7 @@ test('attendance cards carry a stable student key and roster rendering is class-
   const renderStart = html.indexOf('function loadAttendanceUI(){');
   const renderEnd = html.indexOf('\nfunction attendanceAwaitWithTimeout', renderStart);
   const render = html.slice(renderStart, renderEnd);
-  assert.match(render, /applyStudentPhotosFromLocal\(classId\)/);
+  assert.match(render, /applyStudentPhotosFromLocal\(classId,students\)/);
   assert.doesNotMatch(render, /2684c2a9-4404-4850-bcee-0fa33a1d7225|c1الف/,
     'attendance rendering must not contain a one-school exception');
 });
