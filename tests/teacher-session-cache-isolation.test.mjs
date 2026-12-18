@@ -28,3 +28,30 @@ test('reloadAll rejects responses from a previous user or account generation in 
   assert.match(reloadBody, /if\(!fullReloadContextIsCurrent\(\)\)return false/);
   assert.match(reloadBody, /await collectOfflineOnlyStudents\(serverList\);\s*if\(!fullReloadContextIsCurrent\(\)\)return false/);
 });
+
+
+test('teacher cache and offline snapshots are isolated by tenant and stable account identity', () => {
+  assert.match(html, /function r18SnapshotAccountScope\(activeUser\)/);
+  assert.match(html, /current\.account_id\|\|current\.r18_account_id\|\|current\.id\|\|current\.username/);
+  assert.match(html, /return scope\?'dastyar_teacher_snapshot_v1_'/);
+  assert.match(html, /return scope\?'__dastyar_teacher_snapshot__'/);
+  assert.match(html, /saveSnapshot:function\(value,scopeKey\)/);
+  assert.match(html, /loadSnapshot:function\(scopeKey\)/);
+  assert.match(html, /if\(role==='teacher'\)\{\s*try\{await r18PrepareCacheForAccount\(u,networkFailed\)/);
+  assert.match(html, /u=\{data:\[currentUser\],error:null,local:true\}/);
+  const mergeStart = html.indexOf('function mergeLocalSchoolCacheIntoMemory()');
+  const mergeEnd = html.indexOf('var LOCAL_', mergeStart);
+  const merge = html.slice(mergeStart, mergeEnd);
+  assert.match(merge, /r18CurrentSchoolSnapshotLocalKey\(\)/);
+  assert.doesNotMatch(merge, /localStorage\.getItem\('dastyar_school_snapshot_v1'\)/);
+});
+
+test('teacher cache activation clears a prior account before a new account baseline loads', () => {
+  const start = html.indexOf('async function r18PrepareCacheForAccount(activeUser,restoreAccountSnapshot)');
+  const end = html.indexOf('async function restoreOfflineSnapshot()', start);
+  const helper = html.slice(start, end);
+  assert.match(helper, /if\(!activeUser\|\|String\(activeUser\.role\|\|''\)!=='teacher'\)return true/);
+  assert.match(helper, /arrays\.forEach\(function\(name\)\{cache\[name\]=snapshot&&Array\.isArray\(snapshot\[name\]\)\?snapshot\[name\]\.slice\(\):\[\];\}\)/);
+  assert.match(helper, /cache\.users=\[activeUser\]/);
+  assert.match(helper, /r18CurrentSchoolSnapshotStoreKey\(activeUser\)/);
+});
