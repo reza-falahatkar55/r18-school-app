@@ -6395,10 +6395,12 @@ function saveStudentPhotoLocal(id,dataUrl){
   console.warn('photo local save',e);
  }
 }
-function applyStudentPhotosFromLocal(classId){
+function applyStudentPhotosFromLocal(classId,studentRows){
  var m=loadStudentPhotosMap(),filterClass=classId==null?'':String(classId);
- (cache.students||[]).forEach(function(s){
-  if(s&&!s.photo&&(!filterClass||String(s.class_id)===filterClass)&&m[String(s.id)])s.photo=m[String(s.id)];
+ var students=Array.isArray(studentRows)?studentRows:(cache.students||[]);
+ if(!Array.isArray(studentRows)&&filterClass)students=students.filter(function(s){return s&&String(s.class_id)===filterClass;});
+ students.forEach(function(s){
+  if(s&&!s.photo&&m[String(s.id)])s.photo=m[String(s.id)];
  });
 }
 var studentPhotoSessionToken='';
@@ -8239,8 +8241,8 @@ function markAllPresent(){
 }
 function loadAttendanceUI(){
   const classId=String(document.getElementById('at-class')?.value||'');
-  try{if(typeof applyStudentPhotosFromLocal==='function')applyStudentPhotosFromLocal(classId);}catch(e){}
   const students=sortStudentsByLastName((cache.students||[]).filter(s=>String(s.class_id)===classId));
+  try{if(typeof applyStudentPhotosFromLocal==='function')applyStudentPhotosFromLocal(classId,students);}catch(e){}
   const box=document.getElementById('alist');
   if(box)box.innerHTML=students.map(s=>attendanceStudentCard(s,attState[String(s.id)]||'')).join('');
 }
