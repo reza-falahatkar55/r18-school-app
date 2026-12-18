@@ -59,6 +59,9 @@ test('a late attendance response cannot commit after switching class or leaving 
   assert.ok(start >= 0 && end > start);
   const refresh = html.slice(start, end);
   assert.match(refresh, /var refreshCallerContextIsCurrent=function\(\)/);
+  const callerGuard = refresh.slice(refresh.indexOf('var refreshCallerContextIsCurrent=function(){'), refresh.indexOf('};', refresh.indexOf('var refreshCallerContextIsCurrent=function(){')) + 2);
+  assert.match(callerGuard, /if\(!refreshContextIsCurrent\(\)\)return false;/);
+  assert.doesNotMatch(callerGuard, /if\(!refreshCallerContextIsCurrent\(\)\)return false;/);
   assert.match(refresh, /activePage\.id\|\|''\)===?'page-attendance'/);
   assert.match(refresh, /at-class/);
   assert.match(refresh, /at-date/);
