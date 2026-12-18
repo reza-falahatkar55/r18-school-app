@@ -85,6 +85,19 @@ test('global delta processing yields to the browser during large batches', () =>
   assert.match(scoped, /if\(page===39\)throw new Error\([^;]+;[\s\S]*?setTimeout\(resolve,0\)/, 'table-scoped delta pages must yield between pages');
 });
 
+
+test('Delta cache application indexes each affected table once instead of rescanning it per event', () => {
+  const start = html.indexOf('async function applyDeltaPage(events,includeTableScoped)');
+  const end = html.indexOf('var deltaUiTimer=null;', start);
+  assert.ok(start >= 0 && end > start, 'Delta page processor must exist');
+  const apply = html.slice(start, end);
+  assert.match(apply, /var cacheIndexById=new Map\(\)/, 'existing cache rows must be indexed once per affected table');
+  assert.match(apply, /cacheIndexById\.get\(item\.id\)/, 'each event must resolve its cached row through the index');
+  assert.match(apply, /var removedCacheIds=new Set\(\)/, 'deletions must be collected for one final compaction');
+  assert.match(apply, /if\(removedCacheIds\.size\)cacheRows=cacheRows\.filter/, 'deleted rows must be compacted once after the batch');
+  assert.doesNotMatch(apply, /removeCacheRow\(|upsertCacheRow\(|cacheRows\.findIndex\(/, 'Delta events must not rescan the cache for every changed row');
+});
+
 test('manager attendance class refresh uses a linear merge and avoids snapshot writes for order-only changes', () => {
   const start = html.indexOf('async function refreshManagerAttendanceFromServer(');
   const end = html.indexOf('\n}\n\n(function setupDashboardLiveRefresh', start);
