@@ -123,3 +123,21 @@ test('attendance cards carry a stable student key and roster rendering is class-
   assert.doesNotMatch(render, /2684c2a9-4404-4850-bcee-0fa33a1d7225|c1الف/,
     'attendance rendering must not contain a one-school exception');
 });
+
+test('attendance class refresh defers full snapshot persistence until browser idle', () => {
+  const helperStart = html.indexOf('function scheduleR18AttendanceSnapshotPersistence(){');
+  const helperEnd = html.indexOf('var __dastyarManagerAttendanceRefreshPromises=', helperStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart, 'deferred snapshot persistence helper must exist');
+  const helper = html.slice(helperStart, helperEnd);
+  assert.match(helper, /requestIdleCallback\(persist,\{timeout:1800\}\)/);
+  assert.match(helper, /offlineStore\.saveSnapshot\(payload\)/);
+  assert.doesNotMatch(helper, /JSON\.stringify|JSON\.parse|localStorage\.setItem/,
+    'the idle-path persistence must not serialize the entire school snapshot synchronously');
+  assert.match(helper, /persistLocalSchoolCache\(\)/, 'retain a fallback if IndexedDB persistence fails');
+  const refreshStart = html.indexOf('async function refreshManagerAttendanceFromServer(');
+  const refreshEnd = html.indexOf('(function setupDashboardLiveRefresh()', refreshStart);
+  const refresh = html.slice(refreshStart, refreshEnd);
+  assert.match(refresh, /if\(changed\)\{try\{scheduleR18AttendanceSnapshotPersistence\(\);\}catch\(e\)\{\}\}/);
+  assert.doesNotMatch(refresh, /if\(changed\)\{try\{persistLocalSchoolCache\(\);/,
+    'class/date refresh must not synchronously serialize the full school cache');
+});
