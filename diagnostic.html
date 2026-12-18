@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#172554">
+<title>دریافت گزارش فنی دستیار مدرسه</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:24px 16px;background:#f1f5f9;color:#172033;font-family:Tahoma,Arial,sans-serif;line-height:1.9}
+main{max-width:560px;margin:8vh auto;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:22px;box-shadow:0 8px 30px #0f172a12}
+h2{font-size:1.15rem;margin:0 0 12px}p{font-size:.92rem;color:#475569}
+button{width:100%;border:0;border-radius:10px;padding:13px;background:#172554;color:#fff;font: bold 1rem Tahoma;cursor:pointer;margin-top:12px}
+#status{padding:10px;background:#f8fafc;border-radius:9px;font-size:.88rem;margin-top:14px}
+small{color:#64748b}
+</style>
+</head>
+<body>
+<main>
+<h2>دریافت گزارش فنی قفل برنامه</h2>
+<p>این صفحه جدا از برنامهٔ مدرسه باز می‌شود و گزارش ذخیره‌شده روی همین گوشی را می‌خواند. هیچ اطلاعاتی به سرور ارسال نمی‌شود.</p>
+<div id="status">در حال بررسی گزارش‌های ذخیره‌شده…</div>
+<button id="download" type="button">دانلود گزارش فنی</button>
+<p><small>پس از دانلود، فایل JSON را در همین گفت‌وگو پیوست کن.</small></p>
+</main>
+<script>
+(function(){
+'use strict';
+var prefix='__r18_local_diagnostic_v1__';
+var status=document.getElementById('status');
+var latest=[];
+function collect(){
+ latest=[];
+ try{
+  for(var i=0;i<localStorage.length;i++){
+   var key=localStorage.key(i);
+   if(!key||key.indexOf(prefix)!==0)continue;
+   try{
+    var value=JSON.parse(localStorage.getItem(key)||'null');
+    if(value&&Array.isArray(value.events))latest.push({key:key,build:value.build||'',school:value.school||key.slice(prefix.length),events:value.events});
+   }catch(e){}
+  }
+ }catch(e){status.textContent='مرورگر اجازه خواندن حافظه محلی را نداد. همین صفحه را در همان مرورگری باز کن که برنامه را با آن استفاده می‌کنی.';return false;}
+ latest.sort(function(a,b){
+  var aa=a.events.length?a.events[a.events.length-1].at:'';
+  var bb=b.events.length?b.events[b.events.length-1].at:'';
+  return aa<bb?1:aa>bb?-1:0;
+ });
+ status.textContent=latest.length?'گزارش ذخیره‌شده پیدا شد: '+latest.length+' نشست، '+latest.reduce(function(n,x){return n+x.events.length;},0)+' رویداد.':'گزارشی پیدا نشد. این صفحه را باید با همان مرورگر و همان گوشی باز کنی که برنامه در آن قفل شده بود.';
+ return true;
+}
+function download(){
+ if(!collect()||!latest.length)return;
+ var report={product:'دستیار مدرسه و معلم',exportedAt:new Date().toISOString(),source:'standalone-diagnostic-page',sessions:latest.map(function(x){return {build:x.build,school:x.school,eventCount:x.events.length,events:x.events};})};
+ var blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'});
+ var url=URL.createObjectURL(blob),a=document.createElement('a');
+ a.href=url;a.download='r18-freeze-diagnostic-'+Date.now()+'.json';
+ document.body.appendChild(a);a.click();a.remove();
+ setTimeout(function(){URL.revokeObjectURL(url);},15000);
+ status.textContent='فایل گزارش دانلود شد. آن را در همین گفت‌وگو ارسال کن.';
+}
+document.getElementById('download').addEventListener('click',download);
+collect();
+})();
+</script>
+</body>
+</html>
