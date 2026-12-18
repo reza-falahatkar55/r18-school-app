@@ -13383,7 +13383,8 @@ function renderTeacherTodaySchedule(){
   });
   content.innerHTML=html;
 }
-let weeklyServerRecords=[],weeklyLoadPromise=null,weeklyLoadContextKey='',weeklyLoadGeneration=0,weeklyLastLoadContextKey='',weeklyLastLoadAt=0,weeklyLastSuccessfulLoadAt=0,weeklyLastSuccessfulLoadTenantId='',weeklyOnlineRefreshGeneration=0;
+let weeklyServerRecords=[],weeklyLoadPromise=null,weeklyLastLoadAt=0,weeklyLastSuccessfulLoadAt=0,weeklyLastSuccessfulLoadTenantId='',weeklyOnlineRefreshGeneration=0;
+let weeklyLoadContextKey='',weeklyLoadGeneration=0,weeklyLastLoadContextKey='';
 function weeklyRecordKey(r){return String(r&&r.class_id||'')+'::'+String(r&&r.owner||'');}
 async function loadWeeklySchedules(force){
  if(!sb||!user||!navigator.onLine||window.isOffline||window.__dastyarDeltaBaselinePending||(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen()))return;
