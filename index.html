@@ -6205,7 +6205,7 @@ async function refreshTodayAttendanceFromServer(){
 
 // به‌روزرسانی هدفمند حضور و غیاب مدیر: فقط تاریخِ داشبورد یا تاریخ/کلاسِ باز را از سرور می‌خواند.
 var __dastyarManagerAttendanceRefreshPromises=Object.create(null);
-async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId,forceServerRefresh){
+async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId,forceServerRefresh,callerWillRenderAttendance){
  if(!user||(user.role!=='admin'&&user.role!=='manager')||!sb||!navigator.onLine||window.isOffline)return false;
  // The initial full baseline already contains attendance. Do not race it with a second REST read.
  if(window.__dastyarDeltaBaselinePending&&!forceServerRefresh)return false;
@@ -6213,9 +6213,15 @@ async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId
  // پس از baseline معتبر، داده حضور و غیاب از Delta/Realtime در cache به‌روز می‌شود.
  // از خواندن دوباره کل حضور و غیاب امروز/کلاس در هر بار ورود به صفحه جلوگیری کن.
  if(window.__dastyarDeltaSyncReady&&!deltaCircuitOpen&&!forceServerRefresh){
-  try{if(typeof refreshDash==='function')refreshDash();}catch(e){}
-  try{var absentBox=document.getElementById('absent-dash-list');if(absentBox&&absentBox.style.display==='block'&&typeof renderAbsentDashList==='function')renderAbsentDashList();}catch(e){}
-  try{var classBox=document.getElementById('attendance-class-list');if(classBox&&classBox.style.display==='block'&&typeof renderAttendanceClassList==='function')renderAttendanceClassList();}catch(e){}
+  var fastPage=document.querySelector('.page.on');
+  var fastPageId=fastPage?String(fastPage.id||'').replace(/^page-/,''):'';
+  // A class/date switch already renders its own attendance list. Rebuilding the
+  // dashboard here is unrelated work and can stall low-memory phones.
+  if(fastPageId!=='attendance'&&fastPageId!=='absentees'){
+   try{if(typeof refreshDash==='function')refreshDash();}catch(e){}
+   try{var absentBox=document.getElementById('absent-dash-list');if(absentBox&&absentBox.style.display==='block'&&typeof renderAbsentDashList==='function')renderAbsentDashList();}catch(e){}
+   try{var classBox=document.getElementById('attendance-class-list');if(classBox&&classBox.style.display==='block'&&typeof renderAttendanceClassList==='function')renderAttendanceClassList();}catch(e){}
+  }
   return true;
  }
  var page=document.querySelector('.page.on');
@@ -6303,9 +6309,13 @@ async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId
   cache.attendance=next;
   window.__dastyarAttendanceAuthoritative=true;
   if(changed){try{persistLocalSchoolCache();}catch(e){}}
-  try{if(typeof refreshDash==='function')refreshDash();}catch(e){}
-  // A response for an old class/date may update its own cache rows, but must never redraw or invalidate the newly selected class.
-  if(pageId==='attendance'&&typeof loadAttendance==='function'&&
+  // Attendance-page callers render the selected class themselves after this
+  // promise resolves. Avoid a recursive loadAttendance() that invalidates the
+  // caller's sequence and performs a second full list render.
+  if(pageId!=='attendance'&&pageId!=='absentees'){
+   try{if(typeof refreshDash==='function')refreshDash();}catch(e){}
+  }
+  if(!callerWillRenderAttendance&&pageId==='attendance'&&typeof loadAttendance==='function'&&
      String((document.getElementById('at-class')||{}).value||'')===classId&&
      String((document.getElementById('at-date')||{}).value||today())===day)await loadAttendance(true);
   return true;
@@ -8125,7 +8135,7 @@ async function loadAttendance(skipServerReload){
       if(user&&(user.role==='admin'||user.role==='manager')&&navigator.onLine&&!window.isOffline&&typeof refreshManagerAttendanceFromServer==='function'){
         // تغییر کلاس نباید منتظر پردازش سراسری Delta بماند؛ فقط حضور و غیاب همان کلاس/تاریخ را تازه کن.
         // همگام‌سازی سراسری از مسیر Realtime/Pulse مستقل ادامه می‌یابد و این مسیر رابط را معطل نمی‌کند.
-        var managerAttendanceRefreshed=await refreshManagerAttendanceFromServer(date,classId,true);
+        var managerAttendanceRefreshed=await refreshManagerAttendanceFromServer(date,classId,false,true);
         if(!managerAttendanceRefreshed)await reloadDastyarTables(['sa_attendance']);
       }else{
         await reloadDastyarTables(['sa_attendance']);

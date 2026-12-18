@@ -50,7 +50,7 @@ test('manager attendance reuses authoritative Delta cache after baseline', () =>
   assert.ok(start !== -1 && fastPath > start && query > fastPath);
   const fast = html.slice(fastPath, query);
   assert.match(fast, /return true;/);
-  assert.match(fast, /refreshDash\(\)/);
+  assert.match(fast, /fastPageId!=='attendance'&&fastPageId!=='absentees'/, 'class switching must not rebuild the hidden dashboard');
   assert.match(html.slice(start, fastPath), /forceServerRefresh/);
 });
 
@@ -62,7 +62,7 @@ test('manager class/date changes never wait for global Delta and refresh only th
   assert.ok(start !== -1 && manager > start && read > manager && end > read);
   const classSwitch = html.slice(manager, end);
   assert.doesNotMatch(classSwitch, /__dastyarDeltaSyncNow/, 'class switching must not wait for global Delta processing');
-  assert.match(classSwitch, /refreshManagerAttendanceFromServer\(date,classId,true\)/, 'force a class/date-scoped attendance read');
+  assert.match(classSwitch, /refreshManagerAttendanceFromServer\(date,classId,false,true\)/, 'reuse the authoritative Delta cache and let the caller render once');
   assert.match(classSwitch, /reloadDastyarTables\(\['sa_attendance'\]\)/, 'retain the existing attendance-only fallback');
 });
 
@@ -428,4 +428,18 @@ test('active-section attendance refresh redraws only the same class and date it 
   assert.match(active, /var cl=attendanceClassAtStart,dt=attendanceDateAtStart/);
   assert.match(active, /pageId==='attendance'&&attendanceClassAtStart===String/);
   assert.match(active, /attendanceDateAtStart===String/);
+});
+
+test('attendance class switch does not recursively render or rebuild dashboard', () => {
+  const start = html.indexOf('async function refreshManagerAttendanceFromServer(');
+  const end = html.indexOf('\n}\n\n(function setupDashboardLiveRefresh', start);
+  assert.ok(start >= 0 && end > start);
+  const refresh = html.slice(start, end);
+  assert.match(refresh, /callerWillRenderAttendance/);
+  assert.match(refresh, /if\(pageId!=='attendance'&&pageId!=='absentees'\)/);
+  assert.match(refresh, /if\(!callerWillRenderAttendance&&pageId==='attendance'/);
+  const loadStart = html.indexOf('async function loadAttendance(skipServerReload)');
+  const loadEnd = html.indexOf('function setAtt(', loadStart);
+  const load = html.slice(loadStart, loadEnd);
+  assert.match(load, /refreshManagerAttendanceFromServer\(date,classId,false,true\)/);
 });
