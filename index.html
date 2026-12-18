@@ -6288,7 +6288,8 @@ async function refreshTodayAttendanceFromServer(){
  if(__dastyarTodayAttendanceRefreshPromises[refreshKey])return __dastyarTodayAttendanceRefreshPromises[refreshKey];
  var task=(async function(){
   if(!refreshContextIsCurrent()||!navigator.onLine||window.isOffline||!SB_URL||!SB_KEY)return false;
-  var url=String(SB_URL).replace(/\\/$/,'')+'/rest/v1/sa_attendance?select=*&tenant_id=eq.'+encodeURIComponent(refreshTenantId)+'&date=eq.'+encodeURIComponent(day);
+  var attendanceBaseUrl=String(SB_URL);while(attendanceBaseUrl.endsWith('/'))attendanceBaseUrl=attendanceBaseUrl.slice(0,-1);
+  var url=attendanceBaseUrl+'/rest/v1/sa_attendance?select=*&tenant_id=eq.'+encodeURIComponent(refreshTenantId)+'&date=eq.'+encodeURIComponent(day);
   // Teacher dashboard fallback must be restricted to the initiating teacher's classes.
   if(refreshRole==='teacher'){
    url+='&class_id=in.('+teacherAttendanceClassIds.map(function(id){return JSON.stringify(id);}).join(',')+')';
