@@ -3279,6 +3279,9 @@ function withTimeout(promise, ms, label){
 }
 
 async function init(){
+  // The legacy page registers init from two independent DOM-ready hooks. Run startup once only.
+  if(window.__r18InitStarted)return;
+  window.__r18InitStarted=true;
   const boot=document.getElementById('boot');
   const login=document.getElementById('login-screen');
   // Never hold the app behind the database spinner: reveal the original login UI first.
