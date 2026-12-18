@@ -261,7 +261,7 @@ test('already hydrated table navigation does not issue repeated table RPCs', () 
 
 test('table-scoped RPC renews expired sync tokens before retrying', () => {
   const start = html.indexOf('async function r18TableSyncRpc(');
-  const end = html.indexOf('async function ensureR18TableWatermarks()', start);
+  const end = html.indexOf('async function ensureR18TableWatermarks(context)', start);
   assert.ok(start >= 0 && end > start);
   const rpc = html.slice(start, end);
   assert.match(rpc, /studentPhotoSessionToken=''/);
