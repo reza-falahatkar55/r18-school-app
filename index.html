@@ -3379,7 +3379,7 @@ function r18SnapshotAccountScope(activeUser){
   if(!current||String(current.role||'')!=='teacher')return '';
   var school=(window.DASTYAR_CONFIG&&window.DASTYAR_CONFIG.school)||{};
   var tenant=String(current.tenant_id||school.tenantId||'').trim();
-  var account=String(current.account_id||current.id||current.username||'').trim();
+  var account=String(current.account_id||current.r18_account_id||current.id||current.username||'').trim();
   if(!tenant||!account)return '';
   return encodeURIComponent(tenant)+'__'+encodeURIComponent(account);
 }
