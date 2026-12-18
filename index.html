@@ -20237,28 +20237,26 @@ async function applyDeltaPage(events,includeTableScoped){
   }
   var byId=Object.create(null);
   found.forEach(function(row){if(row&&row[cfg.pk]!=null)byId[String(row[cfg.pk])]=row});
-  items.forEach(function(item){
-   var row=byId[item.id];
+  for(var itemOffset=0;itemOffset<items.length;itemOffset++){
+   var item=items[itemOffset],row=byId[item.id];
    if(item.op==='DELETE'){
     if(removeCacheRow(cfg.key,cfg.pk,item.id))changed=true;
     if(table==='sa_students')removeStudentDependents(item.id);
-    return;
+   }else{
+    if(!row)throw new Error('Delta row is not visible for '+table+'/'+item.id+'; cursor retained for safe retry');
+    if(table==='sa_documents'&&String(row.file_name||'').indexOf('__DASTYAR_DELETED__:')===0){
+     if(removeCacheRow(cfg.key,cfg.pk,item.id))changed=true;
+    }else{
+     if(table==='sa_students'){
+      var oldStudent=(cache.students||[]).find(function(st){return st&&String(st.id)===String(item.id);});
+      if(String(oldStudent&&oldStudent.photo_path||'')!==String(row.photo_path||'')){if(!Array.isArray(special.sa_student_photo_paths))special.sa_student_photo_paths=[];special.sa_student_photo_paths.push(String(item.id));}
+     }
+     upsertCacheRow(cfg.key,cfg.pk,row);changed=true;
+    }
    }
-   if(!row){
-    // A missing SELECT result is not proof of deletion (RLS, transient visibility,
-    // or a replication race can hide a row). Do not advance the cursor past it.
-    throw new Error('Delta row is not visible for '+table+'/'+item.id+'; cursor retained for safe retry');
-   }
-   if(table==='sa_documents'&&String(row.file_name||'').indexOf('__DASTYAR_DELETED__:')===0){
-    if(removeCacheRow(cfg.key,cfg.pk,item.id))changed=true;
-    return;
-   }
-   if(table==='sa_students'){
-    var oldStudent=(cache.students||[]).find(function(st){return st&&String(st.id)===String(item.id);});
-    if(String(oldStudent&&oldStudent.photo_path||'')!==String(row.photo_path||'')){if(!Array.isArray(special.sa_student_photo_paths))special.sa_student_photo_paths=[];special.sa_student_photo_paths.push(String(item.id));}
-   }
-   upsertCacheRow(cfg.key,cfg.pk,row);changed=true;
-  });
+   // Give scrolling, taps and navigation time to run during large delta batches.
+   if(itemOffset>0&&itemOffset%40===0)await new Promise(function(resolve){setTimeout(resolve,0)});
+  }
  });
  await Promise.all(work);
  return {changed:changed,special:special,tables:Object.keys(grouped)};
