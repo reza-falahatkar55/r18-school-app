@@ -13383,21 +13383,30 @@ function renderTeacherTodaySchedule(){
   });
   content.innerHTML=html;
 }
-let weeklyServerRecords=[],weeklyLoadPromise=null,weeklyLastLoadAt=0,weeklyLastSuccessfulLoadAt=0,weeklyLastSuccessfulLoadTenantId='',weeklyOnlineRefreshGeneration=0;
+let weeklyServerRecords=[],weeklyLoadPromise=null,weeklyLoadContextKey='',weeklyLoadGeneration=0,weeklyLastLoadContextKey='',weeklyLastLoadAt=0,weeklyLastSuccessfulLoadAt=0,weeklyLastSuccessfulLoadTenantId='',weeklyOnlineRefreshGeneration=0;
 function weeklyRecordKey(r){return String(r&&r.class_id||'')+'::'+String(r&&r.owner||'');}
 async function loadWeeklySchedules(force){
  if(!sb||!user||!navigator.onLine||window.isOffline||window.__dastyarDeltaBaselinePending||(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen()))return;
  const weeklyLoadTenantId=String(currentSchoolTenantId()||'');
- if(weeklyLoadPromise)return weeklyLoadPromise;
- if(!force&&Date.now()-weeklyLastLoadAt<15000)return;
+ const weeklyLoadUserKey=String(user.username||user.id||'')+'|'+String(user.role||'');
  const classes=user.role==='admin'?(cache.classes||[]):myClasses();
- const classIds=classes.filter(c=>c&&c.id!=null).map(c=>String(c.id));
+ const classIds=classes.filter(c=>c&&c.id!=null).map(c=>String(c.id)).sort();
  if(!classIds.length)return;
- weeklyLoadPromise=(async function(){
+ const contextKey=weeklyLoadTenantId+'|'+weeklyLoadUserKey+'|'+classIds.join(',');
+ if(weeklyLoadPromise&&weeklyLoadContextKey===contextKey)return weeklyLoadPromise;
+ if(!force&&weeklyLastLoadContextKey===contextKey&&Date.now()-weeklyLastLoadAt<15000)return;
+ if(weeklyLoadContextKey!==contextKey){weeklyLoadContextKey=contextKey;weeklyLoadGeneration++;}
+ const requestGeneration=weeklyLoadGeneration;
+ const requestIsCurrent=function(){
+  return requestGeneration===weeklyLoadGeneration&&
+   String(currentSchoolTenantId()||'')===weeklyLoadTenantId&&
+   String(user&&((user.username||user.id)||'')||'')+'|'+String(user&&user.role||'')===weeklyLoadUserKey;
+ };
+ var requestPromise=(async function(){
   var weeklyRefreshConfirmed=true;
   try{
    const result=await sb.from('sa_weekly_schedules').select('*').in('class_id',classIds);
-   if(String(currentSchoolTenantId()||'')!==weeklyLoadTenantId)return;
+   if(!requestIsCurrent())return;
    if(!result||result.error||!Array.isArray(result.data)){console.warn('دریافت برنامه هفتگی ناموفق بود',result&&result.error);return;}
    let serverRows=result.data.slice();
    const localRows=localRead(weeklyKey());
@@ -13410,27 +13419,34 @@ async function loadWeeklySchedules(force){
     return !server||weeklyTimestamp(r)>weeklyTimestamp(server);
    });
    if(pending.length){
+    if(!requestIsCurrent())return;
     const uploaded=await sb.from('sa_weekly_schedules').upsert(pending,{onConflict:'class_id,owner'});
+    if(!requestIsCurrent())return;
     if(!uploaded||uploaded.error){
       weeklyRefreshConfirmed=false;
       console.warn('انتقال برنامه محلی به سرور ناموفق بود؛ نسخه محلی حفظ شد',uploaded&&uploaded.error);
     }else{
       const verified=await sb.from('sa_weekly_schedules').select('*').in('class_id',classIds);
+      if(!requestIsCurrent())return;
       if(verified&&!verified.error&&Array.isArray(verified.data))serverRows=verified.data.slice();
       else {weeklyRefreshConfirmed=false;serverRows=serverRows.concat(pending);}
     }
    }
+   if(!requestIsCurrent())return;
    weeklyServerRecords=serverRows;
    const merged=weeklyMergeRecords(safeLocalRows,serverRows);
    if(Array.isArray(localRows))localWrite(weeklyKey(),merged);
    else console.warn('داده محلی برنامه هفتگی قالب مورد انتظار ندارد؛ برای جلوگیری از بازنویسی حفظ شد');
    weeklyLastLoadAt=Date.now();
+   weeklyLastLoadContextKey=contextKey;
    if(weeklyRefreshConfirmed){weeklyLastSuccessfulLoadAt=weeklyLastLoadAt;weeklyLastSuccessfulLoadTenantId=weeklyLoadTenantId;}
    renderWeeklyEditor();
    if(user&&user.role==='teacher')renderTeacherTodaySchedule();
   }catch(e){console.warn('دریافت/همگام‌سازی برنامه هفتگی',e);}
- })().finally(function(){weeklyLoadPromise=null;});
- return weeklyLoadPromise;
+ })();
+ weeklyLoadPromise=requestPromise;
+ requestPromise.finally(function(){if(weeklyLoadPromise===requestPromise)weeklyLoadPromise=null;});
+ return requestPromise;
 }
 function selectedWeekly(){
  const cl=String(document.getElementById('wk-class')?.value||'');
@@ -16967,7 +16983,7 @@ window.generateParentPortalFile=async function(classId,studentId,options){
 };
 window.downloadParentPortalFile=function(){
   var item=window.__dastyarParentFile;if(!item||!item.blob){toast('ابتدا فایل پرونده را بسازید');return false;}
-  var url=URL.createObjectURL(item.blob),a=document.createElement('a');a.href=url;a.download=item.fileName;a.style.display='none';document.body.appendChild(a);a.click();a.remove();
+  var url=URL.createObjectURL(item.blob),a=document.createElement('a');a.href=url;a.download=item.fileName;a.style.display='none';a.click();
   setTimeout(function(){try{URL.revokeObjectURL(url);}catch(e){}},30000);return true;
 };
 window.shareParentPortalFile=async function(){
@@ -19053,10 +19069,20 @@ else{install();setTimeout(install,900)}
    if(!group.__dastyarIndependentQuickGroup){group.addEventListener('toggle',updateAllButton);group.__dastyarIndependentQuickGroup=true;}
   });
   if(allButton&&!allButton.__dastyarAllGroupsAction){
-   allButton.addEventListener('click',function(){
+   allButton.addEventListener('click',function(event){
+    if(event){event.preventDefault();event.stopPropagation();}
+    if(allButton.disabled)return;
     var openAll=!quickGroups.length||!quickGroups.every(function(g){return g.open;});
-    quickGroups.forEach(function(g){g.open=openAll;});
-    updateAllButton();
+    allButton.disabled=true;
+    var cursor=0;
+    function applyQuickGroupBatch(){
+     var end=Math.min(cursor+3,quickGroups.length);
+     for(;cursor<end;cursor++)quickGroups[cursor].open=openAll;
+     if(cursor<quickGroups.length){requestAnimationFrame(applyQuickGroupBatch);return;}
+     updateAllButton();
+     allButton.disabled=false;
+    }
+    requestAnimationFrame(applyQuickGroupBatch);
    });
    allButton.__dastyarAllGroupsAction=true;
   }
@@ -22053,7 +22079,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  button.title='دانلود گزارش خطاهای همین گوشی؛ اطلاعات به سرور ارسال نمی‌شود';
  button.setAttribute('aria-label','دانلود گزارش فنی');
  button.style.cssText='position:fixed;left:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:2147483000;border:1px solid #64748b;border-radius:18px;padding:7px 11px;background:#172554;color:#fff;font:12px Tahoma,Arial,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.22);opacity:.88;cursor:pointer;touch-action:manipulation;';
- button.addEventListener('click',download);
+ button.addEventListener('click',function(event){if(event){event.preventDefault();event.stopPropagation();}download();});
  function mount(){if(!document.body.contains(button))document.body.appendChild(button);}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
  window.__r18ExportLocalDiagnostic=download;
