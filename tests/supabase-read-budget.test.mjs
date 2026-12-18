@@ -57,7 +57,7 @@ test('manager attendance reuses authoritative Delta cache after baseline', () =>
 test('manager class/date changes never wait for global Delta and refresh only the selected attendance scope', () => {
   const start = html.indexOf('async function loadAttendance(skipServerReload)');
   const manager = html.indexOf("if(user&&(user.role==='admin'||user.role==='manager')&&navigator.onLine&&!window.isOffline&&typeof refreshManagerAttendanceFromServer==='function'){", start);
-  const read = html.indexOf("refreshManagerAttendanceFromServer(date,classId,true)", manager);
+  const read = html.indexOf("refreshManagerAttendanceFromServer(date,classId,false,true)", manager);
   const end = html.indexOf("}else{", read);
   assert.ok(start !== -1 && manager > start && read > manager && end > read);
   const classSwitch = html.slice(manager, end);
