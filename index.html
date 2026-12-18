@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261218-navigation-guard-finally-v1 -->
-<!-- release-version: 2026.12.18.104.10 -->
+<!-- release-build: 20261218-local-freeze-diagnostic-v1 -->
+<!-- release-version: 2026.12.18.104.11 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -21901,5 +21901,132 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
 })();
 </script>
 
+<script id="r18-local-freeze-diagnostic-v1">
+(function(){
+ 'use strict';
+ if(window.__r18LocalFreezeDiagnosticInstalled)return;
+ window.__r18LocalFreezeDiagnosticInstalled=true;
+ var BUILD='20261218-local-freeze-diagnostic-v1';
+ var MAX_EVENTS=250;
+ var schoolKey='unknown-school';
+ try{
+  var cfg=window.DASTYAR_CONFIG||window.DASTYAR_SCHOOL_CONFIG||{};
+  schoolKey=String((window.__R18_EXPECTED_TENANT_KEY)||(cfg.school&&cfg.school.id)||'unknown-school').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,80)||'unknown-school';
+ }catch(e){}
+ var STORAGE_KEY='__r18_local_diagnostic_v1__'+schoolKey;
+ var events=[];
+ var lastHeartbeat=Date.now();
+ var stuckGuardSamples=0;
+ var stuckGuardReported=false;
+ function clean(value,max){
+  var s=String(value==null?'':value);
+  s=s.replace(/Bearer\s+[A-Za-z0-9._~+\/=-]+/gi,'Bearer [redacted]');
+  s=s.replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{8,}\b/g,'[redacted-jwt]');
+  s=s.replace(/((?:access|refresh|id)_token|password|passwd|authorization|apikey|api_key)\s*[:=]\s*[^&\s,;]+/gi,'$1=[redacted]');
+  s=s.replace(/https?:\/\/[^\s"'<>]+/gi,function(url){try{var u=new URL(url);return u.origin+u.pathname;}catch(e){return '[url]';}});
+  return s.slice(0,max||700);
+ }
+ function pageName(){
+  try{
+   var active=document.querySelector('.page.active,[data-page-active="true"],main[aria-current="page"]');
+   return active?String(active.id||active.getAttribute('data-page')||active.tagName).slice(0,80):'unknown';
+  }catch(e){return 'unknown';}
+ }
+ function state(){
+  var role='unknown',classId='',fast=false,attendanceSeq=null,activeAttendance=false;
+  try{role=String(window.user&&window.user.role||'anonymous').slice(0,30);}catch(e){}
+  try{
+   var select=document.querySelector('#classSelect, #attClass, select[id*="class" i]');
+   if(select)classId=String(select.value||'').slice(0,100);
+  }catch(e){}
+  try{fast=window.__dastyarFastNavigation===true;}catch(e){}
+  try{attendanceSeq=Number(window.__r18AttendanceLoadSequence||0);}catch(e){}
+  try{activeAttendance=!!window.__r18AttendanceActiveContext;}catch(e){}
+  return {page:pageName(),role:role,classId:classId,fastNavigation:fast,attendanceSequence:attendanceSeq,attendanceContextActive:activeAttendance,online:navigator.onLine,visibility:document.visibilityState};
+ }
+ function persist(){
+  try{localStorage.setItem(STORAGE_KEY,JSON.stringify({build:BUILD,school:schoolKey,events:events.slice(-MAX_EVENTS)}));}catch(e){}
+ }
+ function record(type,detail,force){
+  try{
+   var item={at:new Date().toISOString(),ms:Math.round(performance.now()),type:String(type).slice(0,60),state:state(),detail:detail||{}};
+   events.push(item);
+   if(events.length>MAX_EVENTS)events.splice(0,events.length-MAX_EVENTS);
+   if(force||events.length%3===0)persist();
+  }catch(e){}
+ }
+ try{
+  var saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
+  if(saved&&saved.build===BUILD&&Array.isArray(saved.events))events=saved.events.slice(-MAX_EVENTS);
+ }catch(e){}
+ record('diagnostic_started',{build:BUILD,version:'2026.12.18.104.11'},true);
+ window.addEventListener('error',function(event){
+  var err=event&&event.error;
+  record('javascript_error',{message:clean(event&&event.message||err&&err.message),file:clean(event&&event.filename,240),line:Number(event&&event.lineno||0),column:Number(event&&event.colno||0),stack:clean(err&&err.stack,1600)},true);
+ },true);
+ window.addEventListener('unhandledrejection',function(event){
+  var reason=event&&event.reason;
+  record('unhandled_rejection',{reason:clean(reason&&reason.message||reason),stack:clean(reason&&reason.stack,1600)},true);
+ });
+ document.addEventListener('click',function(event){
+  try{
+   var target=event.target&&event.target.closest?event.target.closest('button,a,[role="button"],input[type="button"],input[type="submit"]'):null;
+   if(!target||target.id==='r18-local-diagnostic-download')return;
+   record('ui_action',{tag:String(target.tagName||'').toLowerCase(),id:clean(target.id,100),action:clean(target.getAttribute('data-action')||target.getAttribute('data-page')||'',100),label:clean(target.getAttribute('aria-label')||target.getAttribute('title')||'',120)},false);
+  }catch(e){}
+ },true);
+ document.addEventListener('visibilitychange',function(){record('visibility_change',{},true);});
+ window.addEventListener('online',function(){record('network_online',{},true);});
+ window.addEventListener('offline',function(){record('network_offline',{},true);});
+ window.addEventListener('pageshow',function(){record('page_show',{},true);});
+ window.addEventListener('pagehide',function(){record('page_hide',{},true);});
+ window.addEventListener('focus',function(){record('window_focus',{},false);});
+ window.addEventListener('blur',function(){record('window_blur',{},false);});
+ try{
+  if(window.PerformanceObserver){
+   var observer=new PerformanceObserver(function(list){
+    list.getEntries().forEach(function(entry){
+     record('long_task',{durationMs:Math.round(entry.duration),startMs:Math.round(entry.startTime)},true);
+    });
+   });
+   observer.observe({entryTypes:['longtask']});
+  }
+ }catch(e){record('long_task_observer_unavailable',{message:clean(e&&e.message)},false);}
+ setInterval(function(){
+  var now=Date.now(),gap=now-lastHeartbeat;
+  lastHeartbeat=now;
+  if(gap>18000)record('main_thread_gap',{gapMs:gap},true);
+  var fast=window.__dastyarFastNavigation===true;
+  if(fast){stuckGuardSamples++;if(stuckGuardSamples>=2&&!stuckGuardReported){record('navigation_guard_stuck',{consecutiveHeartbeats:stuckGuardSamples},true);stuckGuardReported=true;}}
+  else {stuckGuardSamples=0;stuckGuardReported=false;}
+  if(events.length&&events.length%10===0)persist();
+ },10000);
+ function download(){
+  record('manual_report_export',{eventCount:events.length},true);
+  var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.18.104.11',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,events:events.slice(-MAX_EVENTS)};
+  try{
+   var blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'});
+   var url=URL.createObjectURL(blob),a=document.createElement('a');
+   a.href=url;a.download='r18-diagnostic-'+schoolKey+'-'+Date.now()+'.json';
+   a.style.display='none';document.body.appendChild(a);a.click();a.remove();
+   setTimeout(function(){URL.revokeObjectURL(url);},15000);
+   button.textContent='گزارش آماده شد';
+   setTimeout(function(){button.textContent='گزارش فنی';},2500);
+  }catch(e){record('diagnostic_export_failed',{message:clean(e&&e.message)},true);button.textContent='خطا در گزارش';}
+ }
+ var button=document.createElement('button');
+ button.id='r18-local-diagnostic-download';
+ button.type='button';
+ button.textContent='گزارش فنی';
+ button.title='دانلود گزارش خطاهای همین گوشی؛ اطلاعات به سرور ارسال نمی‌شود';
+ button.setAttribute('aria-label','دانلود گزارش فنی');
+ button.style.cssText='position:fixed;left:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:2147483000;border:1px solid #64748b;border-radius:18px;padding:7px 11px;background:#172554;color:#fff;font:12px Tahoma,Arial,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.22);opacity:.88;cursor:pointer;touch-action:manipulation;';
+ button.addEventListener('click',download);
+ function mount(){if(!document.body.contains(button))document.body.appendChild(button);}
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
+ window.__r18ExportLocalDiagnostic=download;
+ window.addEventListener('pagehide',persist);
+})();
+</script>
 </body>
 </html>
