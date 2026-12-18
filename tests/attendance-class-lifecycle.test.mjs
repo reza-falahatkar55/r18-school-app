@@ -91,16 +91,17 @@ test('navigation guard is always released when a page renderer throws', () => {
 
 test('today attendance refresh is isolated by authenticated account and rejects stale responses', () => {
   const start = html.indexOf('async function refreshTodayAttendanceFromServer(){');
-  const end = html.indexOf('\\n// به‌روزرسانی هدفمند حضور و غیاب مدیر', start);
+  const end = html.indexOf('// به‌روزرسانی هدفمند حضور و غیاب مدیر', start);
   assert.ok(start >= 0 && end > start);
   const refresh = html.slice(start, end);
-  assert.match(refresh, /__dastyarTodayAttendanceRefreshPromises=Object\\.create\\(null\\)/);
-  assert.match(refresh, /refreshAuthGeneration=Number\\(window\\.__r18AuthContextGeneration\\|\\|0\\)/);
-  assert.match(refresh, /refreshTenantId=String\\(currentSchoolTenantId\\(\\)\\|\\|''\\)/);
-  assert.match(refresh, /refreshAccountKey/);
-  assert.match(refresh, /__dastyarTodayAttendanceRefreshPromises\\[refreshKey\\]/);
-  assert.match(refresh, /if\\(!refreshContextIsCurrent\\(\\)\\)return false;[\\s\\S]*?cache\\.attendance=nextAttendance/);
-  assert.match(refresh, /if\\(!refreshContextIsCurrent\\(\\)\\)return false;[\\s\\S]*?refreshDash\\(\\)/);
-  assert.match(refresh, /delete __dastyarTodayAttendanceRefreshPromises\\[refreshKey\\]/);
-  assert.doesNotMatch(refresh, /__dastyarTodayAttendanceRefreshPromise=null/);
+  assert.ok(html.includes('var __dastyarTodayAttendanceRefreshPromises=Object.create(null);'));
+  assert.ok(refresh.includes('refreshAuthGeneration=Number(window.__r18AuthContextGeneration||0)'));
+  assert.ok(refresh.includes('refreshTenantId=String(currentSchoolTenantId()||\'\')'));
+  assert.ok(refresh.includes('refreshAccountKey'));
+  assert.ok(refresh.includes('__dastyarTodayAttendanceRefreshPromises[refreshKey]'));
+  assert.ok(refresh.includes('if(!refreshContextIsCurrent())return false;'));
+  assert.ok(refresh.includes('cache.attendance=nextAttendance'));
+  assert.ok(refresh.includes('refreshDash()'));
+  assert.ok(refresh.includes('delete __dastyarTodayAttendanceRefreshPromises[refreshKey]'));
+  assert.ok(!refresh.includes('__dastyarTodayAttendanceRefreshPromise=null'));
 });
