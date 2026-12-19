@@ -41,7 +41,7 @@ test('diagnostic release metadata and service-worker shell cache are synchronize
   assert.equal(metadata.build, '20261219-teacher-rehydration-v1');
   assert.ok(html.includes('release-version: 2026.12.19.104.26'));
   assert.ok(html.includes('release-build: 20261219-teacher-rehydration-v1'));
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v110';/);
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v111';/);
 });
 
 test('dashboard bulk expansion is frame-batched and diagnostic download clicks do not bubble', () => {
