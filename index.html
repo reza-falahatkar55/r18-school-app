@@ -5089,38 +5089,74 @@ function applyAdminInvitationAccess(){
 }
 
 async function doLogout(){
-  // Prevent overlapping logout requests before invalidating the active login attempt.
-  if(window.__r18LogoutRunning)return;
+  if(window.__r18LogoutRunning)return false;
   window.__r18LogoutRunning=true;
   window.__r18LoginAttemptEpoch=(Number(window.__r18LoginAttemptEpoch)||0)+1;
   const logoutAttemptEpoch=Number(window.__r18LoginAttemptEpoch);
   window.__r18AuthContextGeneration=(Number(window.__r18AuthContextGeneration)||0)+1;
+
+  // Close the active class and detach the current account from the UI immediately.
+  // This is a logout, not a deletion: school cache, offline credentials and pending
+  // synchronization queues are deliberately preserved.
   try{if(typeof closeR18AttendanceClassContext==='function')closeR18AttendanceClassContext('logout');}catch(e){}
-  // Queue sign-out behind any in-flight OTP/refresh mutation. This prevents a late OTP
-  // from restoring a session after logout has already completed.
-  try{
-    if(sb&&sb.auth){
-      const signedOut=await queueR18AuthMutation(function(){
-        if(Number(window.__r18LoginAttemptEpoch)!==logoutAttemptEpoch)return null;
-        return sb.auth.signOut({scope:'local'});
-      });
-      if(signedOut&&signedOut.error)throw signedOut.error;
-    }
-  }catch(e){
-    console.warn('خروج محلی Supabase با خطا روبه‌رو شد؛ پاک‌سازی محلی ادامه می‌یابد.',e);
-    try{if(sb&&sb.auth&&typeof sb.auth.storage==='object'&&sb.auth.storage.removeItem)await sb.auth.storage.removeItem(sb.auth.storageKey);}catch(ignore){}
-  }
+  try{window.__r18AttendanceLoadSequence=(Number(window.__r18AttendanceLoadSequence)||0)+1;}catch(e){}
+  try{window.__r18AttendanceActiveContext=null;}catch(e){}
+  try{attState={};}catch(e){}
+  try{user=null;window.user=null;}catch(e){}
   window.__r18SessionHandled=false;
   window.__r18SessionCompleting=false;
   window.__r18LoginFlowStarting=false;
-  user=null;try{window.user=null;}catch(e){}
+  window.__r18OfflineSessionActive=false;
+  window.__r18OfflineReconnectValidated=false;
+  window.__r18OfflineReconnectPromise=null;
+
+  // Remove the authenticated workspace before awaiting any storage/auth operation.
+  // A stalled refresh/OTP operation must never leave the old class usable.
+  try{
+    var appRoot=document.getElementById('app');
+    var loginRoot=document.getElementById('login-screen');
+    if(appRoot)appRoot.classList.add('hidden');
+    if(loginRoot)loginRoot.classList.remove('hidden');
+    var roster=document.getElementById('alist');if(roster)roster.replaceChildren();
+    var history=document.getElementById('att-history');if(history)history.replaceChildren();
+  }catch(e){}
+
+  var authClient=sb&&sb.auth?sb.auth:null;
+  var authStorageKey='';
+  try{authStorageKey=String(authClient&&authClient.storageKey||'');}catch(e){}
+  var signOutTimedOut=false;
+  if(authClient){
+    // Do not queue logout behind a possibly stalled OTP/refresh promise.
+    // signOut is local-only; cap the wait and independently remove the persisted token.
+    try{
+      var signOutPromise=Promise.resolve(authClient.signOut({scope:'local'}));
+      var timeoutPromise=new Promise(function(resolve){setTimeout(function(){resolve({__r18LogoutTimeout:true});},3500);});
+      var signOutResult=await Promise.race([signOutPromise,timeoutPromise]);
+      signOutTimedOut=!!(signOutResult&&signOutResult.__r18LogoutTimeout);
+      if(signOutResult&&signOutResult.error)throw signOutResult.error;
+    }catch(error){
+      console.warn('خروج محلی نشست با خطا روبه‌رو شد؛ پاک‌سازی توکن ذخیره‌شده ادامه می‌یابد.',error);
+    }
+    try{
+      if(authClient.storage&&typeof authClient.storage.removeItem==='function'&&authStorageKey){
+        await Promise.race([
+          Promise.resolve(authClient.storage.removeItem(authStorageKey)),
+          new Promise(function(resolve){setTimeout(resolve,1500);})
+        ]);
+      }
+    }catch(error){console.warn('پاک‌سازی توکن ذخیره‌شده ناموفق بود.',error);}
+  }
+
+  window.__r18SessionHandled=false;
+  window.__r18SessionCompleting=false;
+  window.__r18LoginFlowStarting=false;
+
   try{
     const school=(window.DASTYAR_CONFIG&&window.DASTYAR_CONFIG.school)||{};
     const appBase=String(window.DASTYAR_APP_BASE_URL||'');
     if(!appBase)throw new Error('canonical school app URL is unavailable');
     const target=new URL(appBase);
-    // Carry only the already-validated tenant identity across origins.
-    // The destination revalidates this context before activating school storage.
+    // Keep only the validated school identity; never carry the previous account/session.
     if(school.tenantId&&school.id&&school.displayName){
       target.searchParams.set('r18_tenant_context','1');
       target.searchParams.set('r18_tenant_id',String(school.tenantId));
@@ -5129,16 +5165,25 @@ async function doLogout(){
       if(school.principalDisplayName)target.searchParams.set('r18_principal_name',String(school.principalDisplayName));
       if(school.academicYear)target.searchParams.set('r18_academic_year',String(school.academicYear));
     }
+    target.searchParams.delete('r18_auth_return');
+    target.searchParams.delete('r18_oidc_role');
+    target.searchParams.delete('r18_oidc_username');
+    target.searchParams.delete('login_hint');
+    target.searchParams.delete('role');
     target.hash='';
     window.location.replace(target.href);
-    return;
-  }catch(e){
-    console.warn('بازگشت به نشانی اصلی مدرسه انجام نشد؛ نمایش صفحه ورود محلی ادامه می‌یابد.',e);
+    return true;
+  }catch(error){
+    console.warn('بازگشت به نشانی اصلی مدرسه انجام نشد؛ صفحه ورود محلی نمایش داده می‌شود.',error);
   }
+
   window.__r18LogoutRunning=false;
-  applyAdminInvitationAccess();
-  document.getElementById('app').classList.add('hidden');
-  document.getElementById('login-screen').classList.remove('hidden');
+  try{applyAdminInvitationAccess();}catch(e){}
+  try{
+    var app=document.getElementById('app');if(app)app.classList.add('hidden');
+    var login=document.getElementById('login-screen');if(login)login.classList.remove('hidden');
+  }catch(e){}
+  return !signOutTimedOut;
 }
 
 function closeR18AttendanceClassContext(nextPage){
