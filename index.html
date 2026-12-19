@@ -4052,7 +4052,6 @@ async function reloadAll(){
     if(!fullReloadContextIsCurrent())return false;
     try{if(window.DastyarOffline)await window.DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache)));}catch(e){console.warn('ذخیره نسخه محلی اطلاعات انجام نشد',e);}
     if(!fullReloadContextIsCurrent())return false;
-    try{checkUpcomingStudentBirthdays();}catch(birthdayError){console.warn('یادآوری تولد اجرا نشد',birthdayError);}
   } else if(!(cache.students||[]).length&&!studentsServerAuthoritative){
     await restoreOfflineSnapshot();
     if(!fullReloadContextIsCurrent())return false;
@@ -15368,7 +15367,8 @@ if(typeof _go==='function'){
   window.go = function(p){
     var r = _go.apply(this, arguments);
     try{
-      if(p==='dashboard') renderTeacherNotices();
+      // The core go('dashboard') path already renders teacher notices.
+      // Do not invoke the async wrapper a second time from this legacy hook.
       if(p==='documents'){ setTimeout(function(){ loadSchoolDocuments(); renderPaperStats(); }, 50); }
     }catch(e){}
     return r;
