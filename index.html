@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261219-dashboard-render-dedup-v1 -->
-<!-- release-version: 2026.12.19.104.21 -->
+<!-- release-build: 20261219-login-attempt-session-epoch-v1 -->
+<!-- release-version: 2026.12.19.104.22 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.19.104.21</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.19.104.22</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -4416,7 +4416,25 @@ async function r18ValidateOfflineSessionOnReconnect(){
   return window.__r18OfflineReconnectPromise;
 }
 
-async function doLogin(){
+window.__r18LoginAttemptEpoch=Number(window.__r18LoginAttemptEpoch)||0;
+var __r18AuthMutationQueue=Promise.resolve();
+function beginR18LoginAttempt(){
+  window.__r18LoginAttemptEpoch=(Number(window.__r18LoginAttemptEpoch)||0)+1;
+  return Number(window.__r18LoginAttemptEpoch);
+}
+function isR18LoginAttemptCurrent(attemptId){
+  return Number(window.__r18LoginAttemptEpoch||0)===Number(attemptId);
+}
+function queueR18AuthMutation(task){
+  var next=__r18AuthMutationQueue.then(task,task);
+  __r18AuthMutationQueue=next.catch(function(){});
+  return next;
+}
+
+async function doLogin(loginAttemptId){
+  if(loginAttemptId==null)loginAttemptId=beginR18LoginAttempt();
+  else if(!isR18LoginAttemptCurrent(loginAttemptId))return false;
+  const loginAttemptIsCurrent=function(){return isR18LoginAttemptCurrent(loginAttemptId);};
   const err=document.getElementById('login-error');
   if(err){err.classList.add('hidden');err.textContent='';}
   const params=new URLSearchParams(window.location.search||'');
@@ -4443,13 +4461,16 @@ async function doLogin(){
   let session=null;
   try{
     const sessionResult=await sb.auth.getSession();
+    if(!loginAttemptIsCurrent())return false;
     session=sessionResult&&sessionResult.data&&sessionResult.data.session||null;
   }catch(e){}
+  if(!loginAttemptIsCurrent())return false;
 
   // An offline login is allowed only after a successful online login on this
   // same school/device profile, with a locally cached roster and an unexpired lease.
   if(username&&password&&!navigator.onLine){
     const offlineRecord=await r18VerifyOfflineCredential(username,password,expectedTenantId,expectedTenantKey,loginRole);
+    if(!loginAttemptIsCurrent())return false;
     if(!offlineRecord){
       if(err){err.textContent='ورود آفلاین برای این حساب آماده نیست یا اعتبار آن پایان یافته است؛ پس از اتصال اینترنت یک‌بار وارد شوید.';err.classList.remove('hidden');}
       return;
@@ -4480,7 +4501,9 @@ async function doLogin(){
           role:loginRole
         })
       });
+      if(!loginAttemptIsCurrent())return false;
       const data=await response.json().catch(()=>null);
+      if(!loginAttemptIsCurrent())return false;
       if(!response.ok||!data||data.ok!==true){
         const messages={
           invalid_credentials:'نام کاربری، رمز عبور یا پنل انتخاب‌شده اشتباه است.',
@@ -4493,17 +4516,24 @@ async function doLogin(){
       if(data.role!==loginRole||String(data.tenant_id||'')!==expectedTenantId||String(data.tenant_key||'')!==expectedTenantKey){
         throw new Error('حساب کاربری به این مدرسه یا پنل انتخاب‌شده تعلق ندارد.');
       }
-      const verified=await sb.auth.verifyOtp({token_hash:data.token_hash,type:'magiclink'});
+      const verified=await queueR18AuthMutation(function(){
+        if(!loginAttemptIsCurrent())return null;
+        return sb.auth.verifyOtp({token_hash:data.token_hash,type:'magiclink'});
+      });
+      if(!loginAttemptIsCurrent())return false;
+      if(!verified)return false;
       if(verified.error||!verified.data||!verified.data.session)throw (verified.error||new Error('نشست ورود ایجاد نشد.'));
       const metadata=verified.data.session.user&&verified.data.session.user.app_metadata||{};
       if(String(metadata.tenant_id||'')!==expectedTenantId||
          String(metadata.tenant_key||'')!==expectedTenantKey||
          String(metadata.role||'')!==loginRole){
-        await sb.auth.signOut({scope:'local'}).catch(()=>undefined);
+        await queueR18AuthMutation(function(){if(!loginAttemptIsCurrent())return null;return sb.auth.signOut({scope:'local'});}).catch(function(){});
+        if(!loginAttemptIsCurrent())return false;
         throw new Error('هویت حساب با مدرسه یا پنل انتخاب‌شده مطابقت ندارد.');
       }
       try{
         await r18SaveOfflineCredential(username,password,metadata,expectedTenantId,expectedTenantKey,loginRole);
+        if(!loginAttemptIsCurrent())return false;
       }catch(offlineCredentialError){
         console.warn('ذخیره اعتبار ورود آفلاین انجام نشد؛ ورود آنلاین همچنان معتبر است.',offlineCredentialError);
       }
@@ -4514,7 +4544,8 @@ async function doLogin(){
       window.__r18SessionHandled=false;
       window.__r18SessionCompleting=true;
       try{
-        await doLogin();
+        await doLogin(loginAttemptId);
+        if(!loginAttemptIsCurrent())return false;
       }finally{
         window.__r18SessionCompleting=false;
       }
@@ -4533,10 +4564,11 @@ async function doLogin(){
       history.replaceState(null,'',cleanUrl.pathname+cleanUrl.search+cleanUrl.hash);
       return;
     }catch(error){
+      if(!loginAttemptIsCurrent())return false;
       if(err){err.textContent=error&&error.message?error.message:'ورود ناموفق بود.';err.classList.remove('hidden');}
       return;
     }finally{
-      if(button)button.disabled=false;
+      if(button&&loginAttemptIsCurrent())button.disabled=false;
     }
   }
 
@@ -4554,6 +4586,7 @@ async function doLogin(){
     try{
       if(!authUser) {
         const verified=await sb.auth.getUser();
+        if(!loginAttemptIsCurrent())return false;
         if(verified.error||!verified.data||!verified.data.user)throw (verified.error||new Error('نشست معتبر نیست'));
         authUser=verified.data.user;
       }
@@ -4571,20 +4604,29 @@ async function doLogin(){
           headers:{'apikey':SB_KEY,'Authorization':'Bearer '+session.access_token,'Content-Type':'application/json'},
           body:JSON.stringify({tenant_id:expectedTenantId,tenant_key:expectedTenantKey})
         });
+        if(!loginAttemptIsCurrent())return false;
         const attachResult=await attachResponse.json().catch(()=>({}));
+        if(!loginAttemptIsCurrent())return false;
         if(!attachResponse.ok||attachResult.ok!==true||
           String(attachResult.tenant_id||'')!==expectedTenantId||
           String(attachResult.tenant_key||'')!==expectedTenantKey)throw new Error(attachResult.error||'هویت ورود با مدرسه انتخاب‌شده مطابقت ندارد');
-        const tokenRefresh=await sb.auth.refreshSession();
+        const tokenRefresh=await queueR18AuthMutation(function(){
+          if(!loginAttemptIsCurrent())return null;
+          return sb.auth.refreshSession();
+        });
+        if(!loginAttemptIsCurrent())return false;
+        if(!tokenRefresh)return false;
         if(tokenRefresh.error||!tokenRefresh.data||!tokenRefresh.data.session)throw (tokenRefresh.error||new Error('به‌روزرسانی نشست امن مدرسه ناموفق بود'));
         session=tokenRefresh.data.session;
         const refreshed=await sb.auth.getUser();
+        if(!loginAttemptIsCurrent())return false;
         if(refreshed.error||!refreshed.data||!refreshed.data.user)throw (refreshed.error||new Error('بازیابی اطلاعات هویت مدرسه ناموفق بود'));
         authUser=refreshed.data.user;
       }
     }catch(e){
       if(err){err.textContent='اعتبار نشست ورود تأیید نشد؛ دوباره وارد شوید.';err.classList.remove('hidden');}
-      try{await sb.auth.signOut();}catch(ignore){}
+      await queueR18AuthMutation(function(){if(!loginAttemptIsCurrent())return null;return sb.auth.signOut();}).catch(function(){});
+      if(!loginAttemptIsCurrent())return false;
       return;
     }
   }else{
@@ -4604,7 +4646,8 @@ async function doLogin(){
   }
   if(!metadata.r18_account_id||String(metadata.tenant_id||'')!==expectedTenantId||String(metadata.tenant_key||'')!==expectedTenantKey){
     if(err){err.textContent='این حساب به مدرسه انتخاب‌شده تعلق ندارد یا عضویت آن فعال نیست.';err.classList.remove('hidden');}
-    try{await sb.auth.signOut();}catch(ignore){}
+    await queueR18AuthMutation(function(){if(!loginAttemptIsCurrent())return null;return sb.auth.signOut();}).catch(function(){});
+      if(!loginAttemptIsCurrent())return false;
     return;
   }
 
@@ -4612,6 +4655,7 @@ async function doLogin(){
   if(navigator.onLine){
     try{
       const contextResult=await withTimeout(sb.rpc('get_school_user_context'),1500,'school context network timeout');
+      if(!loginAttemptIsCurrent())return false;
       if(contextResult.error||!contextResult.data||!contextResult.data.user_record_id)throw (contextResult.error||new Error('عضویت مدرسه فعال نیست'));
       context=contextResult.data;
     }catch(e){
@@ -4629,7 +4673,8 @@ async function doLogin(){
         console.warn('School context endpoint is slow; continuing with the tenant-bound session while dashboard data refreshes in background.',e);
       }else{
         if(err){err.textContent='دسترسی حساب در مدرسه تأیید نشد: '+(e.message||'خطای مجوز');err.classList.remove('hidden');}
-        try{await sb.auth.signOut();}catch(ignore){}
+        await queueR18AuthMutation(function(){if(!loginAttemptIsCurrent())return null;return sb.auth.signOut();}).catch(function(){});
+      if(!loginAttemptIsCurrent())return false;
         return;
       }
     }
@@ -4644,7 +4689,8 @@ async function doLogin(){
   const role=String((context&&context.app_role)||metadata.role||'');
   if(!['admin','teacher'].includes(role)){
     if(err){err.textContent='نقش این حساب برای ورود مدیر یا معلم معتبر نیست.';err.classList.remove('hidden');}
-    try{await sb.auth.signOut();}catch(ignore){}
+    await queueR18AuthMutation(function(){if(!loginAttemptIsCurrent())return null;return sb.auth.signOut();}).catch(function(){});
+      if(!loginAttemptIsCurrent())return false;
     return;
   }
   loginRole=role;
@@ -4658,6 +4704,7 @@ async function doLogin(){
     tenant_id:String((context&&context.tenant_id)||metadata.tenant_id||''),
     account_id:String(metadata.r18_account_id||'')
   };
+  if(!loginAttemptIsCurrent())return false;
   if(!u.id||!u.username){
     if(err){err.textContent='اطلاعات حساب مدرسه کامل نیست؛ مدیر سامانه باید حساب را بررسی کند.';err.classList.remove('hidden');}
     return;
@@ -4748,15 +4795,15 @@ async function doLogin(){
             setTimeout(resolve,80);
           }
         });
-        if(!loginContextStillCurrent())return;
+        if(!loginContextStillCurrent()||!loginAttemptIsCurrent())return;
         await reloadAll();
-        if(!loginContextStillCurrent())return;
+        if(!loginContextStillCurrent()||!loginAttemptIsCurrent())return;
         if(!loginContextStillCurrent())return;
         try{ if(navigator.onLine&&typeof flushPendingAttendanceToServer==='function') await flushPendingAttendanceToServer(); }catch(e){}
-        if(!loginContextStillCurrent())return;
+        if(!loginContextStillCurrent()||!loginAttemptIsCurrent())return;
         // Document lists are intentionally not fetched during login; they load when the Documents page opens.
         if(typeof ensureStudentsFromServer==='function') await ensureStudentsFromServer();
-        if(!loginContextStillCurrent())return;
+        if(!loginContextStillCurrent()||!loginAttemptIsCurrent())return;
         // پس از تکمیل بارگذاری فهرست دانش‌آموزان، سوابق قبلی پرسش‌وپاسخ و آزمون را نیز یکپارچه کن.
         // نمره‌ها و شایستگی‌ها اکنون هنگام بازکردن ارزشیابی/کارنامه بارگذاری می‌شوند؛
         // ساخت مشتقات ارزشیابی نیز در همان مسیرِ پس از hydration اجرا خواهد شد.
@@ -4765,8 +4812,9 @@ async function doLogin(){
           if(typeof hasPendingLocalStudentPhotoMigration==='function'&&hasPendingLocalStudentPhotoMigration()){
             if(typeof refreshStudentPhotosFromServer==='function')await refreshStudentPhotosFromServer(true);
           }else if(typeof ensureStudentPhotosFromServer==='function')await ensureStudentPhotosFromServer(false);
+          if(!loginContextStillCurrent()||!loginAttemptIsCurrent())return;
         }catch(photoSyncError){console.warn('student photos sync skipped',photoSyncError);}
-        if(!loginContextStillCurrent())return;
+        if(!loginContextStillCurrent()||!loginAttemptIsCurrent())return;
         if(typeof refreshDash==='function') refreshDash();
         if(user&&user.role==='teacher'&&typeof renderTeacherTodaySchedule==='function') renderTeacherTodaySchedule();
         if(typeof fillTeacherSelect==='function') fillTeacherSelect();
@@ -5033,7 +5081,8 @@ function applyAdminInvitationAccess(){
 }
 
 async function doLogout(){
-  // Invalidate pending work immediately, before the asynchronous local sign-out.
+  // Invalidate pending login attempts and background work immediately.
+  window.__r18LoginAttemptEpoch=(Number(window.__r18LoginAttemptEpoch)||0)+1;
   window.__r18AuthContextGeneration=(Number(window.__r18AuthContextGeneration)||0)+1;
   try{if(typeof closeR18AttendanceClassContext==='function')closeR18AttendanceClassContext('logout');}catch(e){}
   // Prevent overlapping logout requests and clear only this browser's session.
@@ -13729,7 +13778,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 #dastyar-version-tag{position:fixed;z-index:99998;bottom:8px;right:8px;background:#f3f4f6;color:#4b5563;border:1px solid #e5e7eb;border-radius:8px;padding:3px 7px;font:10px Tahoma,Arial,sans-serif;opacity:.82}
 @media print{#dastyar-update-box,#dastyar-version-tag,#dastyar-update-check{display:none!important}}
 </style>
-<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.19.104.21</div>
+<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.19.104.22</div>
 <button aria-label="بررسی به‌روزرسانی" id="dastyar-update-check" type="button">↻ بررسی به‌روزرسانی</button>
 <div aria-live="polite" id="dastyar-update-box" role="status">
 <div class="du-row"><div><strong id="dastyar-update-title">بررسی نسخه برنامه</strong><div id="dastyar-update-message">در حال بررسی…</div><ul id="dastyar-update-changes"></ul></div>
@@ -13738,8 +13787,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.19.104.21';
-    const CURRENT_BUILD = '20261219-dashboard-render-dedup-v1';
+    const CURRENT_VERSION = '2026.12.19.104.22';
+    const CURRENT_BUILD = '20261219-login-attempt-session-epoch-v1';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -21993,7 +22042,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  'use strict';
  if(window.__r18LocalFreezeDiagnosticInstalled)return;
  window.__r18LocalFreezeDiagnosticInstalled=true;
- var BUILD='20261219-dashboard-render-dedup-v1';
+ var BUILD='20261219-login-attempt-session-epoch-v1';
  var MAX_EVENTS=250;
  var schoolKey='unknown-school';
  try{
@@ -22046,7 +22095,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   var saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
   if(saved&&saved.build===BUILD&&Array.isArray(saved.events))events=saved.events.slice(-MAX_EVENTS);
  }catch(e){}
- record('diagnostic_started',{build:BUILD,version:'2026.12.19.104.21'},true);
+ record('diagnostic_started',{build:BUILD,version:'2026.12.19.104.22'},true);
  window.addEventListener('error',function(event){
   var err=event&&event.error;
   record('javascript_error',{message:clean(event&&event.message||err&&err.message),file:clean(event&&event.filename,240),line:Number(event&&event.lineno||0),column:Number(event&&event.colno||0),stack:clean(err&&err.stack,1600)},true);
@@ -22090,7 +22139,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  },10000);
  function download(){
   record('manual_report_export',{eventCount:events.length},true);
-  var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.19.104.21',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,events:events.slice(-MAX_EVENTS)};
+  var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.19.104.22',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,events:events.slice(-MAX_EVENTS)};
   try{
    var blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'});
    var url=URL.createObjectURL(blob),a=document.createElement('a');

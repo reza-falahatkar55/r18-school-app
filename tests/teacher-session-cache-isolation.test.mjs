@@ -14,13 +14,13 @@ test('successful login creates a new auth-context generation and waits for dashb
   const waitBlock = html.slice(navigationWaitStart, reloadStart);
   assert.match(waitBlock, /requestAnimationFrame\(function\(\)\{requestAnimationFrame\(resolve\);\}\);/);
   assert.match(waitBlock, /setTimeout\(resolve,80\)/);
-  assert.match(html.slice(reloadStart, reloadStart + 180), /await reloadAll\(\);\s*if\(!loginContextStillCurrent\(\)\)return;/);
+  assert.match(html.slice(reloadStart, reloadStart + 180), /await reloadAll\(\);\s*if\(!loginContextStillCurrent\(\)\|\|!loginAttemptIsCurrent\(\)\)return;/);
 });
 
 test('logout invalidates pending account work before awaiting sign-out', () => {
   const logoutStart = html.indexOf('async function doLogout()');
   assert.notEqual(logoutStart, -1);
-  const logoutBody = html.slice(logoutStart, logoutStart + 650);
+  const logoutBody = html.slice(logoutStart, logoutStart + 1100);
   assert.match(logoutBody, /__r18AuthContextGeneration/);
   assert.ok(logoutBody.indexOf('__r18AuthContextGeneration') < logoutBody.indexOf('await sb.auth.signOut'));
 });
