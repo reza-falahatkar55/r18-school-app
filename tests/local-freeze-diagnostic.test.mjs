@@ -137,3 +137,41 @@ test('late login responses cannot continue, and recursive completion preserves i
   assert.match(login, /queueR18AuthMutation\(function\(\)/);
   assert.match(login, /button&&loginAttemptIsCurrent\(\)/);
 });
+
+
+test('logout blocks new login attempts and serializes sign-out behind pending auth mutations', async () => {
+  const loginStart = html.indexOf('async function doLogin(loginAttemptId){');
+  const loginEnd = html.indexOf('function renderTeacherAdminList(){', loginStart);
+  const login = html.slice(loginStart, loginEnd);
+  assert.match(login, /if\(window\.__r18LogoutRunning\)return false;/);
+  assert.match(login, /!window\.__r18LogoutRunning&&isR18LoginAttemptCurrent/);
+  const logoutStart = html.indexOf('async function doLogout(){');
+  const logoutEnd = html.indexOf('function closeR18AttendanceClassContext', logoutStart);
+  const logout = html.slice(logoutStart, logoutEnd);
+  assert.ok(logout.indexOf('if(window.__r18LogoutRunning)return;') < logout.indexOf('__r18LoginAttemptEpoch='));
+  assert.match(logout, /queueR18AuthMutation\(function\(\)[\s\S]*?sb\.auth\.signOut\(\{scope:'local'\}\)/);
+  assert.match(login, /r18SaveOfflineCredential\([\s\S]*?loginAttemptIsCurrent\)/);
+
+  const queueStart = html.indexOf('var __r18AuthMutationQueue=Promise.resolve();');
+  const queueEnd = html.indexOf('async function doLogin(loginAttemptId)', queueStart);
+  const queueSource = html.slice(queueStart, queueEnd);
+  const context = vm.createContext({ Promise });
+  vm.runInContext(queueSource, context);
+  const events = [];
+  let finishOtp;
+  const otp = context.queueR18AuthMutation(() => new Promise(resolve => {
+    events.push('otp-start');
+    finishOtp = () => { events.push('otp-finish'); resolve('verified'); };
+  }));
+  await Promise.resolve();
+  const logoutSignOut = context.queueR18AuthMutation(async () => {
+    events.push('logout-signout');
+    return 'signed-out';
+  });
+  await Promise.resolve();
+  assert.deepEqual(events, ['otp-start']);
+  finishOtp();
+  const results = await Promise.all([otp, logoutSignOut]);
+  assert.deepEqual(results, ['verified', 'signed-out']);
+  assert.deepEqual(events, ['otp-start', 'otp-finish', 'logout-signout']);
+});
