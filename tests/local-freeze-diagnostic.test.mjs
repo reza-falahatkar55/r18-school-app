@@ -36,11 +36,11 @@ test('diagnostic report is local-only, bounded, and redacts credentials', () => 
 });
 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
-  assert.equal(metadata.version, '2026.12.19.104.21');
-  assert.equal(metadata.build, '20261219-dashboard-render-dedup-v1');
+  assert.equal(metadata.version, '2026.12.19.104.22');
+  assert.equal(metadata.build, '20261219-login-attempt-session-epoch-v1');
   assert.ok(html.includes('release-version: 2026.12.19.104.21'));
   assert.ok(html.includes('release-build: 20261219-dashboard-render-dedup-v1'));
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v106';/);
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v107';/);
 });
 
 test('dashboard bulk expansion is frame-batched and diagnostic download clicks do not bubble', () => {
@@ -110,4 +110,30 @@ test('reloadAll renders birthday reminders once after cache hydration', () => {
   assert.ok(start >= 0 && end > start);
   const reload = html.slice(start, end);
   assert.equal((reload.match(/checkUpcomingStudentBirthdays\(\)/g)||[]).length, 1);
+});
+
+test('each explicit login gets an independent attempt epoch and stale attempts are rejected', () => {
+  const start = html.indexOf('window.__r18LoginAttemptEpoch=Number(window.__r18LoginAttemptEpoch)||0;');
+  const end = html.indexOf('async function doLogin(loginAttemptId){', start);
+  assert.ok(start >= 0 && end > start);
+  const helpers = html.slice(start, end);
+  const vm = require('node:vm');
+  const context = { window: {} };
+  vm.createContext(context);
+  vm.runInContext(helpers, context);
+  const first = context.beginR18LoginAttempt();
+  const second = context.beginR18LoginAttempt();
+  assert.equal(context.isR18LoginAttemptCurrent(first), false);
+  assert.equal(context.isR18LoginAttemptCurrent(second), true);
+});
+
+test('late login responses cannot continue, and recursive completion preserves its attempt id', () => {
+  const start = html.indexOf('async function doLogin(loginAttemptId){');
+  const end = html.indexOf('function renderTeacherAdminList(){', start);
+  assert.ok(start >= 0 && end > start);
+  const login = html.slice(start, end);
+  assert.match(login, /if\(!loginAttemptIsCurrent\(\)\)return false;[\s\S]*?const data=await response\.json\(\)/);
+  assert.match(login, /await doLogin\(loginAttemptId\);/);
+  assert.match(login, /queueR18AuthMutation\(function\(\)/);
+  assert.match(login, /button&&loginAttemptIsCurrent\(\)/);
 });
