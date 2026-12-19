@@ -4454,6 +4454,7 @@ async function doLogin(loginAttemptId){
     if(!loginAttemptIsCurrent())return;
     session=sessionResult&&sessionResult.data&&sessionResult.data.session||null;
   }catch(e){}
+  if(!loginAttemptIsCurrent())return;
 
   // An offline login is allowed only after a successful online login on this
   // same school/device profile, with a locally cached roster and an unexpired lease.
@@ -4506,7 +4507,18 @@ async function doLogin(loginAttemptId){
         throw new Error('حساب کاربری به این مدرسه یا پنل انتخاب‌شده تعلق ندارد.');
       }
       const verified=await sb.auth.verifyOtp({token_hash:data.token_hash,type:'magiclink'});
-      if(!loginAttemptIsCurrent())return;
+      if(!loginAttemptIsCurrent()){
+        // verifyOtp may finish after logout. Clear only its session if it is still the active token.
+        try{
+          var staleVerifiedSession=verified&&verified.data&&verified.data.session;
+          var activeAuthState=await sb.auth.getSession();
+          var activeAuthSession=activeAuthState&&activeAuthState.data&&activeAuthState.data.session;
+          if(staleVerifiedSession&&staleVerifiedSession.access_token&&activeAuthSession&&activeAuthSession.access_token===staleVerifiedSession.access_token){
+            await sb.auth.signOut({scope:'local'});
+          }
+        }catch(staleCleanupError){}
+        return;
+      }
       if(verified.error||!verified.data||!verified.data.session)throw (verified.error||new Error('نشست ورود ایجاد نشد.'));
       const metadata=verified.data.session.user&&verified.data.session.user.app_metadata||{};
       if(String(metadata.tenant_id||'')!==expectedTenantId||
@@ -4521,6 +4533,7 @@ async function doLogin(loginAttemptId){
         await r18SaveOfflineCredential(username,password,metadata,expectedTenantId,expectedTenantKey,loginRole);
         if(!loginAttemptIsCurrent())return;
       }catch(offlineCredentialError){
+        if(!loginAttemptIsCurrent())return;
         console.warn('ذخیره اعتبار ورود آفلاین انجام نشد؛ ورود آنلاین همچنان معتبر است.',offlineCredentialError);
       }
       const passwordInput=document.getElementById(loginRole==='admin'?'p-admin':'p-teacher');
@@ -4533,7 +4546,7 @@ async function doLogin(loginAttemptId){
         await doLogin(loginAttempt);
         if(!loginAttemptIsCurrent())return;
       }finally{
-        window.__r18SessionCompleting=false;
+        if(loginAttemptIsCurrent())window.__r18SessionCompleting=false;
       }
       if(!window.__r18SessionHandled){
         throw new Error('رمز تأیید شد اما ورود به پنل کامل نشد؛ دوباره تلاش کنید.');
