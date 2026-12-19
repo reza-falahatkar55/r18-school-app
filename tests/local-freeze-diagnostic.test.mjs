@@ -36,11 +36,11 @@ test('diagnostic report is local-only, bounded, and redacts credentials', () => 
 });
 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
-  assert.equal(metadata.version, '2026.12.19.104.21');
-  assert.equal(metadata.build, '20261219-dashboard-render-dedup-v1');
-  assert.ok(html.includes('release-version: 2026.12.19.104.21'));
-  assert.ok(html.includes('release-build: 20261219-dashboard-render-dedup-v1'));
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v106';/);
+  assert.equal(metadata.version, '2026.12.19.104.22');
+  assert.equal(metadata.build, '20261219-login-attempt-epoch-guard-v1');
+  assert.ok(html.includes('release-version: 2026.12.19.104.22'));
+  assert.ok(html.includes('release-build: 20261219-login-attempt-epoch-guard-v1'));
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v107';/);
 });
 
 test('dashboard bulk expansion is frame-batched and diagnostic download clicks do not bubble', () => {
@@ -110,4 +110,18 @@ test('reloadAll renders birthday reminders once after cache hydration', () => {
   assert.ok(start >= 0 && end > start);
   const reload = html.slice(start, end);
   assert.equal((reload.match(/checkUpcomingStudentBirthdays\(\)/g)||[]).length, 1);
+});
+
+
+test('login attempts are generation-scoped and recursive completion preserves its token', () => {
+  const start = html.indexOf('async function doLogin(loginAttemptId){');
+  const end = html.indexOf('\\n\\nfunction renderTeacherAdminList(){', start);
+  assert.ok(start >= 0 && end > start);
+  const login = html.slice(start, end);
+  assert.match(login, /__r18LoginAttemptGeneration/);
+  assert.match(login, /if\\(!loginAttemptIsCurrent\\(\\)\\)return;/);
+  assert.match(login, /await doLogin\\(loginAttempt\\)/);
+  assert.match(login, /if\\(button&&loginAttemptIsCurrent\\(\\)\\)button.disabled=false/);
+  const logoutStart = html.indexOf('async function doLogout(){');
+  assert.match(html.slice(logoutStart, logoutStart + 500), /__r18LoginAttemptGeneration=\\(Number\\(window\\.__r18LoginAttemptGeneration\\)\\|\\|0\\)\\+1/);
 });
