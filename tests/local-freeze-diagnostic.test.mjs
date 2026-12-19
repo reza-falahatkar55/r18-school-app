@@ -37,11 +37,11 @@ test('diagnostic report is local-only, bounded, and redacts credentials', () => 
 });
 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
-  assert.equal(metadata.version, '2026.12.19.104.28');
-  assert.equal(metadata.build, '20261219-login-server-ready-gate');
-  assert.ok(html.includes('release-version: 2026.12.19.104.28'));
-  assert.ok(html.includes('release-build: 20261219-login-server-ready-gate'));
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v113';/);
+  assert.equal(metadata.version, '2026.12.19.104.29');
+  assert.equal(metadata.build, '20261219-teacher-attendance-count-cost');
+  assert.ok(html.includes('release-version: 2026.12.19.104.29'));
+  assert.ok(html.includes('release-build: 20261219-teacher-attendance-count-cost'));
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v114';/);
 });
 
 test('dashboard bulk expansion is frame-batched and diagnostic download clicks do not bubble', () => {
