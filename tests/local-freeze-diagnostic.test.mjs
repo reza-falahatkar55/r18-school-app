@@ -150,6 +150,7 @@ test('logout blocks new login attempts and serializes sign-out behind pending au
   const logout = html.slice(logoutStart, logoutEnd);
   assert.ok(logout.indexOf('if(window.__r18LogoutRunning)return;') < logout.indexOf('__r18LoginAttemptEpoch='));
   assert.match(logout, /queueR18AuthMutation\(function\(\)[\s\S]*?sb\.auth\.signOut\(\{scope:'local'\}\)/);
+  assert.match(logout, /window\.__r18LogoutRunning=false/);
   assert.match(login, /r18SaveOfflineCredential\([\s\S]*?loginAttemptIsCurrent\)/);
 
   const queueStart = html.indexOf('var __r18AuthMutationQueue=Promise.resolve();');
