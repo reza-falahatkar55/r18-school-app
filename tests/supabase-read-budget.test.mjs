@@ -54,15 +54,15 @@ test('manager attendance reuses authoritative Delta cache after baseline', () =>
   assert.match(html.slice(start, fastPath), /forceServerRefresh/);
 });
 
-test('manager class/date changes never wait for global Delta and refresh only the selected attendance scope', () => {
+test('manager class/date changes do not wait for global Delta and retain the attendance-only fallback', () => {
   const start = html.indexOf('async function loadAttendance(skipServerReload)');
-  const manager = html.indexOf("if(user&&(user.role==='admin'||user.role==='manager'||user.role==='teacher')&&navigator.onLine&&!window.isOffline&&typeof refreshManagerAttendanceFromServer==='function'){", start);
-  const read = html.indexOf("refreshManagerAttendanceFromServer(date,classId,user.role==='teacher',true)", manager);
+  const manager = html.indexOf("if(user&&(user.role==='admin'||user.role==='manager')&&navigator.onLine&&!window.isOffline&&typeof refreshManagerAttendanceFromServer==='function'){", start);
+  const read = html.indexOf("refreshManagerAttendanceFromServer(date,classId,false,true)", manager);
   const end = html.indexOf("}else{", read);
   assert.ok(start !== -1 && manager > start && read > manager && end > read);
   const classSwitch = html.slice(manager, end);
   assert.doesNotMatch(classSwitch, /__dastyarDeltaSyncNow/, 'class switching must not wait for global Delta processing');
-  assert.match(classSwitch, /refreshManagerAttendanceFromServer\(date,classId,user\.role==='teacher',true\)/, "force the teacher's scoped class/date refresh and let the caller render once");
+  assert.match(classSwitch, /refreshManagerAttendanceFromServer\(date,classId,false,true\)/);
   assert.match(classSwitch, /reloadDastyarTables\(\['sa_attendance'\]\)/, 'retain the existing attendance-only fallback');
 });
 
@@ -451,7 +451,13 @@ test('attendance class switch does not recursively render or rebuild dashboard',
   const loadStart = html.indexOf('async function loadAttendance(skipServerReload)');
   const loadEnd = html.indexOf('function setAtt(', loadStart);
   const load = html.slice(loadStart, loadEnd);
-  assert.match(load, /refreshManagerAttendanceFromServer\(date,classId,user\.role==='teacher',true\)/);
+  const teacherStart=load.indexOf("if(!skipServerReload&&loadUserRole==='teacher'");
+  const teacherEnd=load.indexOf("if(!skipServerReload){",teacherStart);
+  assert.ok(teacherStart>=0&&teacherEnd>teacherStart);
+  const teacherPath=load.slice(teacherStart,teacherEnd);
+  assert.match(teacherPath,/refreshManagerAttendanceFromServer\(date,classId,true,true\)/);
+  assert.match(teacherPath,/Promise\.resolve\(teacherRefresh\)/);
+  assert.doesNotMatch(teacherPath,/await refreshManagerAttendanceFromServer/);
 });
 
 

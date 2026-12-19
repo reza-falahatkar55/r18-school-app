@@ -36,9 +36,14 @@ test('teacher attendance class changes never fall back to a full-school reload',
   const start = html.indexOf('async function loadAttendance(skipServerReload){');
   const end = html.indexOf('\nfunction setAtt(', start);
   const load = html.slice(start, end);
-  assert.match(load, /refreshManagerAttendanceFromServer\(date,classId,user\.role==='teacher',true\)/);
-  assert.match(load, /if\(user\.role==='teacher'\)throw new Error/);
-  assert.match(load, /await reloadDastyarTables\(\['sa_attendance'\]\)/);
+  const teacherStart=load.indexOf("if(!skipServerReload&&loadUserRole==='teacher'");
+  const teacherEnd=load.indexOf("if(!skipServerReload){",teacherStart);
+  assert.ok(teacherStart>=0&&teacherEnd>teacherStart);
+  const teacherPath=load.slice(teacherStart,teacherEnd);
+  assert.match(teacherPath,/renderAttendanceFromCache\(\)/);
+  assert.match(teacherPath,/refreshManagerAttendanceFromServer\(date,classId,true,true\)/);
+  assert.match(teacherPath,/Promise\.resolve\(teacherRefresh\)/);
+  assert.doesNotMatch(teacherPath,/await|reloadDastyarTables/);
 });
 
 test('attendance server refresh compares and replaces only the selected class/date slice', () => {
