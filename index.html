@@ -4464,6 +4464,7 @@ async function doLogin(loginAttemptId){
     if(!loginAttemptIsCurrent())return false;
     session=sessionResult&&sessionResult.data&&sessionResult.data.session||null;
   }catch(e){}
+  if(!loginAttemptIsCurrent())return false;
 
   // An offline login is allowed only after a successful online login on this
   // same school/device profile, with a locally cached roster and an unexpired lease.
@@ -4795,7 +4796,7 @@ async function doLogin(loginAttemptId){
             setTimeout(resolve,80);
           }
         });
-        if(!loginContextStillCurrent())return;
+        if(!loginContextStillCurrent()||!loginAttemptIsCurrent())return;
         await reloadAll();
         if(!loginContextStillCurrent()||!loginAttemptIsCurrent())return;
         if(!loginContextStillCurrent())return;
@@ -4814,7 +4815,7 @@ async function doLogin(loginAttemptId){
           }else if(typeof ensureStudentPhotosFromServer==='function')await ensureStudentPhotosFromServer(false);
           if(!loginContextStillCurrent()||!loginAttemptIsCurrent())return;
         }catch(photoSyncError){console.warn('student photos sync skipped',photoSyncError);}
-        if(!loginContextStillCurrent())return;
+        if(!loginContextStillCurrent()||!loginAttemptIsCurrent())return;
         if(typeof refreshDash==='function') refreshDash();
         if(user&&user.role==='teacher'&&typeof renderTeacherTodaySchedule==='function') renderTeacherTodaySchedule();
         if(typeof fillTeacherSelect==='function') fillTeacherSelect();
