@@ -36,7 +36,7 @@ new vm.Script(script, { filename: 'index-offline-auth.js' });
   const required = [
     "window.__r18SessionHandled=false;",
     "window.__r18SessionCompleting=true;",
-    "await doLogin();",
+    "await doLogin(loginAttempt);",
     "window.__r18SessionCompleting=false;",
     "if(!window.__r18SessionHandled)",
     "history.replaceState(null,'',cleanUrl.pathname+cleanUrl.search+cleanUrl.hash);"
