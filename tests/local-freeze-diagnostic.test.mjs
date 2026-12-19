@@ -37,11 +37,11 @@ test('diagnostic report is local-only, bounded, and redacts credentials', () => 
 });
 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
-  assert.equal(metadata.version, '2026.12.19.104.22');
-  assert.equal(metadata.build, '20261219-login-attempt-session-epoch-v1');
-  assert.ok(html.includes('release-version: 2026.12.19.104.22'));
-  assert.ok(html.includes('release-build: 20261219-login-attempt-session-epoch-v1'));
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v107';/);
+  assert.equal(metadata.version, '2026.12.19.104.23');
+  assert.equal(metadata.build, '20261219-logout-auth-queue-v1');
+  assert.ok(html.includes('release-version: 2026.12.19.104.23'));
+  assert.ok(html.includes('release-build: 20261219-logout-auth-queue-v1'));
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v108';/);
 });
 
 test('dashboard bulk expansion is frame-batched and diagnostic download clicks do not bubble', () => {
@@ -136,4 +136,43 @@ test('late login responses cannot continue, and recursive completion preserves i
   assert.match(login, /await doLogin\(loginAttemptId\);/);
   assert.match(login, /queueR18AuthMutation\(function\(\)/);
   assert.match(login, /button&&loginAttemptIsCurrent\(\)/);
+});
+
+
+test('logout blocks new login attempts and serializes sign-out behind pending auth mutations', async () => {
+  const loginStart = html.indexOf('async function doLogin(loginAttemptId){');
+  const loginEnd = html.indexOf('function renderTeacherAdminList(){', loginStart);
+  const login = html.slice(loginStart, loginEnd);
+  assert.match(login, /if\(window\.__r18LogoutRunning\)return false;/);
+  assert.match(login, /!window\.__r18LogoutRunning&&isR18LoginAttemptCurrent/);
+  const logoutStart = html.indexOf('async function doLogout(){');
+  const logoutEnd = html.indexOf('function closeR18AttendanceClassContext', logoutStart);
+  const logout = html.slice(logoutStart, logoutEnd);
+  assert.ok(logout.indexOf('if(window.__r18LogoutRunning)return;') < logout.indexOf('__r18LoginAttemptEpoch='));
+  assert.match(logout, /queueR18AuthMutation\(function\(\)[\s\S]*?sb\.auth\.signOut\(\{scope:'local'\}\)/);
+  assert.match(logout, /window\.__r18LogoutRunning=false/);
+  assert.match(login, /r18SaveOfflineCredential\([\s\S]*?loginAttemptIsCurrent\)/);
+
+  const queueStart = html.indexOf('var __r18AuthMutationQueue=Promise.resolve();');
+  const queueEnd = html.indexOf('async function doLogin(loginAttemptId)', queueStart);
+  const queueSource = html.slice(queueStart, queueEnd);
+  const context = vm.createContext({ Promise });
+  vm.runInContext(queueSource, context);
+  const events = [];
+  let finishOtp;
+  const otp = context.queueR18AuthMutation(() => new Promise(resolve => {
+    events.push('otp-start');
+    finishOtp = () => { events.push('otp-finish'); resolve('verified'); };
+  }));
+  await Promise.resolve();
+  const logoutSignOut = context.queueR18AuthMutation(async () => {
+    events.push('logout-signout');
+    return 'signed-out';
+  });
+  await Promise.resolve();
+  assert.deepEqual(events, ['otp-start']);
+  finishOtp();
+  const results = await Promise.all([otp, logoutSignOut]);
+  assert.deepEqual(results, ['verified', 'signed-out']);
+  assert.deepEqual(events, ['otp-start', 'otp-finish', 'logout-signout']);
 });
