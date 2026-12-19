@@ -68,7 +68,7 @@ for (const token of [
   'dastyar_school_snapshot_v1',
   'if(username&&password&&!navigator.onLine)',
   'if(username&&password&&navigator.onLine)',
-  'r18SaveOfflineCredential(username,password,metadata,expectedTenantId,expectedTenantKey,loginRole)',
+  'r18SaveOfflineCredential(username,password,metadata,expectedTenantId,expectedTenantKey,loginRole,loginAttemptIsCurrent)',
   'r18VerifyOfflineCredential(username,password,expectedTenantId,expectedTenantKey,loginRole)',
   'current&&current.error',
   "addEventListener('visibilitychange'"
