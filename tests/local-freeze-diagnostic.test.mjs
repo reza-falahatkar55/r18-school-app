@@ -37,10 +37,10 @@ test('diagnostic report is local-only, bounded, and redacts credentials', () => 
 });
 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
-  assert.equal(metadata.version, '2026.12.19.104.25');
-  assert.equal(metadata.build, '20261219-full-topbar-logout-v1');
-  assert.ok(html.includes('release-version: 2026.12.19.104.25'));
-  assert.ok(html.includes('release-build: 20261219-full-topbar-logout-v1'));
+  assert.equal(metadata.version, '2026.12.19.104.26');
+  assert.equal(metadata.build, '20261219-teacher-rehydration-v1');
+  assert.ok(html.includes('release-version: 2026.12.19.104.26'));
+  assert.ok(html.includes('release-build: 20261219-teacher-rehydration-v1'));
   assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v110';/);
 });
 
@@ -77,6 +77,68 @@ test('standalone diagnostic exporter reads local reports without loading the app
   assert.match(exporter, /r18-diagnostics-all-schools-/);
   assert.match(exporter, /networkUpload:false/);
   assert.doesNotMatch(exporter, /\bfetch\s*\(|sendBeacon|XMLHttpRequest/);
+});
+
+test('teacher hydration is repeated after logout and re-login of the same username', async () => {
+  const start = html.indexOf('<script id="dastyar-local-first-teacher-hydration">');
+  const end = html.indexOf('</script>', start);
+  assert.ok(start >= 0 && end > start);
+  const source = html.slice(start + '<script id="dastyar-local-first-teacher-hydration">'.length, end);
+  let reloadCount = 0;
+  const context = {
+    window: {
+      __r18AuthContextGeneration: 1,
+      __dastyarLastFullReloadTenantId: '',
+      __dastyarLastFullReloadAuthGeneration: 0,
+      __dastyarDeltaBaselineTablesSuccess: false,
+      __dastyarAttendanceFetchWasRemote: false,
+      reloadAll: async function () {
+        reloadCount++;
+        context.window.__dastyarLastFullReloadTenantId = 'school-a';
+        context.window.__dastyarLastFullReloadAuthGeneration = context.window.__r18AuthContextGeneration;
+        context.window.__dastyarDeltaBaselineTablesSuccess = true;
+        context.window.__dastyarAttendanceFetchWasRemote = true;
+        return true;
+      }
+    },
+    user: { id: 'teacher-1', username: 'teacher-a', role: 'teacher', class_ids: ['class-1'] },
+    cache: { students: [], classes: [] },
+    currentSchoolTenantId: () => 'school-a'
+  };
+  vm.createContext(context);
+  vm.runInContext(source, context);
+  await context.window.reloadAll();
+  await context.window.reloadAll();
+  assert.equal(reloadCount, 1, 'a successful baseline may be reused within one authenticated session');
+  context.window.__r18AuthContextGeneration++;
+  await context.window.reloadAll();
+  assert.equal(reloadCount, 2, 'the same username must hydrate again in the new auth generation');
+});
+
+test('failed or skipped teacher hydration is never marked complete', async () => {
+  const start = html.indexOf('<script id="dastyar-local-first-teacher-hydration">');
+  const end = html.indexOf('</script>', start);
+  assert.ok(start >= 0 && end > start);
+  const source = html.slice(start + '<script id="dastyar-local-first-teacher-hydration">'.length, end);
+  let reloadCount = 0;
+  const context = {
+    window: {
+      __r18AuthContextGeneration: 7,
+      __dastyarLastFullReloadTenantId: 'school-a',
+      __dastyarLastFullReloadAuthGeneration: 6,
+      __dastyarDeltaBaselineTablesSuccess: true,
+      __dastyarAttendanceFetchWasRemote: true,
+      reloadAll: async function () { reloadCount++; return false; }
+    },
+    user: { id: 'teacher-1', username: 'teacher-a', role: 'teacher', class_ids: ['class-1'] },
+    cache: { students: [], classes: [] },
+    currentSchoolTenantId: () => 'school-a'
+  };
+  vm.createContext(context);
+  vm.runInContext(source, context);
+  await context.window.reloadAll();
+  await context.window.reloadAll();
+  assert.equal(reloadCount, 2, 'a skipped or stale reload must remain retryable');
 });
 
 test('teacher login does not merge the same school snapshot twice', () => {
