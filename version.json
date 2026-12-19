@@ -1,9 +1,9 @@
 {
-  "version": "2026.12.19.104.21",
-  "build": "20261219-dashboard-render-dedup-v1",
+  "version": "2026.12.19.104.22",
+  "build": "20261219-login-attempt-epoch-guard-v1",
   "url": "https://reza-falahatkar55.github.io/r18-school-app/",
   "name": "دستیار مدرسه و معلم",
-  "updatedAt": "2026-12-19T18:00:00+03:30",
+  "updatedAt": "2026-12-19T09:00:00+03:30",
   "schoolId": "r18-master-shared",
   "deploymentMode": "shared",
   "changes": [
