@@ -6,10 +6,10 @@ import vm from 'node:vm';
 const html = fs.readFileSync('index.html', 'utf8');
 const helperStart = html.indexOf('function r18AttendanceLoadIsCurrent(');
 const loadStart = html.indexOf('async function loadAttendance(skipServerReload){');
-const loadEnd = html.indexOf('\\nfunction setAtt(', loadStart);
+const loadEnd = html.indexOf('\nfunction setAtt(', loadStart);
 assert.ok(helperStart >= 0 && loadStart > helperStart && loadEnd > loadStart);
 const source = html.slice(helperStart, loadStart) + html.slice(loadStart, loadEnd) +
-  '\\nthis.runLoadAttendance=loadAttendance;';
+  '\nthis.runLoadAttendance=loadAttendance;';
 
 test('teacher class switch renders cached roster immediately without waiting for Supabase', async () => {
   let selectedClass = 'class-a';
@@ -87,6 +87,6 @@ test('teacher REST refresh has a bounded wait and cannot leave class loading pen
   const end = html.indexOf('(function setupDashboardLiveRefresh()', start);
   assert.ok(start >= 0 && end > start);
   const refresh = html.slice(start, end);
-  assert.match(refresh, /attendanceAwaitWithTimeout\\(query,15000/);
-  assert.match(html.slice(loadStart, loadEnd), /renderAttendanceFromCache\\(\\);[\\s\\S]*?Promise\\.resolve\\(teacherRefresh\\)/);
+  assert.match(refresh, /attendanceAwaitWithTimeout\(query,15000/);
+  assert.match(html.slice(loadStart, loadEnd), /renderAttendanceFromCache\(\);[\s\\S]*?Promise\\.resolve\(teacherRefresh\)/);
 });
