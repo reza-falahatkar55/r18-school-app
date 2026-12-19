@@ -36,11 +36,11 @@ test('diagnostic report is local-only, bounded, and redacts credentials', () => 
 });
 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
-  assert.equal(metadata.version, '2026.12.19.104.20');
-  assert.equal(metadata.build, '20261219-teacher-scoped-tombstone-guard-v1');
+  assert.equal(metadata.version, '2026.12.19.104.21');
+  assert.equal(metadata.build, '20261219-dashboard-render-dedup-v1');
   assert.ok(html.includes('release-version: 2026.12.19.104.20'));
   assert.ok(html.includes('release-build: 20261219-teacher-scoped-tombstone-guard-v1'));
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v105';/);
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v106';/);
 });
 
 test('dashboard bulk expansion is frame-batched and diagnostic download clicks do not bubble', () => {
@@ -89,4 +89,25 @@ test('teacher login does not merge the same school snapshot twice', () => {
   const reloadEnd = html.indexOf('function setRole(', reloadStart);
   const reload = html.slice(reloadStart, reloadEnd);
   assert.equal((reload.match(/mergeLocalSchoolCacheIntoMemory\(\)/g)||[]).length, 1);
+});
+
+test('dashboard navigation does not invoke teacher-notice rendering twice', () => {
+  const goStart = html.indexOf('function go(p){');
+  const goEnd = html.indexOf('var __dastyarLiveSyncTimer', goStart);
+  assert.ok(goStart >= 0 && goEnd > goStart);
+  const coreGo = html.slice(goStart, goEnd);
+  assert.match(coreGo, /if\(p==='dashboard'\)[\s\S]*?renderTeacherNotices\(\)/);
+  assert.match(coreGo, /loadTeacherBirthdayReminders\(\)/);
+  const legacyHookStart = html.indexOf('// Hook dashboard to show notices');
+  const legacyHookEnd = html.indexOf('// On login dashboard', legacyHookStart);
+  assert.ok(legacyHookStart >= 0 && legacyHookEnd > legacyHookStart);
+  assert.doesNotMatch(html.slice(legacyHookStart, legacyHookEnd), /renderTeacherNotices\(\)/);
+});
+
+test('reloadAll renders birthday reminders once after cache hydration', () => {
+  const start = html.indexOf('async function reloadAll(){');
+  const end = html.indexOf('function setRole(', start);
+  assert.ok(start >= 0 && end > start);
+  const reload = html.slice(start, end);
+  assert.equal((reload.match(/checkUpcomingStudentBirthdays\(\)/g)||[]).length, 1);
 });
