@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 
 const html = fs.readFileSync('index.html', 'utf8');
 const sw = fs.readFileSync('sw.js', 'utf8');
@@ -38,8 +39,8 @@ test('diagnostic report is local-only, bounded, and redacts credentials', () => 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
   assert.equal(metadata.version, '2026.12.19.104.22');
   assert.equal(metadata.build, '20261219-login-attempt-session-epoch-v1');
-  assert.ok(html.includes('release-version: 2026.12.19.104.21'));
-  assert.ok(html.includes('release-build: 20261219-dashboard-render-dedup-v1'));
+  assert.ok(html.includes('release-version: 2026.12.19.104.22'));
+  assert.ok(html.includes('release-build: 20261219-login-attempt-session-epoch-v1'));
   assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v107';/);
 });
 
@@ -117,7 +118,6 @@ test('each explicit login gets an independent attempt epoch and stale attempts a
   const end = html.indexOf('async function doLogin(loginAttemptId){', start);
   assert.ok(start >= 0 && end > start);
   const helpers = html.slice(start, end);
-  const vm = require('node:vm');
   const context = { window: {} };
   vm.createContext(context);
   vm.runInContext(helpers, context);
@@ -132,7 +132,7 @@ test('late login responses cannot continue, and recursive completion preserves i
   const end = html.indexOf('function renderTeacherAdminList(){', start);
   assert.ok(start >= 0 && end > start);
   const login = html.slice(start, end);
-  assert.match(login, /if\(!loginAttemptIsCurrent\(\)\)return false;[\s\S]*?const data=await response\.json\(\)/);
+  assert.match(login, /if\(!loginAttemptIsCurrent\(\)\)return false;[\s\S]*?const data=await response\.json\(\)\.catch/);
   assert.match(login, /await doLogin\(loginAttemptId\);/);
   assert.match(login, /queueR18AuthMutation\(function\(\)/);
   assert.match(login, /button&&loginAttemptIsCurrent\(\)/);
