@@ -5135,6 +5135,7 @@ async function doLogout(){
   }catch(e){
     console.warn('بازگشت به نشانی اصلی مدرسه انجام نشد؛ نمایش صفحه ورود محلی ادامه می‌یابد.',e);
   }
+  window.__r18LogoutRunning=false;
   applyAdminInvitationAccess();
   document.getElementById('app').classList.add('hidden');
   document.getElementById('login-screen').classList.remove('hidden');
