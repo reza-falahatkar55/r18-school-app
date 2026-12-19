@@ -451,7 +451,9 @@ test('attendance class switch does not recursively render or rebuild dashboard',
   const loadStart = html.indexOf('async function loadAttendance(skipServerReload)');
   const loadEnd = html.indexOf('function setAtt(', loadStart);
   const load = html.slice(loadStart, loadEnd);
-  assert.match(load, /refreshManagerAttendanceFromServer\(date,classId,true,true\)/);\n  assert.match(load, /Promise\.resolve\(teacherRefresh\)/);\n  assert.doesNotMatch(load, /await refreshManagerAttendanceFromServer\(date,classId/);
+  assert.match(load, /refreshManagerAttendanceFromServer\(date,classId,true,true\)/);
+  assert.match(load, /Promise\.resolve\(teacherRefresh\)/);
+  assert.doesNotMatch(load, /await refreshManagerAttendanceFromServer\(date,classId/);
 });
 
 
