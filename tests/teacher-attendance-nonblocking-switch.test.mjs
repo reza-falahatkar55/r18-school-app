@@ -88,5 +88,8 @@ test('teacher REST refresh has a bounded wait and cannot leave class loading pen
   assert.ok(start >= 0 && end > start);
   const refresh = html.slice(start, end);
   assert.match(refresh, /attendanceAwaitWithTimeout\(query,15000/);
-  assert.match(html.slice(loadStart, loadEnd), /renderAttendanceFromCache\(\);[\s\\S]*?Promise\\.resolve\(teacherRefresh\)/);
+  const teacherLoad = html.slice(loadStart, loadEnd);
+  assert.ok(teacherLoad.includes('renderAttendanceFromCache();'));
+  assert.ok(teacherLoad.includes('Promise.resolve(teacherRefresh)'));
+  assert.doesNotMatch(teacherLoad, /await refreshManagerAttendanceFromServer\(/);
 });
