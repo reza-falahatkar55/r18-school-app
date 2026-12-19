@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261219-teacher-attendance-nonblocking-v1 -->
-<!-- release-version: 2026.12.19.104.24 -->
+<!-- release-build: 20261219-full-topbar-logout-v1 -->
+<!-- release-version: 2026.12.19.104.25 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.19.104.24</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.19.104.25</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -5089,38 +5089,74 @@ function applyAdminInvitationAccess(){
 }
 
 async function doLogout(){
-  // Prevent overlapping logout requests before invalidating the active login attempt.
-  if(window.__r18LogoutRunning)return;
+  if(window.__r18LogoutRunning)return false;
   window.__r18LogoutRunning=true;
   window.__r18LoginAttemptEpoch=(Number(window.__r18LoginAttemptEpoch)||0)+1;
   const logoutAttemptEpoch=Number(window.__r18LoginAttemptEpoch);
   window.__r18AuthContextGeneration=(Number(window.__r18AuthContextGeneration)||0)+1;
+
+  // Close the active class and detach the current account from the UI immediately.
+  // This is a logout, not a deletion: school cache, offline credentials and pending
+  // synchronization queues are deliberately preserved.
   try{if(typeof closeR18AttendanceClassContext==='function')closeR18AttendanceClassContext('logout');}catch(e){}
-  // Queue sign-out behind any in-flight OTP/refresh mutation. This prevents a late OTP
-  // from restoring a session after logout has already completed.
-  try{
-    if(sb&&sb.auth){
-      const signedOut=await queueR18AuthMutation(function(){
-        if(Number(window.__r18LoginAttemptEpoch)!==logoutAttemptEpoch)return null;
-        return sb.auth.signOut({scope:'local'});
-      });
-      if(signedOut&&signedOut.error)throw signedOut.error;
-    }
-  }catch(e){
-    console.warn('خروج محلی Supabase با خطا روبه‌رو شد؛ پاک‌سازی محلی ادامه می‌یابد.',e);
-    try{if(sb&&sb.auth&&typeof sb.auth.storage==='object'&&sb.auth.storage.removeItem)await sb.auth.storage.removeItem(sb.auth.storageKey);}catch(ignore){}
-  }
+  try{window.__r18AttendanceLoadSequence=(Number(window.__r18AttendanceLoadSequence)||0)+1;}catch(e){}
+  try{window.__r18AttendanceActiveContext=null;}catch(e){}
+  try{attState={};}catch(e){}
+  try{user=null;window.user=null;}catch(e){}
   window.__r18SessionHandled=false;
   window.__r18SessionCompleting=false;
   window.__r18LoginFlowStarting=false;
-  user=null;try{window.user=null;}catch(e){}
+  window.__r18OfflineSessionActive=false;
+  window.__r18OfflineReconnectValidated=false;
+  window.__r18OfflineReconnectPromise=null;
+
+  // Remove the authenticated workspace before awaiting any storage/auth operation.
+  // A stalled refresh/OTP operation must never leave the old class usable.
+  try{
+    var appRoot=document.getElementById('app');
+    var loginRoot=document.getElementById('login-screen');
+    if(appRoot)appRoot.classList.add('hidden');
+    if(loginRoot)loginRoot.classList.remove('hidden');
+    var roster=document.getElementById('alist');if(roster)roster.replaceChildren();
+    var history=document.getElementById('att-history');if(history)history.replaceChildren();
+  }catch(e){}
+
+  var authClient=sb&&sb.auth?sb.auth:null;
+  var authStorageKey='';
+  try{authStorageKey=String(authClient&&authClient.storageKey||'');}catch(e){}
+  var signOutTimedOut=false;
+  if(authClient){
+    // Do not queue logout behind a possibly stalled OTP/refresh promise.
+    // signOut is local-only; cap the wait and independently remove the persisted token.
+    try{
+      var signOutPromise=Promise.resolve(authClient.signOut({scope:'local'}));
+      var timeoutPromise=new Promise(function(resolve){setTimeout(function(){resolve({__r18LogoutTimeout:true});},3500);});
+      var signOutResult=await Promise.race([signOutPromise,timeoutPromise]);
+      signOutTimedOut=!!(signOutResult&&signOutResult.__r18LogoutTimeout);
+      if(signOutResult&&signOutResult.error)throw signOutResult.error;
+    }catch(error){
+      console.warn('خروج محلی نشست با خطا روبه‌رو شد؛ پاک‌سازی توکن ذخیره‌شده ادامه می‌یابد.',error);
+    }
+    try{
+      if(authClient.storage&&typeof authClient.storage.removeItem==='function'&&authStorageKey){
+        await Promise.race([
+          Promise.resolve(authClient.storage.removeItem(authStorageKey)),
+          new Promise(function(resolve){setTimeout(resolve,1500);})
+        ]);
+      }
+    }catch(error){console.warn('پاک‌سازی توکن ذخیره‌شده ناموفق بود.',error);}
+  }
+
+  window.__r18SessionHandled=false;
+  window.__r18SessionCompleting=false;
+  window.__r18LoginFlowStarting=false;
+
   try{
     const school=(window.DASTYAR_CONFIG&&window.DASTYAR_CONFIG.school)||{};
     const appBase=String(window.DASTYAR_APP_BASE_URL||'');
     if(!appBase)throw new Error('canonical school app URL is unavailable');
     const target=new URL(appBase);
-    // Carry only the already-validated tenant identity across origins.
-    // The destination revalidates this context before activating school storage.
+    // Keep only the validated school identity; never carry the previous account/session.
     if(school.tenantId&&school.id&&school.displayName){
       target.searchParams.set('r18_tenant_context','1');
       target.searchParams.set('r18_tenant_id',String(school.tenantId));
@@ -5129,16 +5165,25 @@ async function doLogout(){
       if(school.principalDisplayName)target.searchParams.set('r18_principal_name',String(school.principalDisplayName));
       if(school.academicYear)target.searchParams.set('r18_academic_year',String(school.academicYear));
     }
+    target.searchParams.delete('r18_auth_return');
+    target.searchParams.delete('r18_oidc_role');
+    target.searchParams.delete('r18_oidc_username');
+    target.searchParams.delete('login_hint');
+    target.searchParams.delete('role');
     target.hash='';
     window.location.replace(target.href);
-    return;
-  }catch(e){
-    console.warn('بازگشت به نشانی اصلی مدرسه انجام نشد؛ نمایش صفحه ورود محلی ادامه می‌یابد.',e);
+    return true;
+  }catch(error){
+    console.warn('بازگشت به نشانی اصلی مدرسه انجام نشد؛ صفحه ورود محلی نمایش داده می‌شود.',error);
   }
+
   window.__r18LogoutRunning=false;
-  applyAdminInvitationAccess();
-  document.getElementById('app').classList.add('hidden');
-  document.getElementById('login-screen').classList.remove('hidden');
+  try{applyAdminInvitationAccess();}catch(e){}
+  try{
+    var app=document.getElementById('app');if(app)app.classList.add('hidden');
+    var login=document.getElementById('login-screen');if(login)login.classList.remove('hidden');
+  }catch(e){}
+  return !signOutTimedOut;
 }
 
 function closeR18AttendanceClassContext(nextPage){
@@ -13813,7 +13858,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 #dastyar-version-tag{position:fixed;z-index:99998;bottom:8px;right:8px;background:#f3f4f6;color:#4b5563;border:1px solid #e5e7eb;border-radius:8px;padding:3px 7px;font:10px Tahoma,Arial,sans-serif;opacity:.82}
 @media print{#dastyar-update-box,#dastyar-version-tag,#dastyar-update-check{display:none!important}}
 </style>
-<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.19.104.24</div>
+<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.19.104.25</div>
 <button aria-label="بررسی به‌روزرسانی" id="dastyar-update-check" type="button">↻ بررسی به‌روزرسانی</button>
 <div aria-live="polite" id="dastyar-update-box" role="status">
 <div class="du-row"><div><strong id="dastyar-update-title">بررسی نسخه برنامه</strong><div id="dastyar-update-message">در حال بررسی…</div><ul id="dastyar-update-changes"></ul></div>
@@ -13822,8 +13867,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.19.104.24';
-    const CURRENT_BUILD = '20261219-teacher-attendance-nonblocking-v1';
+    const CURRENT_VERSION = '2026.12.19.104.25';
+    const CURRENT_BUILD = '20261219-full-topbar-logout-v1';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -22077,7 +22122,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  'use strict';
  if(window.__r18LocalFreezeDiagnosticInstalled)return;
  window.__r18LocalFreezeDiagnosticInstalled=true;
- var BUILD='20261219-teacher-attendance-nonblocking-v1';
+ var BUILD='20261219-full-topbar-logout-v1';
  var MAX_EVENTS=250;
  var schoolKey='unknown-school';
  try{
@@ -22130,7 +22175,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   var saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
   if(saved&&saved.build===BUILD&&Array.isArray(saved.events))events=saved.events.slice(-MAX_EVENTS);
  }catch(e){}
- record('diagnostic_started',{build:BUILD,version:'2026.12.19.104.24'},true);
+ record('diagnostic_started',{build:BUILD,version:'2026.12.19.104.25'},true);
  window.addEventListener('error',function(event){
   var err=event&&event.error;
   record('javascript_error',{message:clean(event&&event.message||err&&err.message),file:clean(event&&event.filename,240),line:Number(event&&event.lineno||0),column:Number(event&&event.colno||0),stack:clean(err&&err.stack,1600)},true);
@@ -22174,7 +22219,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  },10000);
  function download(){
   record('manual_report_export',{eventCount:events.length},true);
-  var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.19.104.24',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,events:events.slice(-MAX_EVENTS)};
+  var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.19.104.25',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,events:events.slice(-MAX_EVENTS)};
   try{
    var blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'});
    var url=URL.createObjectURL(blob),a=document.createElement('a');
