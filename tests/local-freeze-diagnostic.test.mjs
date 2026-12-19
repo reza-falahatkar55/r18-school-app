@@ -37,11 +37,11 @@ test('diagnostic report is local-only, bounded, and redacts credentials', () => 
 });
 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
-  assert.equal(metadata.version, '2026.12.19.104.27');
-  assert.equal(metadata.build, '20261219-teacher-forced-baseline-after-logout');
+  assert.equal(metadata.version, '2026.12.19.104.28');
+  assert.equal(metadata.build, '20261219-login-server-ready-gate');
   assert.ok(html.includes('release-version: 2026.12.19.104.27'));
   assert.ok(html.includes('release-build: 20261219-teacher-forced-baseline-after-logout'));
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v112';/);
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v113';/);
 });
 
 test('dashboard bulk expansion is frame-batched and diagnostic download clicks do not bubble', () => {
@@ -243,4 +243,32 @@ test('top-bar logout immediately detaches the active class and does not wait beh
   assert.doesNotMatch(logout, /localStorage\.removeItem\('r18_offline_auth_v1'\)/);
   assert.match(logout, /school cache, offline credentials and pending[\s\S]*?preserved/);
   assert.match(login, /r18SaveOfflineCredential\([\s\S]*?loginAttemptIsCurrent\)/);
+});
+
+
+test('login screen checks server reachability and does not expose an online teacher workspace before a verified class baseline', () => {
+  const loginStart = html.indexOf('async function doLogin(loginAttemptId){');
+  const loginEnd = html.indexOf('function renderTeacherAdminList(){', loginStart);
+  assert.ok(loginStart >= 0 && loginEnd > loginStart);
+  const login = html.slice(loginStart, loginEnd);
+  const gate = login.indexOf('const initialReloadResult=await withTimeout(reloadAll(),30000');
+  const reveal = login.indexOf("if(loginEl) loginEl.classList.add('hidden')");
+  assert.ok(gate >= 0 && reveal > gate, 'server baseline must finish before the login screen is hidden');
+  assert.match(login, /if\(!context\)throw new Error/);
+  assert.match(login, /dastyar_teacher_baseline_required_v1/);
+  assert.match(login, /__dastyarLastFullReloadServerSuccess===true/);
+  assert.match(login, /__dastyarDeltaBaselineTablesSuccess===true/);
+  assert.match(login, /__dastyarAttendanceFetchWasRemote===true/);
+  assert.match(login, /initialServerDataReady=true/);
+  assert.match(login, /if\(!initialServerDataReady\)await reloadAll\(\)/);
+  assert.match(login, /اتصال به سرور تأیید شد/);
+  assert.match(login, /ورود به کلاس متوقف شد/);
+});
+
+test('login screen displays a live Supabase reachability result before credentials are submitted', () => {
+  assert.match(html, /function probeLoginServerConnection\(\)/);
+  assert.match(html, /fetch\(base\+'\/auth\/v1\/health'/);
+  assert.match(html, /probeLoginServerConnection\(\);addHeaderToggle\(\)/);
+  assert.match(html, /اتصال به سرور برقرار است/);
+  assert.match(html, /اتصال به سرور تأیید نشد/);
 });
