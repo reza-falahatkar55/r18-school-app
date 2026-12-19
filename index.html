@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261219-full-topbar-logout-v1 -->
-<!-- release-version: 2026.12.19.104.25 -->
+<!-- release-build: 20261219-teacher-rehydration-v1 -->
+<!-- release-version: 2026.12.19.104.26 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.19.104.25</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.19.104.26</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -3990,6 +3990,7 @@ async function reloadAll(){
   window.__dastyarLastFullReloadServerSuccess=!!(u&&!u.error&&c&&!c.error&&s&&!s.error&&a&&!a.error);
   window.__dastyarLastFullReloadTenantId=window.__dastyarLastFullReloadServerSuccess&&String(currentSchoolTenantId()||'')===fullReloadTenantId?fullReloadTenantId:'';
   window.__dastyarLastFullReloadAt=window.__dastyarLastFullReloadTenantId?Date.now():0;
+  window.__dastyarLastFullReloadAuthGeneration=window.__dastyarLastFullReloadServerSuccess?fullReloadAuthGeneration:0;
   window.__dastyarDeltaBaselineTablesSuccess=!!(u&&!u.error&&c&&!c.error&&s&&!s.error&&a&&!a.error&&ac&&!ac.error&&ev&&!ev.error&&di&&!di.error);
   cache.parent_contacts=Array.isArray(previous.parent_contacts)?previous.parent_contacts:[];
   const names=['users','classes','students','attendance','scores','competencies','activities','evaluations','discipline','finance','student_guidance'];
@@ -13858,7 +13859,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 #dastyar-version-tag{position:fixed;z-index:99998;bottom:8px;right:8px;background:#f3f4f6;color:#4b5563;border:1px solid #e5e7eb;border-radius:8px;padding:3px 7px;font:10px Tahoma,Arial,sans-serif;opacity:.82}
 @media print{#dastyar-update-box,#dastyar-version-tag,#dastyar-update-check{display:none!important}}
 </style>
-<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.19.104.25</div>
+<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.19.104.26</div>
 <button aria-label="بررسی به‌روزرسانی" id="dastyar-update-check" type="button">↻ بررسی به‌روزرسانی</button>
 <div aria-live="polite" id="dastyar-update-box" role="status">
 <div class="du-row"><div><strong id="dastyar-update-title">بررسی نسخه برنامه</strong><div id="dastyar-update-message">در حال بررسی…</div><ul id="dastyar-update-changes"></ul></div>
@@ -13867,8 +13868,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.19.104.25';
-    const CURRENT_BUILD = '20261219-full-topbar-logout-v1';
+    const CURRENT_VERSION = '2026.12.19.104.26';
+    const CURRENT_BUILD = '20261219-teacher-rehydration-v1';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -16026,12 +16027,32 @@ if(typeof oldGo==='function'){
 <script id="dastyar-local-first-teacher-hydration">
 (function(){
 'use strict';
-var __dastyarTeacherHydratedUser='';
+// Hydration belongs to one authenticated session, not merely to a username.
+// Logout/login increments the auth generation, so the same teacher must hydrate again.
+var __dastyarTeacherHydratedContext='';
 var originalReload=window.reloadAll;
 if(typeof originalReload==='function')window.reloadAll=async function(){
-  if(user&&user.role==='teacher'&&String(user.username||'')===__dastyarTeacherHydratedUser)return;
+  var activeUser=user||null;
+  var tenantId='';
+  try{tenantId=String(typeof currentSchoolTenantId==='function'?currentSchoolTenantId()||'':'');}catch(e){}
+  var generation=Number(window.__r18AuthContextGeneration||0);
+  var classIds=activeUser&&Array.isArray(activeUser.class_ids)?activeUser.class_ids.map(String).sort().join(','):'';
+  var contextKey=activeUser&&activeUser.role==='teacher'
+    ?[tenantId,String(activeUser.id||activeUser.username||''),String(activeUser.username||''),generation,classIds].join('|')
+    :'';
+  if(contextKey&&contextKey===__dastyarTeacherHydratedContext)return;
   var result=await originalReload.apply(this,arguments);
-  if(user&&user.role==='teacher'&&window.__dastyarDeltaBaselineTablesSuccess===true&&window.__dastyarAttendanceFetchWasRemote===true&&Array.isArray(cache.students)&&Array.isArray(cache.classes))__dastyarTeacherHydratedUser=String(user.username||'');
+  // Only mark hydration complete when reloadAll recorded a successful server
+  // baseline for this exact tenant and authenticated generation. A skipped,
+  // stale, or failed reload must remain eligible for a real retry.
+  if(contextKey&&result!==false&&
+     String(window.__dastyarLastFullReloadTenantId||'')===tenantId&&
+     Number(window.__dastyarLastFullReloadAuthGeneration||-1)===generation&&
+     window.__dastyarDeltaBaselineTablesSuccess===true&&
+     window.__dastyarAttendanceFetchWasRemote===true&&
+     Array.isArray(cache.students)&&Array.isArray(cache.classes)){
+    __dastyarTeacherHydratedContext=contextKey;
+  }
   return result;
 };
 })();
@@ -22122,7 +22143,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  'use strict';
  if(window.__r18LocalFreezeDiagnosticInstalled)return;
  window.__r18LocalFreezeDiagnosticInstalled=true;
- var BUILD='20261219-full-topbar-logout-v1';
+ var BUILD='20261219-teacher-rehydration-v1';
  var MAX_EVENTS=250;
  var schoolKey='unknown-school';
  try{
@@ -22175,7 +22196,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   var saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
   if(saved&&saved.build===BUILD&&Array.isArray(saved.events))events=saved.events.slice(-MAX_EVENTS);
  }catch(e){}
- record('diagnostic_started',{build:BUILD,version:'2026.12.19.104.25'},true);
+ record('diagnostic_started',{build:BUILD,version:'2026.12.19.104.26'},true);
  window.addEventListener('error',function(event){
   var err=event&&event.error;
   record('javascript_error',{message:clean(event&&event.message||err&&err.message),file:clean(event&&event.filename,240),line:Number(event&&event.lineno||0),column:Number(event&&event.colno||0),stack:clean(err&&err.stack,1600)},true);
@@ -22219,7 +22240,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  },10000);
  function download(){
   record('manual_report_export',{eventCount:events.length},true);
-  var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.19.104.25',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,events:events.slice(-MAX_EVENTS)};
+  var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.19.104.26',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,events:events.slice(-MAX_EVENTS)};
   try{
    var blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'});
    var url=URL.createObjectURL(blob),a=document.createElement('a');
