@@ -37,11 +37,11 @@ test('diagnostic report is local-only, bounded, and redacts credentials', () => 
 });
 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
-  assert.equal(metadata.version, '2026.12.19.104.26');
-  assert.equal(metadata.build, '20261219-teacher-rehydration-v1');
-  assert.ok(html.includes('release-version: 2026.12.19.104.26'));
-  assert.ok(html.includes('release-build: 20261219-teacher-rehydration-v1'));
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v111';/);
+  assert.equal(metadata.version, '2026.12.19.104.27');
+  assert.equal(metadata.build, '20261219-teacher-forced-baseline-after-logout');
+  assert.ok(html.includes('release-version: 2026.12.19.104.27'));
+  assert.ok(html.includes('release-build: 20261219-teacher-forced-baseline-after-logout'));
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v112';/);
 });
 
 test('dashboard bulk expansion is frame-batched and diagnostic download clicks do not bubble', () => {
@@ -77,6 +77,27 @@ test('standalone diagnostic exporter reads local reports without loading the app
   assert.match(exporter, /r18-diagnostics-all-schools-/);
   assert.match(exporter, /networkUpload:false/);
   assert.doesNotMatch(exporter, /\bfetch\s*\(|sendBeacon|XMLHttpRequest/);
+});
+
+test('teacher logout forces a fresh assigned-class baseline before incremental sync', () => {
+  const logoutStart = html.indexOf('async function doLogout(){');
+  const logoutEnd = html.indexOf('function closeR18AttendanceClassContext', logoutStart);
+  assert.ok(logoutStart >= 0 && logoutEnd > logoutStart);
+  const logout = html.slice(logoutStart, logoutEnd);
+  assert.match(logout, /dastyar_teacher_baseline_required_v1/);
+  assert.match(logout, /tenantId:String\(currentSchoolTenantId\(\)\|\|'\'\)/);
+  assert.match(logout, /accountId:String\(user\.account_id\|\|user\.id\|\|user\.username\|\|'\'\)/);
+  const syncStart = html.indexOf('<script id="dastyar-persistent-delta-sync-20261205">');
+  const syncEnd = html.indexOf('</script>', syncStart);
+  assert.ok(syncStart >= 0 && syncEnd > syncStart);
+  const sync = html.slice(syncStart, syncEnd);
+  const forced = sync.indexOf('if(teacherBaselineRequired){');
+  const shortcut = sync.indexOf('if(cursorPresent&&hasLocal){');
+  assert.ok(forced >= 0 && shortcut > forced, 'teacher baseline must run before the cursor+snapshot Delta shortcut');
+  assert.match(sync.slice(forced, shortcut), /originalReload\.apply\(baselineThis,baselineArgs\)/);
+  assert.match(sync.slice(forced, shortcut), /__dastyarLastFullReloadAuthGeneration/);
+  assert.match(sync.slice(forced, shortcut), /__dastyarDeltaBaselineTablesSuccess===true/);
+  assert.match(sync.slice(forced, shortcut), /removeItem\('dastyar_teacher_baseline_required_v1'\)/);
 });
 
 test('teacher hydration is repeated after logout and re-login of the same username', async () => {
