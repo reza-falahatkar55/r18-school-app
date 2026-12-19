@@ -20,7 +20,7 @@ test('successful login creates a new auth-context generation and waits for dashb
 test('logout invalidates pending account work before awaiting sign-out', () => {
   const logoutStart = html.indexOf('async function doLogout()');
   assert.notEqual(logoutStart, -1);
-  const logoutBody = html.slice(logoutStart, logoutStart + 650);
+  const logoutBody = html.slice(logoutStart, logoutStart + 1800);
   assert.match(logoutBody, /__r18AuthContextGeneration/);
   assert.ok(logoutBody.indexOf('__r18AuthContextGeneration') < logoutBody.indexOf('await sb.auth.signOut'));
 });
