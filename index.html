@@ -4527,8 +4527,7 @@ async function doLogin(loginAttemptId){
       if(String(metadata.tenant_id||'')!==expectedTenantId||
          String(metadata.tenant_key||'')!==expectedTenantKey||
          String(metadata.role||'')!==loginRole){
-        if(!loginAttemptIsCurrent())return false;
-        await sb.auth.signOut({scope:'local'}).catch(()=>undefined);
+        await queueR18AuthMutation(function(){if(!loginAttemptIsCurrent())return null;return sb.auth.signOut({scope:'local'});}).catch(function(){});
         if(!loginAttemptIsCurrent())return false;
         throw new Error('هویت حساب با مدرسه یا پنل انتخاب‌شده مطابقت ندارد.');
       }
@@ -4626,7 +4625,7 @@ async function doLogin(loginAttemptId){
       }
     }catch(e){
       if(err){err.textContent='اعتبار نشست ورود تأیید نشد؛ دوباره وارد شوید.';err.classList.remove('hidden');}
-      if(loginAttemptIsCurrent()){try{await sb.auth.signOut();}catch(ignore){}}
+      await queueR18AuthMutation(function(){if(!loginAttemptIsCurrent())return null;return sb.auth.signOut();}).catch(function(){});
       if(!loginAttemptIsCurrent())return false;
       return;
     }
@@ -4647,7 +4646,7 @@ async function doLogin(loginAttemptId){
   }
   if(!metadata.r18_account_id||String(metadata.tenant_id||'')!==expectedTenantId||String(metadata.tenant_key||'')!==expectedTenantKey){
     if(err){err.textContent='این حساب به مدرسه انتخاب‌شده تعلق ندارد یا عضویت آن فعال نیست.';err.classList.remove('hidden');}
-    if(loginAttemptIsCurrent()){try{await sb.auth.signOut();}catch(ignore){}}
+    await queueR18AuthMutation(function(){if(!loginAttemptIsCurrent())return null;return sb.auth.signOut();}).catch(function(){});
       if(!loginAttemptIsCurrent())return false;
     return;
   }
@@ -4674,7 +4673,7 @@ async function doLogin(loginAttemptId){
         console.warn('School context endpoint is slow; continuing with the tenant-bound session while dashboard data refreshes in background.',e);
       }else{
         if(err){err.textContent='دسترسی حساب در مدرسه تأیید نشد: '+(e.message||'خطای مجوز');err.classList.remove('hidden');}
-        if(loginAttemptIsCurrent()){try{await sb.auth.signOut();}catch(ignore){}}
+        await queueR18AuthMutation(function(){if(!loginAttemptIsCurrent())return null;return sb.auth.signOut();}).catch(function(){});
       if(!loginAttemptIsCurrent())return false;
         return;
       }
@@ -4690,7 +4689,7 @@ async function doLogin(loginAttemptId){
   const role=String((context&&context.app_role)||metadata.role||'');
   if(!['admin','teacher'].includes(role)){
     if(err){err.textContent='نقش این حساب برای ورود مدیر یا معلم معتبر نیست.';err.classList.remove('hidden');}
-    if(loginAttemptIsCurrent()){try{await sb.auth.signOut();}catch(ignore){}}
+    await queueR18AuthMutation(function(){if(!loginAttemptIsCurrent())return null;return sb.auth.signOut();}).catch(function(){});
       if(!loginAttemptIsCurrent())return false;
     return;
   }
