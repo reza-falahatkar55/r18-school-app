@@ -17,13 +17,23 @@ test('successful login creates a new auth-context generation and waits for dashb
   assert.match(html.slice(reloadStart, reloadStart + 180), /await reloadAll\(\);\s*if\(!loginContextStillCurrent\(\)\|\|!loginAttemptIsCurrent\(\)\)return;/);
 });
 
-test('logout invalidates pending account work before awaiting sign-out', () => {
+test('logout invalidates the active account and class UI before bounded local sign-out', () => {
   const logoutStart = html.indexOf('async function doLogout()');
   assert.notEqual(logoutStart, -1);
-  const logoutBody = html.slice(logoutStart, logoutStart + 1100);
+  const logoutEnd = html.indexOf('function closeR18AttendanceClassContext', logoutStart);
+  const logoutBody = html.slice(logoutStart, logoutEnd);
   assert.match(logoutBody, /__r18AuthContextGeneration/);
-  assert.ok(logoutBody.indexOf('__r18AuthContextGeneration') < logoutBody.indexOf('await queueR18AuthMutation'));
-  assert.match(logoutBody, /queueR18AuthMutation\(function\(\)[\s\S]*?sb\.auth\.signOut\(\{scope:'local'\}\)/);
+  assert.ok(logoutBody.indexOf('__r18AuthContextGeneration') < logoutBody.indexOf('user=null'));
+  assert.ok(logoutBody.indexOf('user=null') < logoutBody.indexOf('authClient.signOut'));
+  assert.match(logoutBody, /authClient\.signOut\(\{scope:'local'\}\)/);
+  assert.match(logoutBody, /setTimeout\(function\(\)\{resolve\(\{__r18LogoutTimeout:true\}\);\},3500\)/);
+  assert.match(logoutBody, /authClient\.storage\.removeItem\(authStorageKey\)/);
+  assert.doesNotMatch(logoutBody, /queueR18AuthMutation/);
+  assert.match(logoutBody, /appRoot\.classList\.add\('hidden'\)/);
+  assert.match(logoutBody, /loginRoot\.classList\.remove\('hidden'\)/);
+  assert.match(logoutBody, /target\.searchParams\.delete\('r18_auth_return'\)/);
+  assert.match(logoutBody, /window\.__r18OfflineSessionActive=false/);
+  assert.doesNotMatch(logoutBody, /localStorage\.removeItem\('r18_offline_auth_v1'\)/);
 });
 
 test('reloadAll rejects responses from a previous user or account generation in the same tenant', () => {
