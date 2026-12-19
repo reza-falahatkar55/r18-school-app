@@ -91,5 +91,9 @@ test('teacher REST refresh has a bounded wait and cannot leave class loading pen
   const teacherLoad = html.slice(loadStart, loadEnd);
   assert.ok(teacherLoad.includes('renderAttendanceFromCache();'));
   assert.ok(teacherLoad.includes('Promise.resolve(teacherRefresh)'));
-  assert.doesNotMatch(teacherLoad, /await refreshManagerAttendanceFromServer\(/);
+  const teacherStart = teacherLoad.indexOf("if(!skipServerReload&&loadUserRole==='teacher'");
+  const teacherEnd = teacherLoad.indexOf("if(!skipServerReload){", teacherStart);
+  const teacherPath = teacherLoad.slice(teacherStart, teacherEnd);
+  assert.ok(teacherStart >= 0 && teacherEnd > teacherStart);
+  assert.doesNotMatch(teacherPath, /await|reloadDastyarTables/);
 });
