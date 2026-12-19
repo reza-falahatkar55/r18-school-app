@@ -80,7 +80,7 @@ test('standalone diagnostic exporter reads local reports without loading the app
 });
 
 test('teacher login does not merge the same school snapshot twice', () => {
-  const loginStart = html.indexOf('async function doLogin(){');
+  const loginStart = html.indexOf('async function doLogin(loginAttemptId){');
   const loginEnd = html.indexOf('async function doLogout(){', loginStart);
   assert.ok(loginStart >= 0 && loginEnd > loginStart);
   const login = html.slice(loginStart, loginEnd);
