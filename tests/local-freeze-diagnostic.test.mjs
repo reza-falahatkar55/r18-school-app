@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 
 const html = fs.readFileSync('index.html', 'utf8');
 const sw = fs.readFileSync('sw.js', 'utf8');
@@ -112,6 +113,48 @@ test('reloadAll renders birthday reminders once after cache hydration', () => {
   assert.equal((reload.match(/checkUpcomingStudentBirthdays\(\)/g)||[]).length, 1);
 });
 
+
+test('a late response from an older login attempt cannot overwrite the newer login error state', async () => {
+  const start = html.indexOf('async function doLogin(loginAttemptId){');
+  const end = html.indexOf('function renderTeacherAdminList(){', start);
+  assert.ok(start >= 0 && end > start);
+  const source = html.slice(start, end);
+  const pending = [];
+  let errorWrites = 0;
+  let errorText = 'initial';
+  const errorBox = {
+    classList: { add() {}, remove() {} },
+    get textContent() { return errorText; },
+    set textContent(value) { errorWrites++; errorText = value; }
+  };
+  const elements = {
+    'login-error': errorBox,
+    'sel-teacher': { value: '' },
+    'p-teacher': { value: '' },
+    'u-admin': { value: '' },
+    'p-admin': { value: '' }
+  };
+  const context = {
+    window: { __r18LoginAttemptGeneration: 0, location: { search: '' } },
+    document: { getElementById(id) { return elements[id] || null; } },
+    navigator: { onLine: true },
+    DASTYAR_CONFIG: { school: { tenantId: 'tenant-a', id: 'school-a' } },
+    loginRole: 'teacher',
+    sb: { auth: { getSession() { return new Promise(resolve => pending.push(resolve)); } } }
+  };
+  vm.createContext(context);
+  vm.runInContext(source + '\nthis.runLogin = doLogin;', context);
+  const oldAttempt = context.runLogin();
+  const newAttempt = context.runLogin();
+  assert.equal(pending.length, 2);
+  pending[0]({ data: { session: null } });
+  await oldAttempt;
+  assert.equal(errorWrites, 2, 'the stale attempt must not write an error after its await');
+  pending[1]({ data: { session: null } });
+  await newAttempt;
+  assert.equal(errorText, 'نام کاربری و رمز عبور را وارد کنید.');
+  assert.equal(errorWrites, 3, 'only the current attempt may write the final error');
+});
 
 test('login attempts are generation-scoped and recursive completion preserves its token', () => {
   const start = html.indexOf('async function doLogin(loginAttemptId){');
