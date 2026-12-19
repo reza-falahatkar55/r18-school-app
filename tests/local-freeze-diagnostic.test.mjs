@@ -39,8 +39,8 @@ test('diagnostic report is local-only, bounded, and redacts credentials', () => 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
   assert.equal(metadata.version, '2026.12.19.104.28');
   assert.equal(metadata.build, '20261219-login-server-ready-gate');
-  assert.ok(html.includes('release-version: 2026.12.19.104.27'));
-  assert.ok(html.includes('release-build: 20261219-teacher-forced-baseline-after-logout'));
+  assert.ok(html.includes('release-version: 2026.12.19.104.28'));
+  assert.ok(html.includes('release-build: 20261219-login-server-ready-gate'));
   assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v113';/);
 });
 
