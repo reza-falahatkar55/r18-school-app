@@ -22,7 +22,8 @@ test('logout invalidates pending account work before awaiting sign-out', () => {
   assert.notEqual(logoutStart, -1);
   const logoutBody = html.slice(logoutStart, logoutStart + 1100);
   assert.match(logoutBody, /__r18AuthContextGeneration/);
-  assert.ok(logoutBody.indexOf('__r18AuthContextGeneration') < logoutBody.indexOf('await sb.auth.signOut'));
+  assert.ok(logoutBody.indexOf('__r18AuthContextGeneration') < logoutBody.indexOf('await queueR18AuthMutation'));
+  assert.match(logoutBody, /queueR18AuthMutation\(function\(\)[\s\S]*?sb\.auth\.signOut\(\{scope:'local'\}\)/);
 });
 
 test('reloadAll rejects responses from a previous user or account generation in the same tenant', () => {
