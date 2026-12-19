@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261219-teacher-rehydration-v1 -->
-<!-- release-version: 2026.12.19.104.26 -->
+<!-- release-build: 20261219-teacher-forced-baseline-after-logout -->
+<!-- release-version: 2026.12.19.104.27 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.19.104.26</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.19.104.27</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -5096,6 +5096,19 @@ async function doLogout(){
   const logoutAttemptEpoch=Number(window.__r18LoginAttemptEpoch);
   window.__r18AuthContextGeneration=(Number(window.__r18AuthContextGeneration)||0)+1;
 
+  // A teacher logout invalidates the incremental-only shortcut for the next login.
+  // The next authenticated session must rebuild its assigned-class baseline from the server.
+  try{
+    if(user&&user.role==='teacher'){
+      localStorage.setItem('dastyar_teacher_baseline_required_v1',JSON.stringify({
+        tenantId:String(currentSchoolTenantId()||''),
+        accountId:String(user.account_id||user.id||user.username||''),
+        username:String(user.username||''),
+        role:'teacher',
+        requestedAt:Date.now()
+      }));
+    }
+  }catch(e){console.warn('ثبت نیاز به تازه‌سازی کلاس‌های معلم انجام نشد.',e);}
   // Close the active class and detach the current account from the UI immediately.
   // This is a logout, not a deletion: school cache, offline credentials and pending
   // synchronization queues are deliberately preserved.
@@ -13859,7 +13872,7 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 #dastyar-version-tag{position:fixed;z-index:99998;bottom:8px;right:8px;background:#f3f4f6;color:#4b5563;border:1px solid #e5e7eb;border-radius:8px;padding:3px 7px;font:10px Tahoma,Arial,sans-serif;opacity:.82}
 @media print{#dastyar-update-box,#dastyar-version-tag,#dastyar-update-check{display:none!important}}
 </style>
-<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.19.104.26</div>
+<div aria-label="نسخه برنامه" id="dastyar-version-tag">نسخه 2026.12.19.104.27</div>
 <button aria-label="بررسی به‌روزرسانی" id="dastyar-update-check" type="button">↻ بررسی به‌روزرسانی</button>
 <div aria-live="polite" id="dastyar-update-box" role="status">
 <div class="du-row"><div><strong id="dastyar-update-title">بررسی نسخه برنامه</strong><div id="dastyar-update-message">در حال بررسی…</div><ul id="dastyar-update-changes"></ul></div>
@@ -13868,8 +13881,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.19.104.26';
-    const CURRENT_BUILD = '20261219-teacher-rehydration-v1';
+    const CURRENT_VERSION = '2026.12.19.104.27';
+    const CURRENT_BUILD = '20261219-teacher-forced-baseline-after-logout';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -21126,6 +21139,55 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
  var hasLocal=await loadLocalSnapshot();
  try{await ensureR18TableWatermarks()}catch(watermarkError){if(window.__dastyarOpenDeltaCircuit)window.__dastyarOpenDeltaCircuit();console.warn('Table-scoped sync watermark unavailable; full baseline was not started.',watermarkError);return {ok:false,local:hasLocal,tableWatermarkDeferred:true};}
  var cursorPresent=localStorage.getItem(CURSOR_KEY)!==null&&cursorScopeMatches();
+ // Explicit teacher logout invalidates the old local snapshot as a sufficient
+ // source for the next login. Rebuild all assigned classes before Delta can run.
+ var teacherBaselineRequired=false,teacherBaselineMarker=null,teacherBaselineKey='';
+ if(user&&user.role==='teacher'){
+  try{
+   teacherBaselineMarker=JSON.parse(localStorage.getItem('dastyar_teacher_baseline_required_v1')||'null');
+   var currentTeacherTenant=String(currentSchoolTenantId()||'');
+   var currentTeacherId=String(user.account_id||user.id||user.username||'');
+   teacherBaselineRequired=!!(teacherBaselineMarker&&teacherBaselineMarker.role==='teacher'&&
+    String(teacherBaselineMarker.tenantId||'')===currentTeacherTenant&&
+    String(teacherBaselineMarker.accountId||'')===currentTeacherId);
+   if(teacherBaselineRequired)teacherBaselineKey=[currentTeacherTenant,currentTeacherId,String(user.username||''),Number(window.__r18AuthContextGeneration||0),Array.isArray(user.class_ids)?user.class_ids.map(String).sort().join(','):''].join('|');
+  }catch(e){teacherBaselineRequired=false;}
+ }
+ if(teacherBaselineRequired){
+  var baselineTeacher=user,baselineTenant=String(currentSchoolTenantId()||''),baselineGeneration=Number(window.__r18AuthContextGeneration||0),baselineArgs=arguments,baselineThis=this;
+  window.__dastyarDeltaBaselinePending=true;
+  try{
+   var teacherBaseline=await originalReload.apply(baselineThis,baselineArgs);
+   var teacherBaselineStillCurrent=user===baselineTeacher&&
+    String(currentSchoolTenantId()||'')===baselineTenant&&
+    Number(window.__r18AuthContextGeneration||0)===baselineGeneration;
+   var teacherBaselineVerified=teacherBaselineStillCurrent&&
+    window.__dastyarLastFullReloadServerSuccess===true&&
+    String(window.__dastyarLastFullReloadTenantId||'')===baselineTenant&&
+    Number(window.__dastyarLastFullReloadAuthGeneration||-1)===baselineGeneration&&
+    window.__dastyarDeltaBaselineTablesSuccess===true&&
+    window.__dastyarAttendanceFetchWasRemote===true;
+   if(!teacherBaselineVerified){
+    if(window.__dastyarOpenDeltaCircuit)window.__dastyarOpenDeltaCircuit();
+    return {ok:false,local:hasLocal,teacherBaselineRequired:true,teacherBaselineVerified:false};
+   }
+   setCursor(0);
+   try{
+    var markerNow=JSON.parse(localStorage.getItem('dastyar_teacher_baseline_required_v1')||'null');
+    if(markerNow&&String(markerNow.tenantId||'')===baselineTenant&&String(markerNow.accountId||'')===String(baselineTeacher.account_id||baselineTeacher.id||baselineTeacher.username||''))localStorage.removeItem('dastyar_teacher_baseline_required_v1');
+   }catch(e){}
+   if(typeof originalDocsRefresh==='function')await originalDocsRefresh();
+   if(user!==baselineTeacher||String(currentSchoolTenantId()||'')!==baselineTenant||Number(window.__r18AuthContextGeneration||0)!==baselineGeneration)return {ok:false,stale:true};
+   await syncDelta();
+   return {ok:true,teacherBaseline:true,syncedAt:window.__dastyarLastDeltaSyncAt||0};
+  }catch(teacherBaselineError){
+   if(window.__dastyarOpenDeltaCircuit)window.__dastyarOpenDeltaCircuit();
+   console.warn('بارگذاری کامل کلاس‌های معلم پس از خروج ناموفق بود؛ نسخه محلی حفظ شد.',teacherBaselineError);
+   return {ok:false,local:hasLocal,teacherBaselineRequired:true,error:String(teacherBaselineError&&teacherBaselineError.message||teacherBaselineError)};
+  }finally{
+   if(user===baselineTeacher&&String(currentSchoolTenantId()||'')===baselineTenant&&Number(window.__r18AuthContextGeneration||0)===baselineGeneration)window.__dastyarDeltaBaselinePending=false;
+  }
+ }
  if(!cursorPresent&&window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen())return {ok:false,local:hasLocal,baselineDeferred:true,circuitOpen:true};
  if(cursorPresent&&hasLocal){
   var ok=await syncDelta();
@@ -22143,7 +22205,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  'use strict';
  if(window.__r18LocalFreezeDiagnosticInstalled)return;
  window.__r18LocalFreezeDiagnosticInstalled=true;
- var BUILD='20261219-teacher-rehydration-v1';
+ var BUILD='20261219-teacher-forced-baseline-after-logout';
  var MAX_EVENTS=250;
  var schoolKey='unknown-school';
  try{
@@ -22196,7 +22258,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   var saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
   if(saved&&saved.build===BUILD&&Array.isArray(saved.events))events=saved.events.slice(-MAX_EVENTS);
  }catch(e){}
- record('diagnostic_started',{build:BUILD,version:'2026.12.19.104.26'},true);
+ record('diagnostic_started',{build:BUILD,version:'2026.12.19.104.27'},true);
  window.addEventListener('error',function(event){
   var err=event&&event.error;
   record('javascript_error',{message:clean(event&&event.message||err&&err.message),file:clean(event&&event.filename,240),line:Number(event&&event.lineno||0),column:Number(event&&event.colno||0),stack:clean(err&&err.stack,1600)},true);
@@ -22240,7 +22302,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  },10000);
  function download(){
   record('manual_report_export',{eventCount:events.length},true);
-  var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.19.104.26',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,events:events.slice(-MAX_EVENTS)};
+  var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.19.104.27',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,events:events.slice(-MAX_EVENTS)};
   try{
    var blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'});
    var url=URL.createObjectURL(blob),a=document.createElement('a');
