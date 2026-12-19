@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261219-teacher-forced-baseline-after-logout -->
-<!-- release-version: 2026.12.19.104.27 -->
+<!-- release-build: 20261219-login-server-ready-gate -->
+<!-- release-version: 2026.12.19.104.28 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -4443,6 +4443,16 @@ async function doLogin(loginAttemptId){
   else if(!isR18LoginAttemptCurrent(loginAttemptId))return false;
   const loginAttemptIsCurrent=function(){return !window.__r18LogoutRunning&&isR18LoginAttemptCurrent(loginAttemptId);};
   const err=document.getElementById('login-error');
+  const setLoginConnectionStatus=function(message,kind){
+    window.__r18LoginServerProbeSequence=(Number(window.__r18LoginServerProbeSequence)||0)+1;
+    const node=document.getElementById('login-conn-status');
+    if(!node)return;
+    node.textContent=message;
+    node.style.background=kind==='error'?'#fef2f2':(kind==='success'?'#ecfdf5':'#eff6ff');
+    node.style.color=kind==='error'?'#991b1b':(kind==='success'?'#166534':'#1e40af');
+    node.style.border='1px solid '+(kind==='error'?'#fecaca':(kind==='success'?'#86efac':'#bfdbfe'));
+  };
+  if(navigator.onLine)setLoginConnectionStatus('در حال بررسی اتصال به سرور و اعتبار حساب...', 'pending');
   if(err){err.classList.add('hidden');err.textContent='';}
   const params=new URLSearchParams(window.location.search||'');
   const hintedRole=params.get('r18_oidc_role')||params.get('role')||'';
@@ -4466,6 +4476,7 @@ async function doLogin(loginAttemptId){
   const expectedTenantId=String(DASTYAR_CONFIG.school.tenantId||'');
   const expectedTenantKey=String(DASTYAR_CONFIG.school.id||'');
   let session=null;
+  let initialServerDataReady=false;
   try{
     const sessionResult=await sb.auth.getSession();
     if(!loginAttemptIsCurrent())return false;
@@ -4662,7 +4673,7 @@ async function doLogin(loginAttemptId){
   let context=null;
   if(navigator.onLine){
     try{
-      const contextResult=await withTimeout(sb.rpc('get_school_user_context'),1500,'school context network timeout');
+      const contextResult=await withTimeout(sb.rpc('get_school_user_context'),12000,'school context network timeout');
       if(!loginAttemptIsCurrent())return false;
       if(contextResult.error||!contextResult.data||!contextResult.data.user_record_id)throw (contextResult.error||new Error('عضویت مدرسه فعال نیست'));
       context=contextResult.data;
@@ -4742,6 +4753,51 @@ async function doLogin(loginAttemptId){
       user===activeLoginUser &&
       String(currentSchoolTenantId()||'')===activeLoginTenantId;
   };
+
+  // Do not expose a teacher workspace until the authenticated school context and
+  // the complete assigned-class baseline have both been verified by this session.
+  if(navigator.onLine&&!networkFailed){
+    setLoginConnectionStatus('اتصال برقرار شد؛ در حال دریافت و تأیید اطلاعات کلاس از سرور...', 'pending');
+    try{
+      if(!context)throw new Error('سرور در دسترس است، اما عضویت این حساب در مدرسه تأیید نشد.');
+      if(role==='teacher'){
+        localStorage.setItem('dastyar_teacher_baseline_required_v1',JSON.stringify({
+          tenantId:expectedTenantId,
+          accountId:String(u.account_id||u.id||u.username||''),
+          username:String(u.username||''),
+          role:'teacher',
+          requestedAt:Date.now()
+        }));
+      }
+      window.__dastyarLastFullReloadServerSuccess=false;
+      window.__dastyarLastFullReloadTenantId='';
+      window.__dastyarLastFullReloadAuthGeneration=0;
+      window.__dastyarDeltaBaselineTablesSuccess=false;
+      window.__dastyarAttendanceFetchWasRemote=false;
+      const initialReloadResult=await withTimeout(reloadAll(),30000,'مهلت دریافت اطلاعات مدرسه از سرور تمام شد.');
+      if(!loginAttemptIsCurrent()||!loginContextStillCurrent())return false;
+      if(initialReloadResult===false)throw new Error('بارگذاری اطلاعات مدرسه کامل نشد؛ ورود به کلاس متوقف شد.');
+      if(role==='teacher'){
+        const baselineVerified=window.__dastyarLastFullReloadServerSuccess===true&&
+          String(window.__dastyarLastFullReloadTenantId||'')===expectedTenantId&&
+          Number(window.__dastyarLastFullReloadAuthGeneration||-1)===activeLoginAuthGeneration&&
+          window.__dastyarDeltaBaselineTablesSuccess===true&&
+          window.__dastyarAttendanceFetchWasRemote===true&&
+          Array.isArray(cache.classes)&&Array.isArray(cache.students);
+        if(!baselineVerified)throw new Error('اتصال برقرار شد، اما دریافت کامل کلاس و اطلاعات دانش‌آموزان تأیید نشد. برای جلوگیری از ورود به کلاس ناقص، دوباره تلاش کنید.');
+      }
+      initialServerDataReady=true;
+      setLoginConnectionStatus('اتصال به سرور تأیید شد؛ اطلاعات لازم دریافت شد. در حال ورود...', 'success');
+    }catch(connectionError){
+      if(!loginAttemptIsCurrent())return false;
+      window.__r18SessionHandled=false;
+      if(user===u){user=null;window.user=null;window.__r18AuthContextGeneration=(Number(window.__r18AuthContextGeneration)||0)+1;}
+      const message=connectionError&&connectionError.message||'اتصال یا دریافت اطلاعات از سرور ناموفق بود.';
+      setLoginConnectionStatus(message,'error');
+      if(err){err.textContent=message;err.classList.remove('hidden');}
+      return false;
+    }
+  }
   try{saveRememberedLogin(loginRole,u.username);}catch(e){}
   // Consume the one-time auth-return marker after the tenant-bound session has
   // been validated, so later launches do not repeat startup authentication.
@@ -4805,7 +4861,7 @@ async function doLogin(loginAttemptId){
           }
         });
         if(!loginContextStillCurrent()||!loginAttemptIsCurrent())return;
-        await reloadAll();
+        if(!initialServerDataReady)await reloadAll();
         if(!loginContextStillCurrent()||!loginAttemptIsCurrent())return;
         if(!loginContextStillCurrent())return;
         try{ if(navigator.onLine&&typeof flushPendingAttendanceToServer==='function') await flushPendingAttendanceToServer(); }catch(e){}
@@ -14724,7 +14780,8 @@ function addHeaderToggle(){var hdr=document.querySelector('#app .hdr');if(!hdr||
 function addBackupButton(){var host=document.querySelector('#login-screen .login-card');if(!host||el('dastyar-backup-report-btn'))return;var block=document.createElement('div');block.style.cssText='margin-top:8px';block.innerHTML='<button type="button" id="dastyar-backup-report-btn" class="btn btn-s">📄 ایجاد نسخه پشتیبان دانش‌آموزان (PDF)</button><div id="dastyar-backup-report-status" style="font-size:.76rem;line-height:1.7;margin-top:5px;color:#475569"></div>';var original=el('dastyar-backup-status');if(original&&original.parentNode)original.parentNode.insertBefore(block,original.nextSibling);else host.appendChild(block);el('dastyar-backup-report-btn').addEventListener('click',createStudentBackup)}
 async function createStudentBackup(){var status=el('dastyar-backup-report-status'),db;try{status.textContent='در حال خواندن مستقیم اطلاعات IndexedDB…';db=await openDB();var responses=await readAll(db,RESP),q=await readAll(db,QUEUE),sq=await readAll(db,SYNC);var students=readStudentsFromResponses(responses);[q,sq].forEach(function(list){list.forEach(function(item){if(item.table!=='sa_students')return;var payload=Array.isArray(item.payload)?item.payload:(item.payload?[item.payload]:[]);payload.forEach(function(r){if(item.method==='DELETE')students=students.filter(function(s){return String(s.id)!==String((item.filters||[]).find(function(f){return f.col==='id'})||{}).val});else if(item.method==='PATCH')students=students.map(function(s){return String(s.id)===String(((item.filters||[]).find(function(f){return f.col==='id'})||{}).val)?Object.assign({},s,item.payload):s});else students.push(r)})})});students=mergeStudents(students);if(!students.length){status.textContent='در حافظه IndexedDB دانش‌آموزی پیدا نشد. یک‌بار با اینترنت برنامه را باز کنید تا اطلاعات در حافظه محلی ذخیره شود؛ داده‌های فعلی دست‌نخورده می‌مانند.';return}var keys=[];students.forEach(function(s){Object.keys(s).forEach(function(k){if(!keys.includes(k)&&k!=='id')keys.push(k)})});var labels={first_name:'نام',last_name:'نام خانوادگی',code:'کد ملی/دانش‌آموزی',national_id:'کد ملی',class_id:'شناسه کلاس',father_name:'نام پدر',mother_name:'نام مادر',father_job:'شغل پدر',mother_job:'شغل مادر',father_phone:'تلفن پدر',mother_phone:'تلفن مادر',father_education:'تحصیلات پدر',mother_education:'تحصیلات مادر',birth_date:'تاریخ تولد',nationality:'ملیت',religion:'مذهب',address:'نشانی',guardian_phone:'تلفن سرپرست',shad_phone:'تلفن شاد'};var titleMap=function(k){return labels[k]||k.replace(/_/g,' ')};var table='<table><thead><tr><th>ردیف</th>'+keys.map(function(k){return '<th>'+safe(titleMap(k))+'</th>'}).join('')+'</tr></thead><tbody>'+students.map(function(s,i){return '<tr><td>'+(i+1)+'</td>'+keys.map(function(k){var v=s[k];if(v&&typeof v==='object')v=JSON.stringify(v);return '<td>'+safe(v)+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table>';var html='<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>پشتیبان دانش‌آموزان</title><style>@page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{font-family:Tahoma,Arial,sans-serif;direction:rtl;color:#172033;font-size:9pt}h1{text-align:center;color:#075985;font-size:16pt;margin:0 0 5px}p{text-align:center;font-size:9pt;margin:4px 0 12px}table{width:100%;border-collapse:collapse;table-layout:auto}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}th,td{border:1px solid #94a3b8;padding:5px 4px;text-align:center;overflow-wrap:anywhere;vertical-align:middle}th{background:#dbeafe;color:#0c4a6e}tbody tr:nth-child(odd){background:#eff6ff}tbody tr:nth-child(even){background:#fff}.foot{margin-top:12px;font-size:8pt;text-align:left}@media screen{body{padding:16px}button{font-family:Tahoma;padding:10px 16px;background:#0284c7;color:#fff;border:0;border-radius:8px;margin-bottom:12px}}@media print{.no-print{display:none}}</style></head><body><button class="no-print" onclick="window.print()">چاپ / ذخیره به PDF</button><h1>'+window.DASTYAR_SCHOOL_NAME+'</h1><p>نسخه پشتیبان مشخصات دانش‌آموزان — تعداد: '+students.length+' نفر — تاریخ تهیه: '+safe(new Date().toLocaleString('fa-IR'))+'</p>'+table+'<div class="foot">مدیر مدرسه: '+window.DASTYAR_PRINCIPAL_NAME+'</div><script>window.onload=function(){setTimeout(function(){try{window.print()}catch(e){}},350)};<\/script></body></html>';var blob=new Blob([html],{type:'text/html;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='پشتیبان-دانش‌آموزان-'+new Date().toISOString().slice(0,10)+'.html';document.body.appendChild(a);a.click();a.remove();var w=window.open(url,'_blank');if(!w){status.textContent='گزارش HTML ذخیره شد. فایل را باز کنید و گزینه چاپ / ذخیره به PDF را بزنید.'}else status.textContent='گزارش ساخته شد ('+students.length+' دانش‌آموز). پنجره چاپ باز می‌شود؛ مقصد چاپ را «ذخیره به‌صورت PDF» انتخاب کنید. فایل محلی HTML نیز دانلود شده است.';setTimeout(function(){URL.revokeObjectURL(url)},120000)}catch(e){status.textContent='تهیه نسخه پشتیبان ناموفق بود: '+(e.message||e)+'؛ اطلاعات فعلی پاک نشده است.'}finally{if(db)db.close()}}
 function ensureConnectionBox(){var login=el('login-screen');if(!login||el('login-conn-status'))return;var target=login.querySelector('.login-card');if(!target)return;var n=document.createElement('div');n.id='login-conn-status';n.style.cssText='font-size:.8rem;text-align:center;margin-top:8px;padding:8px;border-radius:9px';n.textContent='وضعیت اتصال هنوز بررسی نشده است.';var anchor=target.querySelector('.login-sub');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(n,anchor.nextSibling);else target.appendChild(n)}
-function init(){ensureConnectionBox();addHeaderToggle();addBackupButton();if(window.DastyarOffline&&window.DastyarOffline.setLocalOnly){var saved=localStorage.getItem('dastyar_manual_offline')==='1';window.DastyarOffline.setLocalOnly(saved||!navigator.onLine)}window.addEventListener('online',function(){setTimeout(function(){if(localStorage.getItem('dastyar_manual_offline')==='1'){if(window.DastyarOffline&&window.DastyarOffline.setLocalOnly)window.DastyarOffline.setLocalOnly(true);setConnectionBox(false,'اینترنت وصل است، اما حالت آفلاین دستی روشن مانده است. برای آنلاین شدن، کلید را روشن کنید.');}else{var input=el('dastyar-manual-online');if(input){input.checked=true;syncLabel();}setConnectionBox(true,'اینترنت وصل شد؛ برای تأیید اتصال به سرور، کلید آنلاین را یک بار خاموش و روشن کنید.');}},950)});window.addEventListener('offline',function(){var input=el('dastyar-manual-online');if(input){input.checked=false;syncLabel();}if(window.DastyarOffline&&window.DastyarOffline.setLocalOnly)window.DastyarOffline.setLocalOnly(true);setConnectionBox(false,'اینترنت دستگاه قطع است؛ حالت آفلاین فعال شد.');});}
+function probeLoginServerConnection(){var n=el('login-conn-status');if(!n||!el('login-screen')||el('login-screen').classList.contains('hidden'))return;var probeId=window.__r18LoginServerProbeSequence=(Number(window.__r18LoginServerProbeSequence)||0)+1;if(!navigator.onLine){n.textContent='اینترنت دستگاه قطع است؛ ورود آنلاین و دریافت کلاس از سرور ممکن نیست.';n.style.background='#fef2f2';n.style.color='#991b1b';n.style.border='1px solid #fecaca';return;}n.textContent='در حال بررسی اتصال به سرور مدرسه...';n.style.background='#eff6ff';n.style.color='#1e40af';n.style.border='1px solid #bfdbfe';var base=String(typeof SB_URL!=='undefined'?SB_URL:'').replace(/\/$/,'');if(!base){n.textContent='نشانی سرور آماده نیست؛ اتصال هنوز تأیید نشده است.';return;}var controller=typeof AbortController==='function'?new AbortController():null;var timeout=setTimeout(function(){if(controller)controller.abort();},8000);fetch(base+'/auth/v1/health',{method:'GET',mode:'cors',credentials:'omit',cache:'no-store',signal:controller?controller.signal:undefined}).then(function(response){clearTimeout(timeout);if(probeId!==Number(window.__r18LoginServerProbeSequence||0)||!el('login-screen')||el('login-screen').classList.contains('hidden'))return;if(response.status>=500){n.textContent='سرور پاسخ داد، اما سرویس فعلاً خطای '+response.status+' دارد؛ ورود تا تأیید دریافت اطلاعات متوقف می‌ماند.';n.style.background='#fef2f2';n.style.color='#991b1b';n.style.border='1px solid #fecaca';}else if(response.status===401||response.status===403){n.textContent='سرور در دسترس است، اما درخواست بررسی با کد '+response.status+' رد شد؛ اعتبار حساب هنگام ورود جداگانه بررسی می‌شود.';n.style.background='#fff7ed';n.style.color='#9a3412';n.style.border='1px solid #fed7aa';}else{n.textContent='اتصال به سرور برقرار است؛ پس از ورود، اطلاعات حساب و کلاس نیز تأیید می‌شود.';n.style.background='#ecfdf5';n.style.color='#166534';n.style.border='1px solid #86efac';}}).catch(function(){clearTimeout(timeout);if(probeId!==Number(window.__r18LoginServerProbeSequence||0)||!el('login-screen')||el('login-screen').classList.contains('hidden'))return;n.textContent='اتصال به سرور تأیید نشد؛ اینترنت یا دسترسی به Supabase را بررسی کنید.';n.style.background='#fef2f2';n.style.color='#991b1b';n.style.border='1px solid #fecaca';});}
+function init(){ensureConnectionBox();probeLoginServerConnection();addHeaderToggle();addBackupButton();if(window.DastyarOffline&&window.DastyarOffline.setLocalOnly){var saved=localStorage.getItem('dastyar_manual_offline')==='1';window.DastyarOffline.setLocalOnly(saved||!navigator.onLine)}window.addEventListener('online',function(){setTimeout(function(){if(localStorage.getItem('dastyar_manual_offline')==='1'){if(window.DastyarOffline&&window.DastyarOffline.setLocalOnly)window.DastyarOffline.setLocalOnly(true);setConnectionBox(false,'اینترنت وصل است، اما حالت آفلاین دستی روشن مانده است. برای آنلاین شدن، کلید را روشن کنید.');}else{var input=el('dastyar-manual-online');if(input){input.checked=true;syncLabel();}setConnectionBox(true,'اینترنت وصل شد؛ در حال بررسی دوباره دسترسی به سرور...');probeLoginServerConnection();}},950)});window.addEventListener('offline',function(){var input=el('dastyar-manual-online');if(input){input.checked=false;syncLabel();}if(window.DastyarOffline&&window.DastyarOffline.setLocalOnly)window.DastyarOffline.setLocalOnly(true);setConnectionBox(false,'اینترنت دستگاه قطع است؛ حالت آفلاین فعال شد.');probeLoginServerConnection();});}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();var headerToggleScheduled=false;var observer=new MutationObserver(function(){if(el('dastyar-connection-control')){observer.disconnect();return;}if(headerToggleScheduled)return;headerToggleScheduled=true;requestAnimationFrame(function(){headerToggleScheduled=false;if(el('app')&&!el('app').classList.contains('hidden'))addHeaderToggle();if(el('dastyar-connection-control'))observer.disconnect();});});if(!el('dastyar-connection-control'))observer.observe(document.documentElement,{childList:true,subtree:true});
 })();
 </script>
