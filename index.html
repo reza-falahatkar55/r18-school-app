@@ -4279,8 +4279,10 @@ function r18OfflineConstantTimeEqual(a,b){
   let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);
   return diff===0;
 }
-async function r18SaveOfflineCredential(username,password,metadata,tenantId,tenantKey,role){
+async function r18SaveOfflineCredential(username,password,metadata,tenantId,tenantKey,role,isCurrent){
+  const stillCurrent=function(){return typeof isCurrent!=='function'||isCurrent();};
   const deviceId=await r18OfflineAuthDeviceId();
+  if(!stillCurrent())return false;
   const safeMetadata={
     r18_account_id:String(metadata&&metadata.r18_account_id||''),
     tenant_id:String(metadata&&metadata.tenant_id||''),
@@ -4294,6 +4296,7 @@ async function r18SaveOfflineCredential(username,password,metadata,tenantId,tena
   if(!safeMetadata.r18_account_id||!safeMetadata.legacy_user_id||safeMetadata.tenant_id!==String(tenantId)||safeMetadata.tenant_key!==String(tenantKey)||safeMetadata.role!==String(role))throw new Error('اطلاعات هویت برای ورود آفلاین کامل نیست.');
   const salt=r18OfflineHex(crypto.getRandomValues(new Uint8Array(16)));
   const verifier=await r18OfflinePasswordDigest(password,salt);
+  if(!stillCurrent())return false;
   let container={version:1,deviceId:deviceId,records:[]};
   try{const saved=JSON.parse(localStorage.getItem('r18_offline_auth_v1')||'null');if(saved&&saved.version===1&&saved.deviceId===deviceId&&Array.isArray(saved.records))container=saved;}catch(e){}
   const accountKey=[tenantId,tenantKey,role,username].map(function(value){return encodeURIComponent(String(value==null?'':value));}).join('|');
@@ -4305,7 +4308,9 @@ async function r18SaveOfflineCredential(username,password,metadata,tenantId,tena
     savedAt:Date.now(),expiresAt:Date.now()+14*24*60*60*1000
   });
   container.records=container.records.slice(-50);
+  if(!stillCurrent())return false;
   localStorage.setItem('r18_offline_auth_v1',JSON.stringify(container));
+  return true;
 }
 async function r18VerifyOfflineCredential(username,password,tenantId,tenantKey,role){
   try{
@@ -4432,9 +4437,10 @@ function queueR18AuthMutation(task){
 }
 
 async function doLogin(loginAttemptId){
+  if(window.__r18LogoutRunning)return false;
   if(loginAttemptId==null)loginAttemptId=beginR18LoginAttempt();
   else if(!isR18LoginAttemptCurrent(loginAttemptId))return false;
-  const loginAttemptIsCurrent=function(){return isR18LoginAttemptCurrent(loginAttemptId);};
+  const loginAttemptIsCurrent=function(){return !window.__r18LogoutRunning&&isR18LoginAttemptCurrent(loginAttemptId);};
   const err=document.getElementById('login-error');
   if(err){err.classList.add('hidden');err.textContent='';}
   const params=new URLSearchParams(window.location.search||'');
@@ -4532,7 +4538,7 @@ async function doLogin(loginAttemptId){
         throw new Error('هویت حساب با مدرسه یا پنل انتخاب‌شده مطابقت ندارد.');
       }
       try{
-        await r18SaveOfflineCredential(username,password,metadata,expectedTenantId,expectedTenantKey,loginRole);
+        await r18SaveOfflineCredential(username,password,metadata,expectedTenantId,expectedTenantKey,loginRole,loginAttemptIsCurrent);
         if(!loginAttemptIsCurrent())return false;
       }catch(offlineCredentialError){
         console.warn('ذخیره اعتبار ورود آفلاین انجام نشد؛ ورود آنلاین همچنان معتبر است.',offlineCredentialError);
@@ -4624,6 +4630,7 @@ async function doLogin(loginAttemptId){
         authUser=refreshed.data.user;
       }
     }catch(e){
+      if(!loginAttemptIsCurrent())return false;
       if(err){err.textContent='اعتبار نشست ورود تأیید نشد؛ دوباره وارد شوید.';err.classList.remove('hidden');}
       await queueR18AuthMutation(function(){if(!loginAttemptIsCurrent())return null;return sb.auth.signOut();}).catch(function(){});
       if(!loginAttemptIsCurrent())return false;
@@ -4659,6 +4666,7 @@ async function doLogin(loginAttemptId){
       if(contextResult.error||!contextResult.data||!contextResult.data.user_record_id)throw (contextResult.error||new Error('عضویت مدرسه فعال نیست'));
       context=contextResult.data;
     }catch(e){
+      if(!loginAttemptIsCurrent())return false;
       const contextStatus=Number(e&&e.status||0);
       const contextMessage=String(e&&e.message||e||'').toLowerCase();
       const deniedContext=/permission|forbidden|unauthorized|membership|inactive|invalid|دسترسی|عضویت|غیرفعال|معتبر نیست/.test(contextMessage);
@@ -5081,17 +5089,21 @@ function applyAdminInvitationAccess(){
 }
 
 async function doLogout(){
-  // Invalidate pending login attempts and background work immediately.
-  window.__r18LoginAttemptEpoch=(Number(window.__r18LoginAttemptEpoch)||0)+1;
-  window.__r18AuthContextGeneration=(Number(window.__r18AuthContextGeneration)||0)+1;
-  try{if(typeof closeR18AttendanceClassContext==='function')closeR18AttendanceClassContext('logout');}catch(e){}
-  // Prevent overlapping logout requests and clear only this browser's session.
-  // A local sign-out avoids revoking other sessions and keeps repeated logins usable.
+  // Prevent overlapping logout requests before invalidating the active login attempt.
   if(window.__r18LogoutRunning)return;
   window.__r18LogoutRunning=true;
+  window.__r18LoginAttemptEpoch=(Number(window.__r18LoginAttemptEpoch)||0)+1;
+  const logoutAttemptEpoch=Number(window.__r18LoginAttemptEpoch);
+  window.__r18AuthContextGeneration=(Number(window.__r18AuthContextGeneration)||0)+1;
+  try{if(typeof closeR18AttendanceClassContext==='function')closeR18AttendanceClassContext('logout');}catch(e){}
+  // Queue sign-out behind any in-flight OTP/refresh mutation. This prevents a late OTP
+  // from restoring a session after logout has already completed.
   try{
     if(sb&&sb.auth){
-      const signedOut=await sb.auth.signOut({scope:'local'});
+      const signedOut=await queueR18AuthMutation(function(){
+        if(Number(window.__r18LoginAttemptEpoch)!==logoutAttemptEpoch)return null;
+        return sb.auth.signOut({scope:'local'});
+      });
       if(signedOut&&signedOut.error)throw signedOut.error;
     }
   }catch(e){
