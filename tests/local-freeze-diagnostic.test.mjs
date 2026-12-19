@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 
 const html = fs.readFileSync('index.html', 'utf8');
 const sw = fs.readFileSync('sw.js', 'utf8');
@@ -36,11 +37,11 @@ test('diagnostic report is local-only, bounded, and redacts credentials', () => 
 });
 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
-  assert.equal(metadata.version, '2026.12.19.104.21');
-  assert.equal(metadata.build, '20261219-dashboard-render-dedup-v1');
-  assert.ok(html.includes('release-version: 2026.12.19.104.21'));
-  assert.ok(html.includes('release-build: 20261219-dashboard-render-dedup-v1'));
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v106';/);
+  assert.equal(metadata.version, '2026.12.19.104.22');
+  assert.equal(metadata.build, '20261219-login-attempt-epoch-v1');
+  assert.ok(html.includes('release-version: 2026.12.19.104.22'));
+  assert.ok(html.includes('release-build: 20261219-login-attempt-epoch-v1'));
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v107';/);
 });
 
 test('dashboard bulk expansion is frame-batched and diagnostic download clicks do not bubble', () => {
@@ -79,7 +80,7 @@ test('standalone diagnostic exporter reads local reports without loading the app
 });
 
 test('teacher login does not merge the same school snapshot twice', () => {
-  const loginStart = html.indexOf('async function doLogin(){');
+  const loginStart = html.indexOf('async function doLogin(loginAttemptId){');
   const loginEnd = html.indexOf('async function doLogout(){', loginStart);
   assert.ok(loginStart >= 0 && loginEnd > loginStart);
   const login = html.slice(loginStart, loginEnd);
@@ -110,4 +111,50 @@ test('reloadAll renders birthday reminders once after cache hydration', () => {
   assert.ok(start >= 0 && end > start);
   const reload = html.slice(start, end);
   assert.equal((reload.match(/checkUpcomingStudentBirthdays\(\)/g)||[]).length, 1);
+});
+
+
+test('login attempts invalidate stale async work and preserve the recursive attempt identity', () => {
+  const loginStart = html.indexOf('async function doLogin(loginAttemptId){');
+  const loginEnd = html.indexOf('async function doLogout(){', loginStart);
+  assert.ok(loginStart >= 0 && loginEnd > loginStart);
+  const login = html.slice(loginStart, loginEnd);
+  assert.match(login, /window\.__r18LoginAttemptEpoch/);
+  assert.match(login, /const loginAttemptIsCurrent=function\(\)/);
+  assert.match(login, /await doLogin\(loginAttemptId\)/);
+  assert.match(login, /if\(!loginAttemptIsCurrent\(\)\)return;/);
+  assert.match(login, /loginAttemptIsCurrent\(\) &&[\s\S]*?__r18AuthContextGeneration/);
+  const logoutStart = html.indexOf('async function doLogout(){');
+  const logoutEnd = html.indexOf('function closeR18AttendanceClassContext', logoutStart);
+  const logout = html.slice(logoutStart, logoutEnd);
+  assert.match(logout, /__r18LoginAttemptEpoch=\(Number\(window\.__r18LoginAttemptEpoch\)\|\|0\)\+1/);
+  assert.match(login, /r18SaveOfflineCredential\([\s\S]*?loginAttemptIsCurrent\)/);
+});
+
+test('Supabase authentication mutations are serialized so a stale OTP cannot overtake a newer login', async () => {
+  const start = html.indexOf('var __r18AuthMutationQueue=Promise.resolve();');
+  const end = html.indexOf('async function doLogin(loginAttemptId)', start);
+  assert.ok(start >= 0 && end > start);
+  const helper = html.slice(start, end);
+  const context = vm.createContext({ Promise, window: {} });
+  vm.runInContext(helper, context);
+  const events = [];
+  let releaseFirst;
+  const first = context.r18RunAuthMutationForLogin(() => true, () => new Promise(resolve => {
+    events.push('first-start');
+    releaseFirst = () => { events.push('first-end'); resolve('first'); };
+  }));
+  await Promise.resolve();
+  await Promise.resolve();
+  const second = context.r18RunAuthMutationForLogin(() => true, async () => {
+    events.push('second-start');
+    return 'second';
+  });
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(events, ['first-start']);
+  releaseFirst();
+  const results = await Promise.all([first, second]);
+  assert.deepEqual(results, ['first', 'second']);
+  assert.deepEqual(events, ['first-start', 'first-end', 'second-start']);
 });
