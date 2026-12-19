@@ -5242,6 +5242,14 @@ async function refreshDastyarActiveSection(force,requestedTables){
   var req=(needStudents?[sb.from('sa_students').select('*')]:[]).concat(tables.map(function(t){if(t==='sa_attendance'||t==='sa_attendance_all'){var cl=attendanceClassAtStart,dt=attendanceDateAtStart;var q=sb.from('sa_attendance').select('*');if(pageId==='attendance'&&cl)q=q.eq('class_id',cl);if(t==='sa_attendance'&&pageId==='attendance'&&dt)q=q.eq('date',dt);return q;}return sb.from(t).select('*');}));
   var res=await Promise.all(req),offset=needStudents?1:0;
   if(!refreshContextIsCurrent())return false;
+  // A class/date switch while the request was in flight invalidates this
+  // attendance slice too, even when the account and school are unchanged.
+  if(pageId==='attendance'){
+   var activeAttendancePage=document.querySelector('.page.on');
+   if(!activeAttendancePage||String(activeAttendancePage.id||'').replace(/^page-/,'')!=='attendance'||
+      String((document.getElementById('at-class')||{}).value||'')!==attendanceClassAtStart||
+      String((document.getElementById('at-date')||{}).value||today())!==attendanceDateAtStart)return false;
+  }
   if(needStudents&&(!res[0]||res[0].error||!Array.isArray(res[0].data)))return false;
   var changed=false;
   if(needStudents){
