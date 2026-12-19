@@ -6505,7 +6505,7 @@ async function refreshManagerAttendanceFromServer(requestedDate,requestedClassId
  var task=(async function(){
   var query=sb.from('sa_attendance').select('*').eq('tenant_id',tenantId).eq('date',day);
   if(classId)query=query.eq('class_id',classId);
-  var response=await query;
+  var response=await (String(refreshUser&&refreshUser.role||'')==='teacher'&&typeof attendanceAwaitWithTimeout==='function'?attendanceAwaitWithTimeout(query,15000,'دریافت حضور و غیاب این کلاس بیش از ۱۵ ثانیه طول کشید؛ فهرست ذخیره‌شده همچنان قابل استفاده است.'):query);
   if(!refreshCallerContextIsCurrent())return false;
   if(!response||response.error||!Array.isArray(response.data))throw new Error(response&&response.error&&response.error.message||'دریافت حضور و غیاب از سرور ناموفق بود');
   var previous=Array.isArray(cache.attendance)?cache.attendance:[];
@@ -8447,51 +8447,65 @@ async function loadAttendance(skipServerReload){
   if(window.__r18AttendanceActiveContext!==activeContext){
     window.__r18AttendanceActiveContext=activeContext;
     attState={};
-    if(box)box.innerHTML='<div class="empty">در حال بستن وضعیت کلاس قبلی و آماده‌سازی کلاس انتخاب‌شده…</div>';
+    if(box)box.innerHTML='<div class="empty">در حال آماده‌سازی کلاس انتخاب‌شده…</div>';
   }
-  try{
-    if(!skipServerReload){
-      if(user&&(user.role==='admin'||user.role==='manager'||user.role==='teacher')&&navigator.onLine&&!window.isOffline&&typeof refreshManagerAttendanceFromServer==='function'){
-        // تغییر کلاس نباید منتظر پردازش سراسری Delta بماند؛ فقط حضور و غیاب همان کلاس/تاریخ را تازه کن.
-        // همگام‌سازی سراسری از مسیر Realtime/Pulse مستقل ادامه می‌یابد و این مسیر رابط را معطل نمی‌کند.
-        // Teachers must use the selected class/date REST slice even while the
-        // global Delta baseline is pending; never fall back to a full-school reload.
-        var managerAttendanceRefreshed=await refreshManagerAttendanceFromServer(date,classId,user.role==='teacher',true);
-        if(!managerAttendanceRefreshed){
-          if(user.role==='teacher')throw new Error('تازه‌سازی محدود حضور و غیاب این کلاس تأیید نشد؛ برای جلوگیری از بارگذاری کامل مدرسه، داده قبلی حفظ شد.');
-          await reloadDastyarTables(['sa_attendance']);
-        }
-      }else{
-        await reloadDastyarTables(['sa_attendance']);
-      }
-    }
-    // Ignore late responses from a previously selected class/date or school.
-    if(!r18AttendanceLoadIsCurrent(loadSequence,loadTenantId,classId,date,loadAuthGeneration,loadUser))return;
+  function renderAttendanceFromCache(){
+    if(!r18AttendanceLoadIsCurrent(loadSequence,loadTenantId,classId,date,loadAuthGeneration,loadUser))return false;
     const students=(cache.students||[]).filter(s=>String(s.class_id)===classId);
     attState={};
-    // خانه‌ها خالی می‌مانند تا معلم «همه حاضر» بزند یا وضعیت را تک‌به‌تک انتخاب کند.
-    // فقط وضعیت‌های واقعاً ذخیره‌شده از سرور/کش اعمال می‌شوند (غایب/موجه/تأخیر از بین نمی‌روند).
     function normalizeAttStatus(st){
       st=String(st==null?'':st).trim().toLowerCase();
-      if(st==='absent'||st==='غایب'||st==='غیرموجه') return 'unexcused';
-      if(st==='excused'||st==='موجه') return 'excused';
-      if(st==='late'||st==='تاخیر'||st==='تأخیر') return 'late';
-      if(st==='present'||st==='حاضر') return 'present';
+      if(st==='absent'||st==='غایب'||st==='غیرموجه')return 'unexcused';
+      if(st==='excused'||st==='موجه')return 'excused';
+      if(st==='late'||st==='تاخیر'||st==='تأخیر')return 'late';
+      if(st==='present'||st==='حاضر')return 'present';
       return st;
     }
     (cache.attendance||[]).filter(a=>String(a.class_id)===classId&&String(a.date)===date)
       .forEach(a=>{
-        if(!a||a.student_id==null) return;
+        if(!a||a.student_id==null)return;
         const ns=normalizeAttStatus(a.status);
         if(ns==='present'||ns==='unexcused'||ns==='excused'||ns==='late'||ns==='absent')
           attState[String(a.student_id)]=ns==='absent'?'unexcused':ns;
       });
-    if(!students.length){if(box)box.innerHTML='<div class="empty">دانش‌آموزی در این کلاس نیست</div>';return;}
+    if(!students.length){
+      if(box)box.innerHTML='<div class="empty">دانش‌آموزی در این کلاس نیست</div>';
+      return true;
+    }
     loadAttendanceUI();
+    return true;
+  }
+  try{
+    // Teachers see the selected class from the local cache immediately.
+    // The network refresh runs in the background and can only repaint this
+    // same class/date/session after its response has passed the context guard.
+    if(!skipServerReload&&loadUserRole==='teacher'&&navigator.onLine&&!window.isOffline&&
+       typeof refreshManagerAttendanceFromServer==='function'){
+      renderAttendanceFromCache();
+      var teacherRefresh=refreshManagerAttendanceFromServer(date,classId,true,true);
+      Promise.resolve(teacherRefresh).then(function(refreshed){
+        if(!refreshed||!r18AttendanceLoadIsCurrent(loadSequence,loadTenantId,classId,date,loadAuthGeneration,loadUser))return;
+        renderAttendanceFromCache();
+      }).catch(function(error){
+        if(r18AttendanceLoadIsCurrent(loadSequence,loadTenantId,classId,date,loadAuthGeneration,loadUser))
+          console.warn('به‌روزرسانی پس‌زمینه حضور و غیاب معلم ناموفق بود؛ فهرست ذخیره‌شده حفظ شد.',error);
+      });
+      return;
+    }
+    if(!skipServerReload){
+      if(user&&(user.role==='admin'||user.role==='manager')&&navigator.onLine&&!window.isOffline&&typeof refreshManagerAttendanceFromServer==='function'){
+        var managerAttendanceRefreshed=await refreshManagerAttendanceFromServer(date,classId,false,true);
+        if(!managerAttendanceRefreshed)await reloadDastyarTables(['sa_attendance']);
+      }else{
+        await reloadDastyarTables(['sa_attendance']);
+      }
+    }
+    renderAttendanceFromCache();
   }catch(error){
     if(!r18AttendanceLoadIsCurrent(loadSequence,loadTenantId,classId,date,loadAuthGeneration,loadUser))return;
     console.error('loadAttendance failed',error);
-    if(box)box.innerHTML='<div class="empty">بارگذاری حضور و غیاب ناموفق بود: '+escHtml(error&&error.message||String(error))+'</div>';
+    // Keep the already-rendered local class visible when a background refresh fails.
+    if(box&&!box.innerHTML)box.innerHTML='<div class="empty">بارگذاری حضور و غیاب ناموفق بود: '+escHtml(error&&error.message||String(error))+'</div>';
     toast('خطا در دریافت حضور و غیاب: '+(error&&error.message||String(error)));
   }
 }
