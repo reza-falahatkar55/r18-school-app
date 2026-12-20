@@ -51,8 +51,8 @@ test('attendance pagination does not request an exact total count', () => {
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
   assert.equal(metadata.version, '2026.12.20.104.29');
   assert.equal(metadata.build, '20261220-attendance-count-overhead');
-  assert.ok(html.includes('release-version: 2026.12.19.104.28'));
-  assert.ok(html.includes('release-build: 20261219-login-server-ready-gate'));
+  assert.ok(html.includes('release-version: 2026.12.20.104.29'));
+  assert.ok(html.includes('release-build: 20261220-attendance-count-overhead'));
   assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v113';/);
 });
 
