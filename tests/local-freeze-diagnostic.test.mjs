@@ -53,7 +53,7 @@ test('diagnostic release metadata and service-worker shell cache are synchronize
   assert.equal(metadata.build, '20261220-attendance-count-overhead');
   assert.ok(html.includes('release-version: 2026.12.20.104.29'));
   assert.ok(html.includes('release-build: 20261220-attendance-count-overhead'));
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v113';/);
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v114';/);
 });
 
 test('dashboard bulk expansion is frame-batched and diagnostic download clicks do not bubble', () => {
