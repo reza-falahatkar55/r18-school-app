@@ -377,7 +377,8 @@ test('technical diagnostic report reads local snapshot, queues, sync cursors, br
   const start = html.indexOf('<script id="r18-local-freeze-diagnostic-v1">');
   const end = html.indexOf('</script>', start);
   assert.ok(start >= 0 && end > start);
-  const source = html.slice(start, end);
+  const tag = '<script id="r18-local-freeze-diagnostic-v1">';
+  const source = html.slice(start + tag.length, end);
   new vm.Script(source, { filename: 'r18-local-diagnostic.js' });
   for (const token of [
     'async function collectTechnicalSnapshot()',
