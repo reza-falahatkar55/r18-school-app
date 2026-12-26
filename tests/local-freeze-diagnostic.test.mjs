@@ -49,11 +49,11 @@ test('attendance pagination does not request an exact total count', () => {
 });
 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
-  assert.equal(metadata.version, '2026.12.26.104.31');
-  assert.equal(metadata.build, '20261226-local-snapshot-before-cursor');
-  assert.ok(html.includes('release-version: 2026.12.26.104.31'));
-  assert.ok(html.includes('release-build: 20261226-local-snapshot-before-cursor'));
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v115';/);
+  assert.equal(metadata.version, '2026.12.26.104.32');
+  assert.equal(metadata.build, '20261226-local-diagnostic-telemetry');
+  assert.ok(html.includes('release-version: 2026.12.26.104.32'));
+  assert.ok(html.includes('release-build: 20261226-local-diagnostic-telemetry'));
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v116';/);
 });
 
 test('dashboard bulk expansion is frame-batched and diagnostic download clicks do not bubble', () => {
@@ -370,4 +370,33 @@ test('baseline cursor storage failure clears all success markers before retry', 
   for (const key of ['__dastyarLastFullReloadServerSuccess=false',"__dastyarLastFullReloadTenantId=''",'__dastyarLastFullReloadAuthGeneration=0','__dastyarDeltaBaselineTablesSuccess=false']) {
     assert.ok(failure.includes(key), 'cursor failure must clear ' + key);
   }
+});
+
+
+test('technical diagnostic report reads local snapshot, queues, sync cursors, browser storage, and resource timing only', () => {
+  const start = html.indexOf('<script id="r18-local-freeze-diagnostic-v1">');
+  const end = html.indexOf('</script>', start);
+  assert.ok(start >= 0 && end > start);
+  const tag = '<script id="r18-local-freeze-diagnostic-v1">';
+  const source = html.slice(start + tag.length, end);
+  new vm.Script(source, { filename: 'r18-local-diagnostic.js' });
+  for (const token of [
+    'async function collectTechnicalSnapshot()',
+    'DastyarOffline.loadSnapshot()',
+    'DastyarOffline.pending()',
+    'DastyarOffline.pendingDocuments()',
+    'dastyar_sync_cursor_v1',
+    'dastyar_table_sync_state_v1',
+    'performance.getEntriesByType',
+    'navigator.storage.estimate',
+    'transferBytesZeroOrUnavailableEntries',
+    'httpMethodAvailable:false',
+    'retryAttemptDetailsAvailable:false',
+    'technicalSnapshot:technicalSnapshot'
+  ]) {
+    assert.ok(source.includes(token), 'diagnostic report must include ' + token);
+  }
+  assert.doesNotMatch(source, /\bfetch\s*\(|sendBeacon|XMLHttpRequest/);
+  assert.doesNotMatch(source, /JSON\.stringify\(pending|events.*payload|authorization.*report/i);
+  assert.match(source, /status=\['pending','queued','uploading','failed','deleting','deleted','synced'\]/, 'document queue details must be reduced to known status buckets');
 });
