@@ -21883,6 +21883,43 @@ if(typeof r18PreviousAttendanceFlush==='function')window.flushPendingAttendanceT
  }
  return result;
 };
+var r18OriginalRenderStudents=window.renderStudents;
+var r18TeacherStudentListHydrating=false;
+if(typeof r18OriginalRenderStudents==='function')window.renderStudents=function(){
+ var rendered=r18OriginalRenderStudents.apply(this,arguments);
+ if(user&&user.role==='teacher'&&!r18TeacherStudentListHydrating){
+  r18TeacherStudentListHydrating=true;
+  var initiatingUser=user,initiatingTenant=String(currentSchoolTenantId()||'');
+  Promise.resolve().then(async function(){
+   var classes=typeof myClasses==='function'?myClasses():[];
+   for(var i=0;i<classes.length;i++){
+    if(user!==initiatingUser||String(currentSchoolTenantId()||'')!==initiatingTenant)return;
+    await r18EnsureTeacherClassHydrated(String(classes[i]&&classes[i].id||''));
+   }
+   if(user===initiatingUser&&String(currentSchoolTenantId()||'')===initiatingTenant){
+    var active=document.querySelector('.page.on');
+    if(active&&String(active.id||'')==='page-students')r18OriginalRenderStudents.apply(window,arguments);
+   }
+  }).catch(function(error){console.warn('تکمیل فهرست محلی دانش‌آموزان به نوبت بعد موکول شد.',error);})
+   .finally(function(){r18TeacherStudentListHydrating=false;});
+ }
+ return rendered;
+};
+var r18OriginalLoadSchoolDocuments=window.loadSchoolDocuments;
+if(typeof r18OriginalLoadSchoolDocuments==='function')window.loadSchoolDocuments=async function(forceServerRefresh){
+ if(user&&user.role==='teacher'){
+  var initiatingUser=user,initiatingTenant=String(currentSchoolTenantId()||''),classes=typeof myClasses==='function'?myClasses():[];
+  for(var i=0;i<classes.length;i++){
+   if(user!==initiatingUser||String(currentSchoolTenantId()||'')!==initiatingTenant)return false;
+   await r18EnsureTeacherClassHydrated(String(classes[i]&&classes[i].id||''));
+  }
+  var previousLocalOnly=!!window.__dastyarLocalDocumentOnlyRefresh;
+  window.__dastyarLocalDocumentOnlyRefresh=true;
+  try{return await r18OriginalLoadSchoolDocuments.call(this,false);}
+  finally{window.__dastyarLocalDocumentOnlyRefresh=previousLocalOnly;}
+ }
+ return r18OriginalLoadSchoolDocuments.apply(this,arguments);
+};
 var r18ActualLogin=originalLogin;
 if(typeof r18ActualLogin==='function')window.doLogin=async function(){
  await loadLocalSnapshot();
