@@ -36,7 +36,10 @@ test('legacy Delta sync uses per-session promises and checks context before curs
   assert.match(sync, /captureR18SyncContext\(\)/);
   assert.match(sync, /deltaPromisesByContext\[context\.key\]/);
   assert.match(sync, /applyDeltaPage\(events,false,context\)/);
-  assert.match(sync, /if\(!isCurrentR18SyncContext\(context\)\)return false;\s*cursor=maxSeq;setCursor\(cursor\)/);
+  const applied = sync.indexOf('await applyDeltaPage(events,false,context)');
+  const persisted = sync.indexOf('await persistR18SnapshotBeforeCursor(cache,function(){return isCurrentR18SyncContext(context);})', applied);
+  const cursor = sync.indexOf('if(!setCursor(cursor))', persisted);
+  assert.ok(applied >= 0 && persisted > applied && cursor > persisted, 'snapshot must be durable before the global cursor is advanced');
   assert.match(sync, /refreshDeltaUi\(result,context\)/);
   assert.doesNotMatch(sync, /if\(deltaPromise\)return deltaPromise/);
 });

@@ -211,7 +211,8 @@ test('cold-start baseline keeps seven dashboard-critical tables and defers four 
     assert.ok(html.includes("R18_TABLE_SCOPED_NAMES=['sa_scores','sa_competencies','sa_finance','sa_student_guidance']"));
     assert.ok(html.includes(deferred), 'deferred table must remain represented in the sync contract: ' + deferred);
   }
-  assert.match(html, /window\.__dastyarDeltaBaselineTablesSuccess=!!\(u&&!u\.error&&c&&!c\.error&&s&&!s\.error&&a&&!a\.error&&ac&&!ac\.error&&ev&&!ev\.error&&di&&!di\.error\)/);
+  assert.match(html, /var baselineTablesFetched=!!\(u&&!u\.error&&c&&!c\.error&&s&&!s\.error&&a&&!a\.error&&ac&&!ac\.error&&ev&&!ev\.error&&di&&!di\.error\)/);
+  assert.ok(html.indexOf('await window.__r18PersistSnapshotBeforeCursor(cache,fullReloadContextIsCurrent)') < html.indexOf('window.__dastyarDeltaBaselineTablesSuccess=true'));
   const deltaStart = html.indexOf('var TABLES={', html.indexOf('dastyar-persistent-delta-sync-20261205'));
   const deltaEnd = html.indexOf('\n};', deltaStart);
   assert.ok(deltaStart >= 0 && deltaEnd > deltaStart, 'Delta table map must remain present');
@@ -362,10 +363,10 @@ test('version metadata, shell markers, and in-app updater agree', () => {
 test('manager class refresh reuses a recent successful full baseline only for the same tenant', () => {
   const reloadStart = html.indexOf('async function reloadAll(){');
   const tenantCapture = html.indexOf("var fullReloadTenantId=String(currentSchoolTenantId()||'');", reloadStart);
-  const baseline = html.indexOf('window.__dastyarLastFullReloadServerSuccess=!!(u&&!u.error&&c&&!c.error&&s&&!s.error&&a&&!a.error);', tenantCapture);
+  const baseline = html.indexOf('var baselineTablesFetched=!!', tenantCapture);
   assert.ok(reloadStart >= 0 && tenantCapture > reloadStart);
-  const tenantStamp = html.indexOf("window.__dastyarLastFullReloadTenantId=window.__dastyarLastFullReloadServerSuccess&&String(currentSchoolTenantId()||'')===fullReloadTenantId?fullReloadTenantId:'';", baseline);
-  const timeStamp = html.indexOf('window.__dastyarLastFullReloadAt=window.__dastyarLastFullReloadTenantId?Date.now():0;', tenantStamp);
+  const tenantStamp = html.indexOf('window.__dastyarLastFullReloadTenantId=fullReloadTenantId;', baseline);
+  const timeStamp = html.indexOf('window.__dastyarLastFullReloadAt=Date.now();', tenantStamp);
   assert.ok(baseline >= 0 && tenantStamp > baseline && timeStamp > tenantStamp);
   const start = html.indexOf('async function refreshManagerClasses(force)');
   const reuse = html.indexOf('if(!force&&window.__dastyarLastFullReloadServerSuccess', start);

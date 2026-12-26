@@ -49,11 +49,11 @@ test('attendance pagination does not request an exact total count', () => {
 });
 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
-  assert.equal(metadata.version, '2026.12.20.104.29');
-  assert.equal(metadata.build, '20261220-attendance-count-overhead');
-  assert.ok(html.includes('release-version: 2026.12.20.104.29'));
-  assert.ok(html.includes('release-build: 20261220-attendance-count-overhead'));
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v114';/);
+  assert.equal(metadata.version, '2026.12.26.104.31');
+  assert.equal(metadata.build, '20261226-local-snapshot-before-cursor');
+  assert.ok(html.includes('release-version: 2026.12.26.104.31'));
+  assert.ok(html.includes('release-build: 20261226-local-snapshot-before-cursor'));
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v115';/);
 });
 
 test('dashboard bulk expansion is frame-batched and diagnostic download clicks do not bubble', () => {
@@ -283,4 +283,91 @@ test('login screen displays a live Supabase reachability result before credentia
   assert.match(html, /probeLoginServerConnection\(\);addHeaderToggle\(\)/);
   assert.match(html, /اتصال به سرور برقرار است/);
   assert.match(html, /اتصال به سرور تأیید نشد/);
+});
+
+
+test('baseline is not accepted until the IndexedDB snapshot is persisted and verified', () => {
+  const start = html.indexOf('async function reloadAll(){');
+  const end = html.indexOf('function setRole(', start);
+  assert.ok(start >= 0 && end > start);
+  const source = html.slice(start, end);
+  assert.ok(source.includes('var baselineTablesFetched=!!'));
+  const persist = source.indexOf('await window.__r18PersistSnapshotBeforeCursor(cache,fullReloadContextIsCurrent)');
+  const accepted = source.indexOf('window.__dastyarDeltaBaselineTablesSuccess=true');
+  assert.ok(persist >= 0 && accepted > persist, 'baseline success must follow durable snapshot verification');
+  assert.ok(source.includes('catch(snapshotError)'));
+  assert.ok(source.includes('window.__dastyarDeltaBaselineTablesSuccess=false'));
+});
+
+test('core Delta persists each applied page before moving the global cursor', () => {
+  const scriptStart = html.indexOf('<script id="dastyar-persistent-delta-sync-20261205">');
+  const syncStart = html.indexOf('async function syncDelta(){', scriptStart);
+  const syncEnd = html.indexOf('var R18_TABLE_SCOPED_NAMES', syncStart);
+  assert.ok(scriptStart >= 0 && syncStart > scriptStart && syncEnd > syncStart);
+  const source = html.slice(syncStart, syncEnd);
+  const apply = source.indexOf('await applyDeltaPage(events,false,context)');
+  const persist = source.indexOf('await persistR18SnapshotBeforeCursor(cache,function(){return isCurrentR18SyncContext(context);})', apply);
+  const cursor = source.indexOf('if(!setCursor(cursor))', persist);
+  assert.ok(apply >= 0 && persist > apply && cursor > persist);
+});
+
+test('table-scoped Delta and lazy hydration persist rows before saving their cursors or hydrated flags', () => {
+  const start = html.indexOf('var R18_TABLE_SCOPED_NAMES');
+  const end = html.indexOf('var originalPersist=', start);
+  assert.ok(start >= 0 && end > start);
+  const source = html.slice(start, end);
+  const deltaStart = source.indexOf('async function syncR18TableScopedDelta()');
+  const deltaEnd = source.indexOf('async function ensureR18TableHydrated', deltaStart);
+  const delta = source.slice(deltaStart, deltaEnd);
+  const apply = delta.indexOf('await applyDeltaPage(events,true,context)');
+  const persist = delta.indexOf('await persistR18SnapshotBeforeCursor(cache,function(){return isCurrentR18SyncContext(context);})', apply);
+  const save = delta.indexOf('if(!saveR18TableSyncState(state,context))', persist);
+  assert.ok(apply >= 0 && persist > apply && save > persist);
+  const hydrate = source.slice(deltaEnd);
+  const mark = hydrate.indexOf('state.hydrated.push(table)');
+  const hydratePersist = hydrate.indexOf('await persistR18SnapshotBeforeCursor(cache,function(){return isCurrentR18SyncContext(context);})');
+  assert.ok(hydratePersist >= 0 && mark > hydratePersist);
+  assert.ok(hydrate.includes('if(!saveR18TableSyncState(state,context))throw'));
+});
+
+test('snapshot persistence fails closed when IndexedDB write or read-back fails', async () => {
+  const start = html.indexOf('async function persistR18SnapshotBeforeCursor');
+  const end = html.indexOf('window.__r18PersistSnapshotBeforeCursor=', start);
+  assert.ok(start >= 0 && end > start);
+  const source = html.slice(start, end);
+  const saved = [];
+  const context = {
+    window: { DastyarOffline: {
+      saveSnapshot: async value => { saved.push(JSON.parse(JSON.stringify(value))); },
+      loadSnapshot: async () => saved[0]
+    }},
+    localStorage: { setItem() {} }
+  };
+  vm.createContext(context);
+  vm.runInContext(source + String.fromCharCode(10) + 'this.persistR18SnapshotBeforeCursor=persistR18SnapshotBeforeCursor;', context);
+  await context.persistR18SnapshotBeforeCursor({classes:[{id:'a'}]}, () => true);
+  assert.equal(saved.length, 1);
+  const failing = {
+    window: { DastyarOffline: {
+      saveSnapshot: async () => { throw new Error('quota'); },
+      loadSnapshot: async () => null
+    }},
+    localStorage: { setItem() {} }
+  };
+  vm.createContext(failing);
+  vm.runInContext(source + String.fromCharCode(10) + 'this.persistR18SnapshotBeforeCursor=persistR18SnapshotBeforeCursor;', failing);
+  await assert.rejects(() => failing.persistR18SnapshotBeforeCursor({classes:[]}, () => true), /quota/);
+});
+
+
+test('baseline cursor storage failure clears all success markers before retry', () => {
+  const marker = 'if(!setCursor(0)){';
+  const count = html.split(marker).length - 1;
+  assert.equal(count, 3, 'all baseline paths must fail closed when the initial cursor cannot be stored');
+  const start = html.indexOf('if(!setCursor(0)){');
+  const end = html.indexOf('throw new Error', start);
+  const failure = html.slice(start, end);
+  for (const key of ['__dastyarLastFullReloadServerSuccess=false',"__dastyarLastFullReloadTenantId=''",'__dastyarLastFullReloadAuthGeneration=0','__dastyarDeltaBaselineTablesSuccess=false']) {
+    assert.ok(failure.includes(key), 'cursor failure must clear ' + key);
+  }
 });
