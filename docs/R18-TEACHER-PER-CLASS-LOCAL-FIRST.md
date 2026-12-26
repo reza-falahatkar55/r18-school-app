@@ -19,9 +19,9 @@ Teacher Delta is served by:
 Both RPCs require a live teacher token and verify exact class membership. The returned event stream is filtered by `scope_class_ids`.
 
 ## Important deployment gate
-The SQL migration in this PR is not applied to any database by CI. It must be applied and verified on the R18 Data-Test project before the app code can be deployed. The production/control project is not changed by this PR.
+The SQL migration was applied only to the R18 Data-Test project. Both RPCs were verified as SECURITY DEFINER and executable by authenticated users; a valid teacher token returned one watermark row, and a request for a class outside the token's class_ids was rejected. The production/control project and live Pages app were not changed.
 
-## Integrity rules
+## Snapshot lifecycle\n- At login, only class metadata is fetched; previously hydrated class snapshots are restored from IndexedDB without a full server read.\n- A class snapshot is written only while that class is loaded in the current account/session context; an unloaded class snapshot can never be overwritten by an empty in-memory array.\n- If a snapshot is missing or fails read-back, that class alone performs a new online baseline before it is marked complete.\n\n## Integrity rules
 - Watermark is captured before baseline queries to avoid gaps; events committed during the baseline are replayed after the baseline.
 - Snapshot write and read-back must succeed before baseline cursor is stored.
 - Each Delta page is applied, persisted and read back before that class cursor advances.
