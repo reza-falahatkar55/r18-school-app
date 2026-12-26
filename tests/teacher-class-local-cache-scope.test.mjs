@@ -61,4 +61,8 @@ test('offline attendance fallback and Delta/local-merge paths enforce teacher cl
   const reloadStart = html.indexOf('async function reloadAll(){');
   const reloadEnd = html.indexOf('function fillTeacherSelect', reloadStart);
   assert.match(html.slice(reloadStart, reloadEnd), /if\(teacherScope\)r18FilterTeacherCacheToAssignedClasses\(\)/);
+  const localFirstStart = html.indexOf('if(typeof originalReload===\'function\')window.reloadAll=async function(){');
+  const localFirstEnd = html.indexOf('function r18WrapLazyLoader', localFirstStart);
+  assert.ok(localFirstStart >= 0 && localFirstEnd > localFirstStart);
+  assert.match(html.slice(localFirstStart, localFirstEnd), /var hasLocal=await loadLocalSnapshot\(\);\s*if\(user&&user.role==='teacher'\)r18FilterTeacherCacheToAssignedClasses\(\)/);
 });
