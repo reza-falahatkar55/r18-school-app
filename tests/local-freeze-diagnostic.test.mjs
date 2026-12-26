@@ -358,3 +358,16 @@ test('snapshot persistence fails closed when IndexedDB write or read-back fails'
   vm.runInContext(source + String.fromCharCode(10) + 'this.persistR18SnapshotBeforeCursor=persistR18SnapshotBeforeCursor;', failing);
   await assert.rejects(() => failing.persistR18SnapshotBeforeCursor({classes:[]}, () => true), /quota/);
 });
+
+
+test('baseline cursor storage failure clears all success markers before retry', () => {
+  const marker = 'if(!setCursor(0)){';
+  const count = html.split(marker).length - 1;
+  assert.equal(count, 3, 'all baseline paths must fail closed when the initial cursor cannot be stored');
+  const start = html.indexOf('if(!setCursor(0)){');
+  const end = html.indexOf('throw new Error', start);
+  const failure = html.slice(start, end);
+  for (const key of ['__dastyarLastFullReloadServerSuccess=false','__dastyarLastFullReloadTenantId=\\'\\'','__dastyarLastFullReloadAuthGeneration=0','__dastyarDeltaBaselineTablesSuccess=false']) {
+    assert.ok(failure.includes(key), 'cursor failure must clear ' + key);
+  }
+});
