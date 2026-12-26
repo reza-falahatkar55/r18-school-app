@@ -3438,6 +3438,7 @@ async function restoreOfflineSnapshot(){
         }
       }
     }
+    if(user&&user.role==='teacher')r18FilterTeacherCacheToAssignedClasses();
     // Always persist the principal's display name locally, without changing the existing login/password.
     let principalAccount=cache.users.find(u=>u.role==='admin'||u.username==='admin');
     if(principalAccount) principalAccount.full_name=PRINCIPAL;
@@ -21348,6 +21349,7 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
   return {ok:true,local:true,offline:true};
  }
  var hasLocal=await loadLocalSnapshot();
+ if(user&&user.role==='teacher')r18FilterTeacherCacheToAssignedClasses();
  try{await ensureR18TableWatermarks()}catch(watermarkError){if(window.__dastyarOpenDeltaCircuit)window.__dastyarOpenDeltaCircuit();console.warn('Table-scoped sync watermark unavailable; full baseline was not started.',watermarkError);return {ok:false,local:hasLocal,tableWatermarkDeferred:true};}
  var cursorPresent=localStorage.getItem(CURSOR_KEY)!==null&&cursorScopeMatches();
  // Older releases wrote a marker that forced a full teacher download after logout.
