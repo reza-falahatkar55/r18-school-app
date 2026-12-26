@@ -85,3 +85,17 @@ test('returning teacher login accepts only a verified local snapshot and tenant-
   assert.ok(html.includes('if(!remoteBaselineVerified&&!returningLocalDeltaVerified)'));
   assert.match(gate, /window\.__dastyarAttendanceFetchWasRemote===true/);
 });
+
+
+test('verified login retries once when the local Delta circuit breaker deferred hydration', () => {
+  const circuitHelper = html.indexOf('window.__dastyarResetDeltaCircuitAfterVerifiedLogin=function(){');
+  assert.ok(circuitHelper >= 0);
+  const loginStart = html.indexOf('let initialReloadResult=await withTimeout(reloadAll(),30000');
+  const loginEnd = html.indexOf("if(initialReloadResult===false)throw new Error('بارگذاری اطلاعات مدرسه کامل نشد؛ ورود به کلاس متوقف شد.');", loginStart);
+  assert.ok(loginStart >= 0 && loginEnd > loginStart);
+  const loginGate = html.slice(loginStart, loginEnd);
+  assert.match(loginGate, /initialReloadResult&&initialReloadResult\.circuitOpen===true/);
+  assert.match(loginGate, /__dastyarResetDeltaCircuitAfterVerifiedLogin\(\)/);
+  assert.match(loginGate, /initialReloadResult=await withTimeout\(reloadAll\(\),30000/);
+  assert.match(loginGate, /loginAttemptIsCurrent\(\).*loginContextStillCurrent\(\)/s);
+});
