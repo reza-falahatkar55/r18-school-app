@@ -21291,9 +21291,10 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
  if(cursorPresent&&hasLocal){
   // Returning devices reuse their verified local baseline. Only tables whose
   // first hydration was never completed are fetched; all completed tables use Delta.
-  try{await hydrateR18InitialTables(captureR18SyncContext());}
+  var returningContext=captureR18SyncContext();
+  try{await hydrateR18InitialTables(returningContext);}
   catch(hydrationError){console.warn('تکمیل جدول‌های محلیِ هنوز بارگذاری‌نشده به نوبت بعد موکول شد؛ داده قبلی حفظ شد.',hydrationError);}
-  if(!user||String(currentSchoolTenantId()||'')!==String(captureR18SyncContext()&&captureR18SyncContext().tenantId||''))return {ok:false,stale:true};
+  if(!isCurrentR18SyncContext(returningContext))return {ok:false,stale:true};
   var ok=await syncDelta();
   if(ok)return {ok:true,delta:true,syncedAt:window.__dastyarLastDeltaSyncAt||0};
   if(user&&user.role==='teacher')window.__dastyarTeacherHydratedUser='';
