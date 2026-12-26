@@ -398,4 +398,5 @@ test('technical diagnostic report reads local snapshot, queues, sync cursors, br
   }
   assert.doesNotMatch(source, /\\bfetch\\s*\\(|sendBeacon|XMLHttpRequest/);
   assert.doesNotMatch(source, /JSON\\.stringify\\(pending|events.*payload|authorization.*report/i);
+  assert.match(source, /status=\['pending','queued','uploading','failed','deleting','deleted','synced'\]/, 'document queue details must be reduced to known status buckets');
 });
