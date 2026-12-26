@@ -38,6 +38,21 @@ test('teacher local cache is restricted to assigned classes and dependent studen
   assert.deepEqual(Array.from(sandbox.cache.users, row => row.username), ['teacher.one']);
 });
 
+test('an explicitly empty teacher class assignment fails closed', () => {
+  const start = html.indexOf('function r18TeacherAllowedClassIdSet');
+  const end = html.indexOf('async function fetchAllAttendanceRows', start);
+  const helper = html.slice(start, end);
+  const teacher = { id: 'teacher-empty', username: 'teacher.empty', role: 'teacher', class_ids: [] };
+  const sandbox = { user: teacher, window: { user: teacher }, cache: {
+    users: [teacher], classes: [{id:'class-a'}], students: [{id:'student-a',class_id:'class-a'}],
+    attendance: [{id:'att-a',class_id:'class-a',student_id:'student-a'}]
+  }, myClasses: () => [{id:'class-a'}] };
+  vm.runInNewContext(helper + '\\nr18FilterTeacherCacheToAssignedClasses();', sandbox);
+  assert.equal(sandbox.cache.classes.length, 0);
+  assert.equal(sandbox.cache.students.length, 0);
+  assert.equal(sandbox.cache.attendance.length, 0);
+});
+
 test('manager cache is not narrowed by the teacher-only filter', () => {
   const start = html.indexOf('function r18TeacherAllowedClassIdSet');
   const end = html.indexOf('async function fetchAllAttendanceRows', start);
