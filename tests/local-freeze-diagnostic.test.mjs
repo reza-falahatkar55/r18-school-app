@@ -367,7 +367,7 @@ test('baseline cursor storage failure clears all success markers before retry', 
   const start = html.indexOf('if(!setCursor(0)){');
   const end = html.indexOf('throw new Error', start);
   const failure = html.slice(start, end);
-  for (const key of ['__dastyarLastFullReloadServerSuccess=false','__dastyarLastFullReloadTenantId=\\'\\'','__dastyarLastFullReloadAuthGeneration=0','__dastyarDeltaBaselineTablesSuccess=false']) {
+  for (const key of ['__dastyarLastFullReloadServerSuccess=false',"__dastyarLastFullReloadTenantId=''",'__dastyarLastFullReloadAuthGeneration=0','__dastyarDeltaBaselineTablesSuccess=false']) {
     assert.ok(failure.includes(key), 'cursor failure must clear ' + key);
   }
 });
