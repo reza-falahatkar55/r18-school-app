@@ -21460,7 +21460,7 @@ async function r18SyncTeacherClassDelta(classId){
 }
 function r18RefreshTeacherClassUi(classId,tables){
  var active=document.querySelector('.page.on'),pageId=active?String(active.id||'').replace(/^page-/,''):'';
- var selectors={attendance:'at-class',activity:'ac-class',evaluation:'ev-class',discipline:'di-class',finance:'fin-class',report:'rp-class',charts:'ch-class'};
+ var selectors={attendance:'at-class',absentees:'ab-class',activity:'ac-class',evaluation:'ev-class',discipline:'di-class',finance:'fin-class',report:'rp-class',charts:'ch-class',documents:'doc-class',weekly:'wk-class',parentmeet:'pm-class',monthlyreport:'mr-class',parentcontact:'pc-class',teacherreport:'tr-class',homework:'hw-class',studentfile:'sf-class'};
  var selectId=selectors[pageId],selected=selectId&&document.getElementById(selectId)?String(document.getElementById(selectId).value||''):'';
  if(selectId&&selected!==String(classId))return;
  try{if(pageId==='attendance'&&typeof loadAttendance==='function')loadAttendance(true);
@@ -21503,7 +21503,7 @@ async function r18EnsureTeacherClassHydrated(classId){
 function r18SelectedTeacherClassId(){
  if(!user||user.role!=='teacher')return '';
  var page=document.querySelector('.page.on'),pageId=page?String(page.id||'').replace(/^page-/,''):'';
- var map={attendance:'at-class',activity:'ac-class',evaluation:'ev-class',discipline:'di-class',finance:'fin-class',report:'rp-class',charts:'ch-class',documents:'doc-class'};
+ var map={attendance:'at-class',absentees:'ab-class',activity:'ac-class',evaluation:'ev-class',discipline:'di-class',finance:'fin-class',report:'rp-class',charts:'ch-class',documents:'doc-class',weekly:'wk-class',parentmeet:'pm-class',monthlyreport:'mr-class',parentcontact:'pc-class',teacherreport:'tr-class',homework:'hw-class',studentfile:'sf-class'};
  var selectId=map[pageId],element=selectId?document.getElementById(selectId):null;
  var classId=element?String(element.value||''):'';
  if(!classId&&typeof myClasses==='function'){var classes=myClasses();if(classes.length)classId=String(classes[0].id);}
