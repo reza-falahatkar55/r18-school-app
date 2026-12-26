@@ -47,7 +47,7 @@ test('an explicitly empty teacher class assignment fails closed', () => {
     users: [teacher], classes: [{id:'class-a'}], students: [{id:'student-a',class_id:'class-a'}],
     attendance: [{id:'att-a',class_id:'class-a',student_id:'student-a'}]
   }, myClasses: () => [{id:'class-a'}] };
-  vm.runInNewContext(helper + '\\nr18FilterTeacherCacheToAssignedClasses();', sandbox);
+  vm.runInNewContext(helper + '\nr18FilterTeacherCacheToAssignedClasses();', sandbox);
   assert.equal(sandbox.cache.classes.length, 0);
   assert.equal(sandbox.cache.students.length, 0);
   assert.equal(sandbox.cache.attendance.length, 0);
