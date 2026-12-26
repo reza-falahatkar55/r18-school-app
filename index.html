@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261226-local-diagnostic-queue-audit -->
-<!-- release-version: 2026.12.26.104.33 -->
+<!-- release-build: 20261226-local-first-returning-cache -->
+<!-- release-version: 2026.12.26.104.34 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.26.104.33</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.26.104.34</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -5177,19 +5177,10 @@ async function doLogout(){
   const logoutAttemptEpoch=Number(window.__r18LoginAttemptEpoch);
   window.__r18AuthContextGeneration=(Number(window.__r18AuthContextGeneration)||0)+1;
 
-  // A teacher logout invalidates the incremental-only shortcut for the next login.
-  // The next authenticated session must rebuild its assigned-class baseline from the server.
-  try{
-    if(user&&user.role==='teacher'){
-      localStorage.setItem('dastyar_teacher_baseline_required_v1',JSON.stringify({
-        tenantId:String(currentSchoolTenantId()||''),
-        accountId:String(user.account_id||user.id||user.username||''),
-        username:String(user.username||''),
-        role:'teacher',
-        requestedAt:Date.now()
-      }));
-    }
-  }catch(e){console.warn('ثبت نیاز به تازه‌سازی کلاس‌های معلم انجام نشد.',e);}
+  // Logout ends the authenticated session and active class context only.
+  // The tenant-scoped IndexedDB snapshot, sync cursors and pending queues remain reusable
+  // on the next login; freshness is restored by scoped Delta, not by downloading every table.
+  try{localStorage.removeItem('dastyar_teacher_baseline_required_v1');}catch(e){}
   // Close the active class and detach the current account from the UI immediately.
   // This is a logout, not a deletion: school cache, offline credentials and pending
   // synchronization queues are deliberately preserved.
@@ -13962,8 +13953,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.26.104.33';
-    const CURRENT_BUILD = '20261226-local-diagnostic-queue-audit';
+    const CURRENT_VERSION = '2026.12.26.104.34';
+    const CURRENT_BUILD = '20261226-local-first-returning-cache';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -21156,6 +21147,20 @@ async function ensureR18TableHydrated(table){
  if(!saveR18TableSyncState(state,context))throw new Error('نشانگر تکمیل baseline جدول در حافظه محلی ذخیره نشد');
  return true;
 }
+async function hydrateR18InitialTables(context){
+ if(!context||!isCurrentR18SyncContext(context))return false;
+ if(!navigator.onLine||window.isOffline)return false;
+ // These four scoped tables are part of the device's first complete school snapshot.
+ // Each table is fetched once, verified in IndexedDB, then marked hydrated; later logins
+ // reuse the saved table data and receive only table-scoped Delta events.
+ for(var i=0;i<R18_TABLE_SCOPED_NAMES.length;i++){
+  if(!isCurrentR18SyncContext(context))return false;
+  await ensureR18TableHydrated(R18_TABLE_SCOPED_NAMES[i]);
+ }
+ return isCurrentR18SyncContext(context);
+}
+window.__r18HydrateInitialTables=hydrateR18InitialTables;
+
 var r18LegacySyncDelta=syncDelta;
 // Keep each authenticated context's own in-flight guards; never make a new
 // account wait behind an obsolete account's network request.
@@ -21270,64 +21275,25 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
  var hasLocal=await loadLocalSnapshot();
  try{await ensureR18TableWatermarks()}catch(watermarkError){if(window.__dastyarOpenDeltaCircuit)window.__dastyarOpenDeltaCircuit();console.warn('Table-scoped sync watermark unavailable; full baseline was not started.',watermarkError);return {ok:false,local:hasLocal,tableWatermarkDeferred:true};}
  var cursorPresent=localStorage.getItem(CURSOR_KEY)!==null&&cursorScopeMatches();
- // Explicit teacher logout invalidates the old local snapshot as a sufficient
- // source for the next login. Rebuild all assigned classes before Delta can run.
- var teacherBaselineRequired=false,teacherBaselineMarker=null,teacherBaselineKey='';
- if(user&&user.role==='teacher'){
+ // Older releases wrote a marker that forced a full teacher download after logout.
+ // It is obsolete: a valid tenant/account/class-scoped snapshot plus cursor is reusable.
+ // Remove only this legacy marker; never clear the snapshot, cursors, or pending queues.
+ if(cursorPresent&&hasLocal&&user&&user.role==='teacher'){
   try{
-   teacherBaselineMarker=JSON.parse(localStorage.getItem('dastyar_teacher_baseline_required_v1')||'null');
-   var currentTeacherTenant=String(currentSchoolTenantId()||'');
-   var currentTeacherId=String(user.account_id||user.id||user.username||'');
-   teacherBaselineRequired=!!(teacherBaselineMarker&&teacherBaselineMarker.role==='teacher'&&
-    String(teacherBaselineMarker.tenantId||'')===currentTeacherTenant&&
-    String(teacherBaselineMarker.accountId||'')===currentTeacherId);
-   if(teacherBaselineRequired)teacherBaselineKey=[currentTeacherTenant,currentTeacherId,String(user.username||''),Number(window.__r18AuthContextGeneration||0),Array.isArray(user.class_ids)?user.class_ids.map(String).sort().join(','):''].join('|');
-  }catch(e){teacherBaselineRequired=false;}
- }
- if(teacherBaselineRequired){
-  var baselineTeacher=user,baselineTenant=String(currentSchoolTenantId()||''),baselineGeneration=Number(window.__r18AuthContextGeneration||0),baselineArgs=arguments,baselineThis=this;
-  window.__dastyarDeltaBaselinePending=true;
-  try{
-   var teacherBaseline=await originalReload.apply(baselineThis,baselineArgs);
-   var teacherBaselineStillCurrent=user===baselineTeacher&&
-    String(currentSchoolTenantId()||'')===baselineTenant&&
-    Number(window.__r18AuthContextGeneration||0)===baselineGeneration;
-   var teacherBaselineVerified=teacherBaselineStillCurrent&&
-    window.__dastyarLastFullReloadServerSuccess===true&&
-    String(window.__dastyarLastFullReloadTenantId||'')===baselineTenant&&
-    Number(window.__dastyarLastFullReloadAuthGeneration||-1)===baselineGeneration&&
-    window.__dastyarDeltaBaselineTablesSuccess===true&&
-    window.__dastyarAttendanceFetchWasRemote===true;
-   if(!teacherBaselineVerified){
-    if(window.__dastyarOpenDeltaCircuit)window.__dastyarOpenDeltaCircuit();
-    return {ok:false,local:hasLocal,teacherBaselineRequired:true,teacherBaselineVerified:false};
+   var obsoleteTeacherMarker=JSON.parse(localStorage.getItem('dastyar_teacher_baseline_required_v1')||'null');
+   if(obsoleteTeacherMarker&&String(obsoleteTeacherMarker.tenantId||'')===String(currentSchoolTenantId()||'')&&
+      String(obsoleteTeacherMarker.accountId||'')===String(user.account_id||user.id||user.username||'')){
+    localStorage.removeItem('dastyar_teacher_baseline_required_v1');
    }
-   if(!setCursor(0)){
-    window.__dastyarLastFullReloadServerSuccess=false;
-    window.__dastyarLastFullReloadTenantId='';
-    window.__dastyarLastFullReloadAt=0;
-    window.__dastyarLastFullReloadAuthGeneration=0;
-    window.__dastyarDeltaBaselineTablesSuccess=false;
-    throw new Error('ذخیره cursor اولیه در حافظه محلی تأیید نشد');
-   }
-   try{
-    var markerNow=JSON.parse(localStorage.getItem('dastyar_teacher_baseline_required_v1')||'null');
-    if(markerNow&&String(markerNow.tenantId||'')===baselineTenant&&String(markerNow.accountId||'')===String(baselineTeacher.account_id||baselineTeacher.id||baselineTeacher.username||''))localStorage.removeItem('dastyar_teacher_baseline_required_v1');
-   }catch(e){}
-   if(typeof originalDocsRefresh==='function')await originalDocsRefresh();
-   if(user!==baselineTeacher||String(currentSchoolTenantId()||'')!==baselineTenant||Number(window.__r18AuthContextGeneration||0)!==baselineGeneration)return {ok:false,stale:true};
-   await syncDelta();
-   return {ok:true,teacherBaseline:true,syncedAt:window.__dastyarLastDeltaSyncAt||0};
-  }catch(teacherBaselineError){
-   if(window.__dastyarOpenDeltaCircuit)window.__dastyarOpenDeltaCircuit();
-   console.warn('بارگذاری کامل کلاس‌های معلم پس از خروج ناموفق بود؛ نسخه محلی حفظ شد.',teacherBaselineError);
-   return {ok:false,local:hasLocal,teacherBaselineRequired:true,error:String(teacherBaselineError&&teacherBaselineError.message||teacherBaselineError)};
-  }finally{
-   if(user===baselineTeacher&&String(currentSchoolTenantId()||'')===baselineTenant&&Number(window.__r18AuthContextGeneration||0)===baselineGeneration)window.__dastyarDeltaBaselinePending=false;
-  }
+  }catch(e){}
  }
  if(!cursorPresent&&window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen())return {ok:false,local:hasLocal,baselineDeferred:true,circuitOpen:true};
  if(cursorPresent&&hasLocal){
+  // Returning devices reuse their verified local baseline. Only tables whose
+  // first hydration was never completed are fetched; all completed tables use Delta.
+  try{await hydrateR18InitialTables(captureR18SyncContext());}
+  catch(hydrationError){console.warn('تکمیل جدول‌های محلیِ هنوز بارگذاری‌نشده به نوبت بعد موکول شد؛ داده قبلی حفظ شد.',hydrationError);}
+  if(!user||String(currentSchoolTenantId()||'')!==String(captureR18SyncContext()&&captureR18SyncContext().tenantId||''))return {ok:false,stale:true};
   var ok=await syncDelta();
   if(ok)return {ok:true,delta:true,syncedAt:window.__dastyarLastDeltaSyncAt||0};
   if(user&&user.role==='teacher')window.__dastyarTeacherHydratedUser='';
@@ -21351,6 +21317,8 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
    }
       if(typeof originalDocsRefresh==='function')await originalDocsRefresh();
       window.__dastyarDeltaBaselinePending=false;
+      try{await hydrateR18InitialTables(captureR18SyncContext());}
+      catch(hydrationError){console.warn('تکمیل جدول‌های اولیه ناموفق بود؛ داده‌های ذخیره‌شده حفظ و جدول ناقص در ورود بعدی تکمیل می‌شود.',hydrationError);}
       await syncDelta();
      }else if(window.__dastyarOpenDeltaCircuit)window.__dastyarOpenDeltaCircuit();
      return baseline;
@@ -21382,6 +21350,8 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
    }
   if(typeof originalDocsRefresh==='function')await originalDocsRefresh();
   window.__dastyarDeltaBaselinePending=false;
+  try{await hydrateR18InitialTables(captureR18SyncContext());}
+  catch(hydrationError){console.warn('تکمیل جدول‌های اولیه ناموفق بود؛ داده‌های ذخیره‌شده حفظ و جدول ناقص در ورود بعدی تکمیل می‌شود.',hydrationError);}
   await syncDelta();
  }else if(window.__dastyarOpenDeltaCircuit)window.__dastyarOpenDeltaCircuit();
  return full;
@@ -22357,7 +22327,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  'use strict';
  if(window.__r18LocalFreezeDiagnosticInstalled)return;
  window.__r18LocalFreezeDiagnosticInstalled=true;
- var BUILD='20261226-local-diagnostic-queue-audit';
+ var BUILD='20261226-local-first-returning-cache';
  var MAX_EVENTS=250;
  var schoolKey='unknown-school';
  try{
@@ -22410,7 +22380,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   var saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
   if(saved&&saved.build===BUILD&&Array.isArray(saved.events))events=saved.events.slice(-MAX_EVENTS);
  }catch(e){}
- record('diagnostic_started',{build:BUILD,version:'2026.12.26.104.33'},true);
+ record('diagnostic_started',{build:BUILD,version:'2026.12.26.104.34'},true);
  window.addEventListener('error',function(event){
   var err=event&&event.error;
   record('javascript_error',{message:clean(event&&event.message||err&&err.message),file:clean(event&&event.filename,240),line:Number(event&&event.lineno||0),column:Number(event&&event.colno||0),stack:clean(err&&err.stack,1600)},true);
@@ -22571,7 +22541,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   record('manual_report_export',{eventCount:events.length},true);
   try{
    var technicalSnapshot=await collectTechnicalSnapshot();
-   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.26.104.33',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
+   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.26.104.34',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
    var blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'});
    var url=URL.createObjectURL(blob),a=document.createElement('a');
    a.href=url;a.download='r18-diagnostic-'+schoolKey+'-'+Date.now()+'.json';
