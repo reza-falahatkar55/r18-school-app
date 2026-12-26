@@ -3608,8 +3608,9 @@ async function collectOfflineOnlyStudents(serverList){
 /* Teacher local-cache boundary: RLS cannot protect a device snapshot already containing another role's rows. */
 function r18TeacherAllowedClassIdSet(activeUser){
   activeUser=activeUser||user||window.user||null;
-  var ids=Array.isArray(activeUser&&activeUser.class_ids)?activeUser.class_ids.map(function(id){return String(id).trim();}).filter(Boolean):[];
-  if(!ids.length&&activeUser&&activeUser.role==='teacher'){
+  var hasAuthoritativeClassScope=Array.isArray(activeUser&&activeUser.class_ids);
+  var ids=hasAuthoritativeClassScope?activeUser.class_ids.map(function(id){return String(id).trim();}).filter(Boolean):[];
+  if(!hasAuthoritativeClassScope&&activeUser&&activeUser.role==='teacher'){
     try{ids=(typeof myClasses==='function'?myClasses():[]).map(function(row){return row&&row.id!=null?String(row.id).trim():'';}).filter(Boolean);}catch(e){}
   }
   return new Set(ids);
