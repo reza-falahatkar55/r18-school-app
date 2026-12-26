@@ -49,11 +49,11 @@ test('attendance pagination does not request an exact total count', () => {
 });
 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
-  assert.equal(metadata.version, '2026.12.26.104.32');
-  assert.equal(metadata.build, '20261226-local-diagnostic-telemetry');
-  assert.ok(html.includes('release-version: 2026.12.26.104.32'));
-  assert.ok(html.includes('release-build: 20261226-local-diagnostic-telemetry'));
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v116';/);
+  assert.equal(metadata.version, '2026.12.26.104.33');
+  assert.equal(metadata.build, '20261226-local-diagnostic-queue-audit');
+  assert.ok(html.includes('release-version: 2026.12.26.104.33'));
+  assert.ok(html.includes('release-build: 20261226-local-diagnostic-queue-audit'));
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v117';/);
 });
 
 test('dashboard bulk expansion is frame-batched and diagnostic download clicks do not bubble', () => {
@@ -383,8 +383,15 @@ test('technical diagnostic report reads local snapshot, queues, sync cursors, br
   for (const token of [
     'async function collectTechnicalSnapshot()',
     'DastyarOffline.loadSnapshot()',
+    'DastyarOffline.snapshotMetadata()',
     'DastyarOffline.pending()',
     'DastyarOffline.pendingDocuments()',
+    'dastyar_pending_attendance_v1',
+    'dastyar_pending_document_deletes_v1',
+    'dastyarDocumentArchive.all()',
+    'cachePendingUploads',
+    'watermarks_initialized_no_table_baseline_yet',
+    'indexeddb_updated_at',
     'dastyar_sync_cursor_v1',
     'dastyar_table_sync_state_v1',
     'performance.getEntriesByType',
@@ -398,5 +405,6 @@ test('technical diagnostic report reads local snapshot, queues, sync cursors, br
   }
   assert.doesNotMatch(source, /\bfetch\s*\(|sendBeacon|XMLHttpRequest/);
   assert.doesNotMatch(source, /JSON\.stringify\(pending|events.*payload|authorization.*report/i);
+  assert.doesNotMatch(source, /JSON\.stringify\(attendanceQueue|JSON\.stringify\(archivedDocuments|JSON\.stringify\(cachedDocuments/i);
   assert.match(source, /status=\['pending','queued','uploading','failed','deleting','deleted','synced'\]/, 'document queue details must be reduced to known status buckets');
 });
