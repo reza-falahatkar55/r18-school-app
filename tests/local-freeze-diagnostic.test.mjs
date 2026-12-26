@@ -53,7 +53,7 @@ test('diagnostic release metadata and service-worker shell cache are synchronize
   assert.equal(metadata.build, '20261226-table-scoped-delta-throttle');
   assert.ok(html.includes('release-version: 2026.12.26.104.38'));
   assert.ok(html.includes('release-build: 20261226-table-scoped-delta-throttle'));
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v121';/);
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v122';/);
 });
 
 test('dashboard bulk expansion is frame-batched and diagnostic download clicks do not bubble', () => {
