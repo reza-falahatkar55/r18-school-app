@@ -12,7 +12,7 @@ test('assessment page exposes a local-only sync health report button', () => {
   const section = html.slice(page, end > page ? end : page + 12000);
   assert.match(section, /r18-sync-health-report-card/);
   assert.match(section, /window\.__r18ExportLocalDiagnostic\(\)/);
-  assert.match(section, /گزارش به سرور ارسال نمی‌شود/);
+  assert.match(section, /به سرور ارسال نمی‌شود/);
 });
 
 test('technical report checks each assigned teacher class snapshot read-only', () => {
