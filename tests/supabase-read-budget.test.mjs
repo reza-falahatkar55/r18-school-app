@@ -78,7 +78,7 @@ test('global delta processing yields to the browser during large batches', () =>
   assert.ok(syncStart >= 0 && syncEnd > syncStart, 'legacy delta sync must exist');
   const sync = html.slice(syncStart, syncEnd);
   assert.match(sync, /Incremental sync backlog exceeds safe page limit'[\s\S]*?setTimeout\(resolve,0\)/, 'legacy delta pages must yield between pages');
-  const scopedStart = html.indexOf('async function syncR18TableScopedDelta()');
+  const scopedStart = html.indexOf('async function syncR18TableScopedDelta(force)');
   const scopedEnd = html.indexOf('var r18LegacySyncDelta=syncDelta;', scopedStart);
   assert.ok(scopedStart >= 0 && scopedEnd > scopedStart, 'table-scoped delta sync must exist');
   const scoped = html.slice(scopedStart, scopedEnd);
@@ -256,7 +256,7 @@ test('already hydrated table navigation does not issue repeated table RPCs', () 
   assert.match(section, /if\(state\.hydrated\.indexOf\(table\)>=0\)return false;/);
   assert.match(html, /function r18WrapLazyLoader\(name,tables,after\)/);
   assert.match(html, /var didHydrate=false/);
-  assert.match(html, /if\(didHydrate\)await syncR18TableScopedDelta\(\)/);
+  assert.match(html, /if\(didHydrate\)await syncR18TableScopedDelta\(true\)/);
   assert.match(html, /r18WrapLazyLoader\('openStudentDossier'/);
 });
 
@@ -272,7 +272,7 @@ test('table-scoped RPC renews expired sync tokens before retrying', () => {
 
 test('new per-table state always starts from a fresh watermark, never an old global cursor', () => {
   const start = html.indexOf('async function ensureR18TableWatermarks(context)');
-  const end = html.indexOf('async function syncR18TableScopedDelta()', start);
+  const end = html.indexOf('async function syncR18TableScopedDelta(force)', start);
   assert.ok(start >= 0 && end > start);
   const section = html.slice(start, end);
   assert.match(section, /r18TableSyncRpc\('get_sa_sync_table_watermarks',\{\},context\)/);
