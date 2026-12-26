@@ -62,8 +62,10 @@ test('manager returning login reuses local snapshot and uses Delta rather than r
   const source = html.slice(start, end);
   const returning = source.indexOf('if(cursorPresent&&hasLocal){');
   assert.ok(returning >= 0);
-  assert.match(source.slice(returning, returning + 1300), /await syncDelta\(\)/);
-  assert.doesNotMatch(source.slice(returning, returning + 1300), /originalReload\.apply/);
+  const returningEnd = source.indexOf('if(hasLocal){', returning + 30);
+  const returningBlock = source.slice(returning, returningEnd > returning ? returningEnd : source.length);
+  assert.match(returningBlock, /await syncDelta\(\)/);
+  assert.doesNotMatch(returningBlock, /originalReload\.apply/);
   assert.match(source, /if\(!cursorPresent&&window\.__dastyarIsDeltaCircuitOpen/);
   assert.match(source, /manager_baseline_started/);
   assert.match(source, /manager_cursor_committed/);
