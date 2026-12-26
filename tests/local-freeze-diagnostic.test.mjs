@@ -96,8 +96,8 @@ test('teacher logout preserves the local baseline and the shared Delta gate avoi
   const logoutEnd = html.indexOf('function closeR18AttendanceClassContext', logoutStart);
   assert.ok(logoutStart >= 0 && logoutEnd > logoutStart);
   const logout = html.slice(logoutStart, logoutEnd);
-  assert.doesNotMatch(logout, /localStorage\\.setItem\\('dastyar_teacher_baseline_required_v1'/);
-  assert.doesNotMatch(logout, /localStorage\\.removeItem\\('dastyar_school_snapshot_v1'/);
+  assert.doesNotMatch(logout, /localStorage\.setItem\('dastyar_teacher_baseline_required_v1'/);
+  assert.doesNotMatch(logout, /localStorage\.removeItem\('dastyar_school_snapshot_v1'/);
   const syncStart = html.indexOf('<script id="dastyar-persistent-delta-sync-20261205">');
   const syncEnd = html.indexOf('</script>', syncStart);
   assert.ok(syncStart >= 0 && syncEnd > syncStart);
@@ -105,16 +105,16 @@ test('teacher logout preserves the local baseline and the shared Delta gate avoi
   assert.doesNotMatch(sync, /teacherBaselineRequired|teacherBaselineVerified/);
   const shortcut = sync.indexOf('if(cursorPresent&&hasLocal){');
   assert.ok(shortcut >= 0);
-  assert.match(sync.slice(shortcut, shortcut + 1400), /hydrateR18InitialTables\\(returningContext\\)/);
-  assert.match(sync.slice(shortcut, shortcut + 1400), /await syncDelta\\(\\)/);
+  assert.match(sync.slice(shortcut, shortcut + 1400), /hydrateR18InitialTables\(returningContext\)/);
+  assert.match(sync.slice(shortcut, shortcut + 1400), /await syncDelta\(\)/);
   assert.doesNotMatch(html, /dastyar-local-first-teacher-hydration/);
 });
 
 test('teacher cache reuse is governed by tenant, account, role, class scope, and auth generation', () => {
-  assert.match(html, /function captureR18SyncContext\\(\\)/);
-  assert.match(html, /function isCurrentR18SyncContext\\(context\\)/);
-  assert.match(html, /return \\{user:activeUser,tenantId:tenantId,generation:generation,userId:userId,role:role,classIds:classIds,key:/);
-  assert.match(html, /if\\(cursorPresent&&hasLocal\\)[\\s\\S]*?var returningContext=captureR18SyncContext\\(\\)/);
+  assert.match(html, /function captureR18SyncContext\(\)/);
+  assert.match(html, /function isCurrentR18SyncContext\(context\)/);
+  assert.match(html, /return \{user:activeUser,tenantId:tenantId,generation:generation,userId:userId,role:role,classIds:classIds,key:/);
+  assert.match(html, /if\(cursorPresent&&hasLocal\)[\s\S]*?var returningContext=captureR18SyncContext\(\)/);
   assert.doesNotMatch(html, /dastyar-local-first-teacher-hydration/);
 });
 
