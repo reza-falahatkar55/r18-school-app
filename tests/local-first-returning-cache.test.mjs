@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const html = fs.readFileSync('index.html', 'utf8');
+
+test('logout preserves the reusable local baseline and does not request a forced teacher reload', () => {
+  const start = html.indexOf('async function doLogout(){');
+  const end = html.indexOf('function closeR18AttendanceClassContext', start);
+  assert.ok(start >= 0 && end > start);
+  const logout = html.slice(start, end);
+  assert.match(logout, /__r18AuthContextGeneration/);
+  assert.match(logout, /user=null/);
+  assert.match(logout, /authClient\.signOut\(\{scope:'local'\}\)/);
+  assert.doesNotMatch(logout, /localStorage\.setItem\('dastyar_teacher_baseline_required_v1'/);
+  assert.doesNotMatch(logout, /localStorage\.removeItem\('dastyar_school_snapshot_v1'/);
+  assert.doesNotMatch(logout, /localStorage\.removeItem\('dastyar_sync_cursor_v1'/);
+  assert.doesNotMatch(logout, /indexedDB\.deleteDatabase|caches\.delete/);
+});
+
+test('returning login with a valid local snapshot and cursor uses Delta, not a full reload', () => {
+  const wrapperStart = html.indexOf("if(typeof originalReload==='function')window.reloadAll=async function(){");
+  const wrapperEnd = html.indexOf('\nfunction r18WrapLazyLoader', wrapperStart);
+  assert.ok(wrapperStart >= 0 && wrapperEnd > wrapperStart);
+  const wrapper = html.slice(wrapperStart, wrapperEnd);
+  assert.doesNotMatch(wrapper, /teacherBaselineRequired|teacherBaselineVerified/);
+  const returningStart = wrapper.indexOf('if(cursorPresent&&hasLocal){');
+  const returningEnd = wrapper.indexOf('\n if(hasLocal){', returningStart);
+  assert.ok(returningStart >= 0 && returningEnd > returningStart);
+  const returning = wrapper.slice(returningStart, returningEnd);
+  assert.match(returning, /hydrateR18InitialTables\(returningContext\)/);
+  assert.match(returning, /await syncDelta\(\)/);
+  assert.doesNotMatch(returning, /originalReload\.apply/);
+  assert.match(returning, /isCurrentR18SyncContext\(returningContext\)/);
+});
+
+test('first baseline hydrates every scoped table once and persists it before it is marked hydrated', () => {
+  assert.match(html, /var R18_TABLE_SCOPED_NAMES=\['sa_scores','sa_competencies','sa_finance','sa_student_guidance'\]/);
+  const helperStart = html.indexOf('async function hydrateR18InitialTables(context){');
+  const helperEnd = html.indexOf('window.__r18HydrateInitialTables=hydrateR18InitialTables;', helperStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart);
+  const helper = html.slice(helperStart, helperEnd);
+  assert.match(helper, /for\(var i=0;i<R18_TABLE_SCOPED_NAMES\.length;i\+\+\)/);
+  assert.match(helper, /await ensureR18TableHydrated\(R18_TABLE_SCOPED_NAMES\[i\]\)/);
+  assert.match(helper, /isCurrentR18SyncContext\(context\)/);
+  assert.match(html, /window\.__dastyarDeltaBaselinePending=false;\s*try\{await hydrateR18InitialTables\(captureR18SyncContext\(\)\);\}/);
+  const hydrateStart = html.indexOf('async function ensureR18TableHydrated(table){');
+  const hydrateEnd = html.indexOf('async function hydrateR18InitialTables(context){', hydrateStart);
+  const hydrate = html.slice(hydrateStart, hydrateEnd);
+  assert.match(hydrate, /await persistR18SnapshotBeforeCursor\(cache/);
+  assert.match(hydrate, /state\.hydrated\.push\(table\)/);
+  assert.match(hydrate, /saveR18TableSyncState\(state,context\)/);
+});
+
+test('teacher session isolation and bounded real logout remain intact', () => {
+  const start = html.indexOf('async function doLogout(){');
+  const end = html.indexOf('function closeR18AttendanceClassContext', start);
+  const logout = html.slice(start, end);
+  assert.ok(logout.indexOf('__r18AuthContextGeneration') < logout.indexOf('user=null'));
+  assert.ok(logout.indexOf('user=null') < logout.indexOf('authClient.signOut'));
+  assert.match(logout, /setTimeout\(function\(\)\{resolve\(\{__r18LogoutTimeout:true\}\);\},3500\)/);
+  assert.match(html, /function captureR18SyncContext\(\)/);
+  assert.match(html, /function isCurrentR18SyncContext\(context\)/);
+});

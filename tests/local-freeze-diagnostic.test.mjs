@@ -49,11 +49,11 @@ test('attendance pagination does not request an exact total count', () => {
 });
 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
-  assert.equal(metadata.version, '2026.12.26.104.33');
-  assert.equal(metadata.build, '20261226-local-diagnostic-queue-audit');
-  assert.ok(html.includes('release-version: 2026.12.26.104.33'));
-  assert.ok(html.includes('release-build: 20261226-local-diagnostic-queue-audit'));
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v117';/);
+  assert.equal(metadata.version, '2026.12.26.104.34');
+  assert.equal(metadata.build, '20261226-local-first-returning-cache');
+  assert.ok(html.includes('release-version: 2026.12.26.104.34'));
+  assert.ok(html.includes('release-build: 20261226-local-first-returning-cache'));
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v118';/);
 });
 
 test('dashboard bulk expansion is frame-batched and diagnostic download clicks do not bubble', () => {
@@ -91,87 +91,31 @@ test('standalone diagnostic exporter reads local reports without loading the app
   assert.doesNotMatch(exporter, /\bfetch\s*\(|sendBeacon|XMLHttpRequest/);
 });
 
-test('teacher logout forces a fresh assigned-class baseline before incremental sync', () => {
+test('teacher logout preserves the local baseline and the shared Delta gate avoids forced full reload', () => {
   const logoutStart = html.indexOf('async function doLogout(){');
   const logoutEnd = html.indexOf('function closeR18AttendanceClassContext', logoutStart);
   assert.ok(logoutStart >= 0 && logoutEnd > logoutStart);
   const logout = html.slice(logoutStart, logoutEnd);
-  assert.match(logout, /dastyar_teacher_baseline_required_v1/);
-  assert.match(logout, /tenantId:String\(currentSchoolTenantId\(\)\|\|'\'\)/);
-  assert.match(logout, /accountId:String\(user\.account_id\|\|user\.id\|\|user\.username\|\|'\'\)/);
+  assert.doesNotMatch(logout, /localStorage\.setItem\('dastyar_teacher_baseline_required_v1'/);
+  assert.doesNotMatch(logout, /localStorage\.removeItem\('dastyar_school_snapshot_v1'/);
   const syncStart = html.indexOf('<script id="dastyar-persistent-delta-sync-20261205">');
   const syncEnd = html.indexOf('</script>', syncStart);
   assert.ok(syncStart >= 0 && syncEnd > syncStart);
   const sync = html.slice(syncStart, syncEnd);
-  const forced = sync.indexOf('if(teacherBaselineRequired){');
+  assert.doesNotMatch(sync, /teacherBaselineRequired|teacherBaselineVerified/);
   const shortcut = sync.indexOf('if(cursorPresent&&hasLocal){');
-  assert.ok(forced >= 0 && shortcut > forced, 'teacher baseline must run before the cursor+snapshot Delta shortcut');
-  assert.match(sync.slice(forced, shortcut), /originalReload\.apply\(baselineThis,baselineArgs\)/);
-  assert.match(sync.slice(forced, shortcut), /__dastyarLastFullReloadAuthGeneration/);
-  assert.match(sync.slice(forced, shortcut), /__dastyarDeltaBaselineTablesSuccess===true/);
-  assert.match(sync.slice(forced, shortcut), /removeItem\('dastyar_teacher_baseline_required_v1'\)/);
+  assert.ok(shortcut >= 0);
+  assert.match(sync.slice(shortcut, shortcut + 1400), /hydrateR18InitialTables\(returningContext\)/);
+  assert.match(sync.slice(shortcut, shortcut + 1400), /await syncDelta\(\)/);
+  assert.doesNotMatch(html, /dastyar-local-first-teacher-hydration/);
 });
 
-test('teacher hydration is repeated after logout and re-login of the same username', async () => {
-  const start = html.indexOf('<script id="dastyar-local-first-teacher-hydration">');
-  const end = html.indexOf('</script>', start);
-  assert.ok(start >= 0 && end > start);
-  const source = html.slice(start + '<script id="dastyar-local-first-teacher-hydration">'.length, end);
-  let reloadCount = 0;
-  const context = {
-    window: {
-      __r18AuthContextGeneration: 1,
-      __dastyarLastFullReloadTenantId: '',
-      __dastyarLastFullReloadAuthGeneration: 0,
-      __dastyarDeltaBaselineTablesSuccess: false,
-      __dastyarAttendanceFetchWasRemote: false,
-      reloadAll: async function () {
-        reloadCount++;
-        context.window.__dastyarLastFullReloadTenantId = 'school-a';
-        context.window.__dastyarLastFullReloadAuthGeneration = context.window.__r18AuthContextGeneration;
-        context.window.__dastyarDeltaBaselineTablesSuccess = true;
-        context.window.__dastyarAttendanceFetchWasRemote = true;
-        return true;
-      }
-    },
-    user: { id: 'teacher-1', username: 'teacher-a', role: 'teacher', class_ids: ['class-1'] },
-    cache: { students: [], classes: [] },
-    currentSchoolTenantId: () => 'school-a'
-  };
-  vm.createContext(context);
-  vm.runInContext(source, context);
-  await context.window.reloadAll();
-  await context.window.reloadAll();
-  assert.equal(reloadCount, 1, 'a successful baseline may be reused within one authenticated session');
-  context.window.__r18AuthContextGeneration++;
-  await context.window.reloadAll();
-  assert.equal(reloadCount, 2, 'the same username must hydrate again in the new auth generation');
-});
-
-test('failed or skipped teacher hydration is never marked complete', async () => {
-  const start = html.indexOf('<script id="dastyar-local-first-teacher-hydration">');
-  const end = html.indexOf('</script>', start);
-  assert.ok(start >= 0 && end > start);
-  const source = html.slice(start + '<script id="dastyar-local-first-teacher-hydration">'.length, end);
-  let reloadCount = 0;
-  const context = {
-    window: {
-      __r18AuthContextGeneration: 7,
-      __dastyarLastFullReloadTenantId: 'school-a',
-      __dastyarLastFullReloadAuthGeneration: 6,
-      __dastyarDeltaBaselineTablesSuccess: true,
-      __dastyarAttendanceFetchWasRemote: true,
-      reloadAll: async function () { reloadCount++; return false; }
-    },
-    user: { id: 'teacher-1', username: 'teacher-a', role: 'teacher', class_ids: ['class-1'] },
-    cache: { students: [], classes: [] },
-    currentSchoolTenantId: () => 'school-a'
-  };
-  vm.createContext(context);
-  vm.runInContext(source, context);
-  await context.window.reloadAll();
-  await context.window.reloadAll();
-  assert.equal(reloadCount, 2, 'a skipped or stale reload must remain retryable');
+test('teacher cache reuse is governed by tenant, account, role, class scope, and auth generation', () => {
+  assert.match(html, /function captureR18SyncContext\(\)/);
+  assert.match(html, /function isCurrentR18SyncContext\(context\)/);
+  assert.match(html, /return \{user:activeUser,tenantId:tenantId,generation:generation,userId:userId,role:role,classIds:classIds,key:/);
+  assert.match(html, /if\(cursorPresent&&hasLocal\)[\s\S]*?var returningContext=captureR18SyncContext\(\)/);
+  assert.doesNotMatch(html, /dastyar-local-first-teacher-hydration/);
 });
 
 test('teacher login does not merge the same school snapshot twice', () => {
@@ -363,7 +307,7 @@ test('snapshot persistence fails closed when IndexedDB write or read-back fails'
 test('baseline cursor storage failure clears all success markers before retry', () => {
   const marker = 'if(!setCursor(0)){';
   const count = html.split(marker).length - 1;
-  assert.equal(count, 3, 'all baseline paths must fail closed when the initial cursor cannot be stored');
+  assert.equal(count, 2, 'both remaining baseline paths must fail closed when the initial cursor cannot be stored');
   const start = html.indexOf('if(!setCursor(0)){');
   const end = html.indexOf('throw new Error', start);
   const failure = html.slice(start, end);
