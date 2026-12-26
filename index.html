@@ -4868,12 +4868,19 @@ async function doLogin(loginAttemptId){
       }
       if(initialReloadResult===false)throw new Error('بارگذاری اطلاعات مدرسه کامل نشد؛ ورود به کلاس متوقف شد.');
       if(role==='teacher'){
-        const remoteBaselineVerified=window.__dastyarLastFullReloadServerSuccess===true&&
+        const teacherClassMetadataVerified=role==='teacher'&&initialReloadResult&&
+          initialReloadResult.teacherClassMetadataVerified===true&&
+          window.__dastyarTeacherClassMetadataVerified===true&&
+          String(window.__dastyarTeacherClassMetadataTenantId||'')===expectedTenantId&&
+          Number(window.__dastyarTeacherClassMetadataAuthGeneration||-1)===activeLoginAuthGeneration&&
+          String(window.__dastyarTeacherClassMetadataIds||'')===(Array.isArray(u.class_ids)?u.class_ids.map(function(id){return String(id).trim()}).filter(Boolean).sort().join(','):'')&&
+          Array.isArray(cache.classes);
+        const remoteBaselineVerified=teacherClassMetadataVerified||(window.__dastyarLastFullReloadServerSuccess===true&&
           String(window.__dastyarLastFullReloadTenantId||'')===expectedTenantId&&
           Number(window.__dastyarLastFullReloadAuthGeneration||-1)===activeLoginAuthGeneration&&
           window.__dastyarDeltaBaselineTablesSuccess===true&&
           window.__dastyarAttendanceFetchWasRemote===true&&
-          Array.isArray(cache.classes)&&Array.isArray(cache.students);
+          Array.isArray(cache.classes)&&Array.isArray(cache.students));
         let returningLocalDeltaVerified=false;
         if(initialReloadResult&&initialReloadResult.ok===true&&
           initialReloadResult.local===true&&initialReloadResult.delta===true&&
@@ -21877,8 +21884,9 @@ var r18ActualLogin=originalLogin;
 if(typeof r18ActualLogin==='function')window.doLogin=async function(){
  await loadLocalSnapshot();
  var result=await r18ActualLogin.apply(this,arguments);
- if(user&&user.role==='teacher'&&(!window.__dastyarTeacherClassMetadataVerified||!navigator.onLine||window.isOffline)){
-  try{await r18LoadTeacherClassMetadataOffline();}catch(e){}
+ if(user&&user.role==='teacher'){
+  try{if(!window.__dastyarTeacherClassMetadataVerified||!navigator.onLine||window.isOffline)await r18LoadTeacherClassMetadataOffline();}catch(e){}
+  try{r18FilterTeacherCacheToAssignedClasses();}catch(e){}
  }
  return result;
 };
