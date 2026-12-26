@@ -3914,7 +3914,8 @@ window.flushPendingAttendanceToServer=flushPendingAttendanceToServer;
 
 
 async function reloadAll(){
-  if(window.__dastyarFastNavigation)return Promise.resolve();
+  // Login baseline verification is mandatory; navigation paint throttling must never skip it.
+  if(window.__dastyarFastNavigation&&!window.__r18LoginBaselineInProgress)return Promise.resolve();
   var fullReloadTenantId=String(currentSchoolTenantId()||'');
   var fullReloadAuthGeneration=Number(window.__r18AuthContextGeneration||0);
   var fullReloadUser=user||null;
@@ -4799,14 +4800,19 @@ async function doLogin(loginAttemptId){
       window.__dastyarLastFullReloadAuthGeneration=0;
       window.__dastyarDeltaBaselineTablesSuccess=false;
       window.__dastyarAttendanceFetchWasRemote=false;
-      let initialReloadResult=await withTimeout(reloadAll(),30000,'مهلت دریافت اطلاعات مدرسه از سرور تمام شد.');
+      const runLoginBaselineReload=async function(timeoutMessage){
+        window.__r18LoginBaselineInProgress=role==='teacher';
+        try{return await withTimeout(reloadAll(),role==='teacher'?60000:30000,timeoutMessage);}
+        finally{window.__r18LoginBaselineInProgress=false;}
+      };
+      let initialReloadResult=await runLoginBaselineReload('مهلت دریافت اطلاعات مدرسه از سرور تمام شد.');
       if(!loginAttemptIsCurrent()||!loginContextStillCurrent())return false;
       // A previous transient Delta failure can leave a five-minute local circuit breaker.
       // The authenticated school-context RPC has just succeeded, so allow exactly one
       // fresh sync/baseline attempt for this login; a new failure re-opens the breaker.
       if(initialReloadResult&&initialReloadResult.circuitOpen===true&&typeof window.__dastyarResetDeltaCircuitAfterVerifiedLogin==='function'){
         window.__dastyarResetDeltaCircuitAfterVerifiedLogin();
-        initialReloadResult=await withTimeout(reloadAll(),30000,'مهلت تلاش مجدد برای دریافت اطلاعات مدرسه تمام شد.');
+        initialReloadResult=await runLoginBaselineReload('مهلت تلاش مجدد برای دریافت اطلاعات مدرسه تمام شد.');
         if(!loginAttemptIsCurrent()||!loginContextStillCurrent())return false;
       }
       if(initialReloadResult===false)throw new Error('بارگذاری اطلاعات مدرسه کامل نشد؛ ورود به کلاس متوقف شد.');
@@ -21331,6 +21337,21 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
      }
     }
    })();
+  }
+  if(window.__r18LoginBaselineInProgress){
+   try{
+    await withTimeout(baselinePromise,55000,'مهلت تکمیل نسخه اولیه اطلاعات مدرسه تمام شد.');
+   }catch(loginBaselineError){
+    console.warn('تکمیل نسخه اولیه برای ورود معلم انجام نشد؛ ورود متوقف شد.',loginBaselineError);
+    return {ok:false,local:true,baselineFailed:true};
+   }
+   var loginBaselineVerified=window.__dastyarLastFullReloadServerSuccess===true&&
+    String(window.__dastyarLastFullReloadTenantId||'')===String(currentSchoolTenantId()||'')&&
+    Number(window.__dastyarLastFullReloadAuthGeneration||-1)===Number(window.__r18AuthContextGeneration||0)&&
+    window.__dastyarDeltaBaselineTablesSuccess===true&&
+    window.__dastyarAttendanceFetchWasRemote===true&&
+    Array.isArray(cache.classes)&&Array.isArray(cache.students);
+   return loginBaselineVerified?{ok:true,local:true,baseline:true,snapshotVerified:true}:{ok:false,local:true,baselineFailed:true};
   }
   return {ok:true,local:true,baselinePending:true};
  }
