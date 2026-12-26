@@ -49,11 +49,11 @@ test('attendance pagination does not request an exact total count', () => {
 });
 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
-  assert.equal(metadata.version, '2026.12.26.104.37');
-  assert.equal(metadata.build, '20261226-teacher-login-await-baseline');
-  assert.ok(html.includes('release-version: 2026.12.26.104.37'));
-  assert.ok(html.includes('release-build: 20261226-teacher-login-await-baseline'));
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v121';/);
+  assert.equal(metadata.version, '2026.12.26.104.38');
+  assert.equal(metadata.build, '20261226-table-scoped-delta-throttle');
+  assert.ok(html.includes('release-version: 2026.12.26.104.38'));
+  assert.ok(html.includes('release-build: 20261226-table-scoped-delta-throttle'));
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v122';/);
 });
 
 test('dashboard bulk expansion is frame-batched and diagnostic download clicks do not bubble', () => {
@@ -262,7 +262,7 @@ test('table-scoped Delta and lazy hydration persist rows before saving their cur
   const end = html.indexOf('var originalPersist=', start);
   assert.ok(start >= 0 && end > start);
   const source = html.slice(start, end);
-  const deltaStart = source.indexOf('async function syncR18TableScopedDelta()');
+  const deltaStart = source.indexOf('async function syncR18TableScopedDelta(force)');
   const deltaEnd = source.indexOf('async function ensureR18TableHydrated', deltaStart);
   const delta = source.slice(deltaStart, deltaEnd);
   const apply = delta.indexOf('await applyDeltaPage(events,true,context)');
@@ -353,4 +353,24 @@ test('technical diagnostic report reads local snapshot, queues, sync cursors, br
   assert.doesNotMatch(source, /JSON\.stringify\(pending|events.*payload|authorization.*report/i);
   assert.doesNotMatch(source, /JSON\.stringify\(attendanceQueue|JSON\.stringify\(archivedDocuments|JSON\.stringify\(cachedDocuments/i);
   assert.match(source, /status=\['pending','queued','uploading','failed','deleting','deleted','synced'\]/, 'document queue details must be reduced to known status buckets');
+});
+test('secondary table Delta checks are throttled while the primary Delta feed always runs', () => {
+  assert.match(html, /var R18_TABLE_SYNC_MIN_INTERVAL_MS=60000/);
+  assert.match(html, /var R18_TABLE_SYNC_LAST_CHECK_KEY='dastyar_table_sync_last_check_v1'/);
+  const start = html.indexOf('async function syncR18TableScopedDelta(force){');
+  const end = html.indexOf('async function ensureR18TableHydrated(table){', start);
+  assert.ok(start >= 0 && end > start);
+  const scoped = html.slice(start, end);
+  assert.match(scoped, /r18TableSyncLastCheckAt\(\)/);
+  assert.match(scoped, /!force&&lastCheckAt>0&&Date\.now\(\)-lastCheckAt<R18_TABLE_SYNC_MIN_INTERVAL_MS/);
+  assert.match(scoped, /saveR18TableSyncState\(state,context\)/);
+  assert.match(scoped, /markR18TableSyncLastCheck\(context\)/);
+  const wrapperStart = html.indexOf('syncDelta=async function(){', end);
+  const wrapperEnd = html.indexOf('window.__dastyarDeltaSyncNow=syncDelta;', wrapperStart);
+  assert.ok(wrapperStart >= 0 && wrapperEnd > wrapperStart);
+  const wrapper = html.slice(wrapperStart, wrapperEnd);
+  assert.match(wrapper, /await syncR18TableScopedDelta\(false\)/);
+  assert.match(wrapper, /return r18LegacySyncDelta\.apply\(this,arguments\)/);
+  assert.match(html, /await syncR18TableScopedDelta\(true\)/);
+  assert.match(html, /teacherParentLinkPermissionPollTimer=window\.setInterval\(refreshTeacherParentLinkPermissionIfVisible,180000\)/);
 });

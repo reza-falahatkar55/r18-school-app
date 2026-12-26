@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261226-teacher-login-await-baseline -->
-<!-- release-version: 2026.12.26.104.37 -->
+<!-- release-build: 20261226-table-scoped-delta-throttle -->
+<!-- release-version: 2026.12.26.104.38 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.26.104.37</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.26.104.38</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -13990,8 +13990,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.26.104.37';
-    const CURRENT_BUILD = '20261226-teacher-login-await-baseline';
+    const CURRENT_VERSION = '2026.12.26.104.38';
+    const CURRENT_BUILD = '20261226-table-scoped-delta-throttle';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -17040,7 +17040,7 @@ function refreshTeacherParentLinkPermissionIfVisible(){
 window.startTeacherParentLinkPermissionPolling=function(){
   if(!user||user.role!=='teacher'||teacherParentLinkPermissionPollTimer)return;
   refreshTeacherParentLinkPermissionIfVisible();
-  teacherParentLinkPermissionPollTimer=window.setInterval(refreshTeacherParentLinkPermissionIfVisible,60000);
+  teacherParentLinkPermissionPollTimer=window.setInterval(refreshTeacherParentLinkPermissionIfVisible,180000);
 };
 window.stopTeacherParentLinkPermissionPolling=function(){
   if(teacherParentLinkPermissionPollTimer!==null){window.clearInterval(teacherParentLinkPermissionPollTimer);teacherParentLinkPermissionPollTimer=null;}
@@ -21000,10 +21000,26 @@ async function syncDelta(){
 var R18_TABLE_SCOPED_NAMES=['sa_scores','sa_competencies','sa_finance','sa_student_guidance'];
 var R18_TABLE_STATE_KEY='dastyar_table_sync_state_v1';
 var R18_TABLE_STATE_SCOPE_KEY='dastyar_table_sync_scope_v1';
+var R18_TABLE_SYNC_LAST_CHECK_KEY='dastyar_table_sync_last_check_v1';
+var R18_TABLE_SYNC_MIN_INTERVAL_MS=60000;
 var r18TableSyncPromise=null,r18TableSyncPromisesByContext=Object.create(null);
 function r18TableSyncScope(){
  var tenant='';try{tenant=String(currentSchoolTenantId()||'')}catch(e){}
  return [tenant,cursorScopeValue()].join('|');
+}
+function r18TableSyncLastCheckAt(){
+ try{
+  var saved=JSON.parse(localStorage.getItem(R18_TABLE_SYNC_LAST_CHECK_KEY)||'null');
+  return saved&&saved.scope===r18TableSyncScope()?Math.max(0,Number(saved.at)||0):0;
+ }catch(e){return 0}
+}
+function markR18TableSyncLastCheck(context){
+ if(context&&!isCurrentR18SyncContext(context))return false;
+ try{
+  var value={scope:r18TableSyncScope(),at:Date.now()};
+  localStorage.setItem(R18_TABLE_SYNC_LAST_CHECK_KEY,JSON.stringify(value));
+  return true;
+ }catch(e){return false}
 }
 function readR18TableSyncState(){
  try{
@@ -21055,7 +21071,7 @@ async function ensureR18TableWatermarks(context){
  if(!saveR18TableSyncState(state,context))throw new Error('ذخیره نقطه شروع جدول‌ها در حافظه محلی تأیید نشد');
  return state;
 }
-async function syncR18TableScopedDelta(){
+async function syncR18TableScopedDelta(force){
  if(!user||!sb||!navigator.onLine||window.isOffline||typeof sb.rpc!=='function')return false;
  var context=captureR18SyncContext();if(!context)return false;
  if(r18TableSyncPromisesByContext[context.key])return r18TableSyncPromisesByContext[context.key];
@@ -21064,6 +21080,8 @@ async function syncR18TableScopedDelta(){
   if(!state||!isCurrentR18SyncContext(context))return false;
   var active=state.hydrated.filter(function(table){return R18_TABLE_SCOPED_NAMES.indexOf(table)>=0});
   if(!active.length)return true;
+  var lastCheckAt=r18TableSyncLastCheckAt();
+  if(!force&&lastCheckAt>0&&Date.now()-lastCheckAt<R18_TABLE_SYNC_MIN_INTERVAL_MS)return true;
   var changed=false,allTables=Object.create(null),total=0;
   for(var page=0;page<40;page++){
    var cursors={};active.forEach(function(table){cursors[table]=Math.max(0,Number(state.cursors[table])||0)});
@@ -21090,7 +21108,9 @@ async function syncR18TableScopedDelta(){
   }
   if(!isCurrentR18SyncContext(context))return false;
   if(changed)await refreshDeltaUi({changed:true,tables:Object.keys(allTables),special:{},events:total,tableScoped:true},context);
-  return isCurrentR18SyncContext(context);
+  if(!isCurrentR18SyncContext(context))return false;
+  markR18TableSyncLastCheck(context);
+  return true;
  })().catch(function(error){
   if(!isCurrentR18SyncContext(context))return false;
   console.warn('همگام‌سازی مستقل جدول‌ها ناموفق بود؛ شماره‌های پیگیری حفظ شدند تا تلاش بعدی داده‌ای را جا نیاندازد.',error);
@@ -21171,7 +21191,7 @@ var r18LegacySyncDelta=syncDelta;
 // Keep each authenticated context's own in-flight guards; never make a new
 // account wait behind an obsolete account's network request.
 syncDelta=async function(){
- await syncR18TableScopedDelta();
+ await syncR18TableScopedDelta(false);
  return r18LegacySyncDelta.apply(this,arguments);
 };
 
@@ -21383,7 +21403,7 @@ function r18WrapLazyLoader(name,tables,after){
  var original=window[name];if(typeof original!=='function'||original.__r18LazyWrapped)return;
  var wrapped=async function(){
   var didHydrate=false;
-  try{for(var i=0;i<tables.length;i++){if(await ensureR18TableHydrated(tables[i]))didHydrate=true;}if(didHydrate)await syncR18TableScopedDelta();}catch(e){console.warn('بارگذاری تدریجی داده '+name+' ناموفق بود؛ نسخه محلی حفظ شد.',e)}
+  try{for(var i=0;i<tables.length;i++){if(await ensureR18TableHydrated(tables[i]))didHydrate=true;}if(didHydrate)await syncR18TableScopedDelta(true);}catch(e){console.warn('بارگذاری تدریجی داده '+name+' ناموفق بود؛ نسخه محلی حفظ شد.',e)}
   var result=await original.apply(this,arguments);
   if(typeof after==='function'){try{await after()}catch(e){}}
   return result;
@@ -22349,7 +22369,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  'use strict';
  if(window.__r18LocalFreezeDiagnosticInstalled)return;
  window.__r18LocalFreezeDiagnosticInstalled=true;
- var BUILD='20261226-teacher-login-await-baseline';
+ var BUILD='20261226-table-scoped-delta-throttle';
  var MAX_EVENTS=250;
  var schoolKey='unknown-school';
  try{
@@ -22402,7 +22422,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   var saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
   if(saved&&saved.build===BUILD&&Array.isArray(saved.events))events=saved.events.slice(-MAX_EVENTS);
  }catch(e){}
- record('diagnostic_started',{build:BUILD,version:'2026.12.26.104.37'},true);
+ record('diagnostic_started',{build:BUILD,version:'2026.12.26.104.38'},true);
  window.addEventListener('error',function(event){
   var err=event&&event.error;
   record('javascript_error',{message:clean(event&&event.message||err&&err.message),file:clean(event&&event.filename,240),line:Number(event&&event.lineno||0),column:Number(event&&event.colno||0),stack:clean(err&&err.stack,1600)},true);
@@ -22563,7 +22583,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   record('manual_report_export',{eventCount:events.length},true);
   try{
    var technicalSnapshot=await collectTechnicalSnapshot();
-   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.26.104.37',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
+   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.26.104.38',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
    var blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'});
    var url=URL.createObjectURL(blob),a=document.createElement('a');
    a.href=url;a.download='r18-diagnostic-'+schoolKey+'-'+Date.now()+'.json';
