@@ -23006,31 +23006,10 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  window.__r18RecordManagerSyncDiagnostic=function(type,detail){
   record(type,Object.assign({role:String(window.user&&window.user.role||'unknown')},detail||{}),true);
  };
- var tableDeltaOriginal=syncR18TableScopedDelta;
- if(typeof tableDeltaOriginal==='function'){
-  syncR18TableScopedDelta=async function(force){
-   var managerActive=!!(window.user&&(window.user.role==='admin'||window.user.role==='manager'));
-   var before=managerActive&&typeof r18TableSyncLastCheckAt==='function'?r18TableSyncLastCheckAt():0;
-   var result=await tableDeltaOriginal.apply(this,arguments);
-   if(managerActive)window.__r18RecordManagerSyncDiagnostic('manager_table_delta_check_completed',{ok:result===true,lastCheckBefore:before,lastCheckAfter:typeof r18TableSyncLastCheckAt==='function'?r18TableSyncLastCheckAt():0});
-   return result;
-  };
- }
- var managerSyncOriginal=syncDelta;
- if(typeof managerSyncOriginal==='function'){
-  syncDelta=async function(){
-   var managerActive=!!(window.user&&(window.user.role==='admin'||window.user.role==='manager'));
-   var before=managerActive&&typeof cursorValue==='function'?cursorValue():null;
-   var result=await managerSyncOriginal.apply(this,arguments);
-   if(managerActive){
-    var after=typeof cursorValue==='function'?cursorValue():null;
-    var state=null;try{state=JSON.parse(localStorage.getItem('dastyar_table_sync_state_v1')||'null')}catch(e){}
-    window.__r18RecordManagerSyncDiagnostic('manager_delta_check_completed',{ok:result===true,globalCursorBefore:before,globalCursorAfter:after,tableCursorCount:state&&state.cursors?Object.keys(state.cursors).length:0});
-   }
-   return result;
-  };
-  window.__dastyarDeltaSyncNow=syncDelta;
- }
+ // The diagnostic script is a separate IIFE. Core sync functions and their
+ // private helpers are intentionally not referenced from this scope. The
+ // application already exposes its supported sync entry point on window.
+
  try{
   var saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
   if(saved&&saved.build===BUILD&&Array.isArray(saved.events))events=saved.events.slice(-MAX_EVENTS);
