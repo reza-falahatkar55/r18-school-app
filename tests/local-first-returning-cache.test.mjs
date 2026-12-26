@@ -82,6 +82,6 @@ test('returning teacher login accepts only a verified local snapshot and tenant-
   assert.match(gate, /cursorScopeMatches\(\)/);
   assert.match(gate, /__dastyarDeltaSyncReady===true/);
   assert.match(gate, /classScopeComplete&&studentScopeComplete/);
-  assert.match(html, /if\\(!remoteBaselineVerified&&!returningLocalDeltaVerified\\)/);
+  assert.ok(html.includes('if(!remoteBaselineVerified&&!returningLocalDeltaVerified)'));
   assert.match(gate, /window\.__dastyarAttendanceFetchWasRemote===true/);
 });
