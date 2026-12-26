@@ -87,15 +87,36 @@ test('returning teacher login accepts only a verified local snapshot and tenant-
 });
 
 
+test('teacher login waits for the initial local-first baseline to finish and verify its snapshot', () => {
+  const wrapperStart = html.indexOf("if(typeof originalReload==='function')window.reloadAll=async function(){");
+  const wrapperEnd = html.indexOf('\nfunction r18WrapLazyLoader', wrapperStart);
+  assert.ok(wrapperStart >= 0 && wrapperEnd > wrapperStart);
+  const wrapper = html.slice(wrapperStart, wrapperEnd);
+  assert.match(wrapper, /if\(window\.__r18LoginBaselineInProgress\)/);
+  assert.match(wrapper, /await withTimeout\(baselinePromise,55000/);
+  assert.match(wrapper, /__dastyarLastFullReloadServerSuccess===true/);
+  assert.match(wrapper, /__dastyarDeltaBaselineTablesSuccess===true/);
+  assert.match(wrapper, /__dastyarAttendanceFetchWasRemote===true/);
+  assert.match(wrapper, /baselinePending:true/);
+  assert.match(html, /if\(window\.__dastyarFastNavigation&&!window\.__r18LoginBaselineInProgress\)return Promise\.resolve\(\)/);
+  const loginStart = html.indexOf('const runLoginBaselineReload=async function(timeoutMessage){');
+  const loginEnd = html.indexOf("if(initialReloadResult===false)throw new Error('بارگذاری اطلاعات مدرسه کامل نشد؛ ورود به کلاس متوقف شد.');", loginStart);
+  assert.ok(loginStart >= 0 && loginEnd > loginStart);
+  const loginGate = html.slice(loginStart, loginEnd);
+  assert.match(loginGate, /window\.__r18LoginBaselineInProgress=role==='teacher'/);
+  assert.match(loginGate, /role==='teacher'\?60000:30000/);
+  assert.match(loginGate, /finally\{window\.__r18LoginBaselineInProgress=false;\}/);
+});
+
 test('verified login retries once when the local Delta circuit breaker deferred hydration', () => {
   const circuitHelper = html.indexOf('window.__dastyarResetDeltaCircuitAfterVerifiedLogin=function(){');
   assert.ok(circuitHelper >= 0);
-  const loginStart = html.indexOf('let initialReloadResult=await withTimeout(reloadAll(),30000');
+  const loginStart = html.indexOf('const runLoginBaselineReload=async function(timeoutMessage){');
   const loginEnd = html.indexOf("if(initialReloadResult===false)throw new Error('بارگذاری اطلاعات مدرسه کامل نشد؛ ورود به کلاس متوقف شد.');", loginStart);
   assert.ok(loginStart >= 0 && loginEnd > loginStart);
   const loginGate = html.slice(loginStart, loginEnd);
   assert.match(loginGate, /initialReloadResult&&initialReloadResult\.circuitOpen===true/);
   assert.match(loginGate, /__dastyarResetDeltaCircuitAfterVerifiedLogin\(\)/);
-  assert.match(loginGate, /initialReloadResult=await withTimeout\(reloadAll\(\),30000/);
+  assert.match(loginGate, /initialReloadResult=await runLoginBaselineReload\(/);
   assert.match(loginGate, /loginAttemptIsCurrent\(\).*loginContextStillCurrent\(\)/s);
 });
