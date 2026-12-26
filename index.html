@@ -21531,6 +21531,19 @@ function r18SelectedTeacherClassId(){
  if(!classId&&typeof myClasses==='function'){var classes=myClasses();if(classes.length)classId=String(classes[0].id);}
  return classId;
 }
+async function r18LoadExistingTeacherClassSnapshots(){
+ if(!user||user.role!=='teacher')return 0;
+ var classes=typeof myClasses==='function'?myClasses():[],loaded=0;
+ var context=captureR18SyncContext();if(!context)return 0;
+ for(var i=0;i<classes.length;i++){
+  var classId=String(classes[i]&&classes[i].id||''),state=classId&&r18GetTeacherClassState(classId);
+  if(!state||state.baselineComplete!==true)continue;
+  var classContext=r18TeacherClassContext(classId);
+  if(!classContext||!r18TeacherClassContextIsCurrent(classContext))continue;
+  try{if(await r18LoadTeacherClassSnapshot(classId,classContext))loaded++;}catch(e){console.warn('بازیابی snapshot محلی این کلاس به نوبت بعد موکول شد.',e);}
+ }
+ return loaded;
+}
 async function r18PrepareTeacherClassMetadata(){
  if(!user||user.role!=='teacher'||!sb||!navigator.onLine||window.isOffline)return false;
  var context=captureR18SyncContext();if(!context)return false;
@@ -21556,6 +21569,7 @@ async function r18PrepareTeacherClassMetadata(){
  window.__dastyarTeacherClassMetadataIds=ids.join(',');
  window.__dastyarDeltaBaselinePending=false;
  window.__dastyarDeltaSyncReady=true;
+ await r18LoadExistingTeacherClassSnapshots();
  return true;
 }
 async function r18LoadTeacherClassMetadataOffline(){
@@ -21568,6 +21582,7 @@ async function r18LoadTeacherClassMetadataOffline(){
  var rows=payload.classes.filter(function(row){return row&&allowed.has(String(row.id));});
  if(rows.length!==allowed.size)return false;
  cache.classes=rows;cache.users=[user];r18FilterTeacherCacheToAssignedClasses();
+ await r18LoadExistingTeacherClassSnapshots();
  return true;
 }
 async function r18TeacherReloadAll(){
@@ -21872,7 +21887,8 @@ syncDelta=async function(){
   for(var i=0;i<classes.length;i++){
    var classId=String(classes[i]&&classes[i].id||'');
    var state=r18GetTeacherClassState(classId);
-   if(state&&state.baselineComplete===true){
+   var classContext=classId&&r18TeacherClassContext(classId);
+   if(state&&state.baselineComplete===true&&classContext&&r18TeacherClassLoadedInMemory[classContext.key]){
     var result=await r18SyncTeacherClassDelta(classId);
     if(result===false)ok=false;
    }
