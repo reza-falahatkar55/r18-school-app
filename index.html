@@ -21318,9 +21318,17 @@ function r18ReplaceTeacherClassRows(key,incoming,classId,studentIds){
   if(row.class_id!=null)return String(row.class_id)===String(classId);
   return row.student_id!=null&&studentIds.has(String(row.student_id));
  };
+ var previousById=new Map(current.filter(function(row){return row&&row.id!=null;}).map(function(row){return [String(row.id),row];}));
  var pending=current.filter(function(row){return scoped(row)&&r18TeacherRowPending(row);});
  var keep=current.filter(function(row){return !scoped(row)||r18TeacherRowPending(row);});
- cache[key]=dedupeById(keep.concat(Array.isArray(incoming)?incoming:[],pending));
+ var merged=dedupeById(keep.concat(Array.isArray(incoming)?incoming:[],pending));
+ if(key==='documents')merged.forEach(function(row){
+  var previous=row&&row.id!=null?previousById.get(String(row.id)):null;
+  if(previous&&row&&!row.local_archive_data_url&&previous.local_archive_data_url)row.local_archive_data_url=previous.local_archive_data_url;
+  if(previous&&row&&previous.pending_upload&&!row.pending_upload)row.pending_upload=true;
+  if(previous&&row&&previous.sync_status==='pending_upload'&&!row.sync_status)row.sync_status='pending_upload';
+ });
+ cache[key]=merged;
 }
 function r18MergeTeacherClassSnapshot(classId,data){
  data=data&&typeof data==='object'?data:{};
