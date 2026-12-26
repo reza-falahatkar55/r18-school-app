@@ -21306,7 +21306,8 @@ function r18TeacherClassSnapshotData(classId){
   discipline:byClass('discipline'),
   finance:byClass('finance'),
   student_guidance:byClass('student_guidance'),
-  documents:byClass('documents')
+  documents:byClass('documents'),
+  parent_contacts:(Array.isArray(cache.parent_contacts)?cache.parent_contacts:[]).filter(function(row){return row&&row.student_id!=null&&studentIds.has(String(row.student_id));})
  };
 }
 function r18TeacherRowPending(row){return !!(row&&(row._offline||row._savedAt||row._local_import||row.local_only_import||row.pending_upload));}
@@ -21330,6 +21331,7 @@ function r18MergeTeacherClassSnapshot(classId,data){
  ['attendance','scores','competencies','activities','evaluations','discipline','finance','student_guidance','documents'].forEach(function(key){
   r18ReplaceTeacherClassRows(key,data[key]||[],classId,studentIds);
  });
+ if(Array.isArray(data.parent_contacts))r18ReplaceTeacherClassRows('parent_contacts',data.parent_contacts,classId,studentIds);
  if(user&&user.role==='teacher')r18FilterTeacherCacheToAssignedClasses();
 }
 async function r18PersistTeacherClassSnapshot(classId,context,verify){
@@ -21410,6 +21412,8 @@ async function r18TeacherClassBaseline(classId,context){
  if(!r18TeacherClassContextIsCurrent(context))return false;
  var data={students:students,attendance:results[0],activities:results[1],evaluations:results[2],discipline:results[3],documents:results[4],scores:results[5],competencies:results[6],finance:results[7],student_guidance:results[8]};
  r18MergeTeacherClassSnapshot(classId,data);
+ try{if(typeof applyQaTombstones==='function')cache.activities=applyQaTombstones(cache.activities||[]);}catch(e){}
+ try{if(typeof applyLocalImportTombstones==='function')applyLocalImportTombstones();}catch(e){}
  await r18PersistTeacherClassSnapshot(classId,context,true);
  if(!r18TeacherClassContextIsCurrent(context))return false;
  var state={version:1,baselineComplete:true,cursor:startCursor};
@@ -21826,9 +21830,8 @@ var r18PreviousEnsureTableHydrated=ensureR18TableHydrated;
 ensureR18TableHydrated=async function(table){
  if(user&&user.role==='teacher'){
   var classId=r18SelectedTeacherClassId();if(!classId)return false;
-  var state=r18GetTeacherClassState(classId);
-  if(state&&state.baselineComplete===true)return false;
-  return await r18EnsureTeacherClassHydrated(classId);
+  await r18EnsureTeacherClassHydrated(classId);
+  return false;
  }
  return r18PreviousEnsureTableHydrated.apply(this,arguments);
 };
