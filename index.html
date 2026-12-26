@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261226-local-first-returning-cache -->
-<!-- release-version: 2026.12.26.104.34 -->
+<!-- release-build: 20261226-returning-teacher-login-delta-gate -->
+<!-- release-version: 2026.12.26.104.35 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.26.104.34</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.26.104.35</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -4803,13 +4803,36 @@ async function doLogin(loginAttemptId){
       if(!loginAttemptIsCurrent()||!loginContextStillCurrent())return false;
       if(initialReloadResult===false)throw new Error('بارگذاری اطلاعات مدرسه کامل نشد؛ ورود به کلاس متوقف شد.');
       if(role==='teacher'){
-        const baselineVerified=window.__dastyarLastFullReloadServerSuccess===true&&
+        const remoteBaselineVerified=window.__dastyarLastFullReloadServerSuccess===true&&
           String(window.__dastyarLastFullReloadTenantId||'')===expectedTenantId&&
           Number(window.__dastyarLastFullReloadAuthGeneration||-1)===activeLoginAuthGeneration&&
           window.__dastyarDeltaBaselineTablesSuccess===true&&
           window.__dastyarAttendanceFetchWasRemote===true&&
           Array.isArray(cache.classes)&&Array.isArray(cache.students);
-        if(!baselineVerified)throw new Error('اتصال برقرار شد، اما دریافت کامل کلاس و اطلاعات دانش‌آموزان تأیید نشد. برای جلوگیری از ورود به کلاس ناقص، دوباره تلاش کنید.');
+        let returningLocalDeltaVerified=false;
+        if(initialReloadResult&&initialReloadResult.ok===true&&
+          initialReloadResult.local===true&&initialReloadResult.delta===true&&
+          initialReloadResult.snapshotVerified===true&&
+          String(initialReloadResult.tenantId||'')===expectedTenantId&&
+          Number(initialReloadResult.authGeneration||-1)===activeLoginAuthGeneration&&
+          String(initialReloadResult.userId||'')===String(u.account_id||u.id||u.username||'')&&
+          initialReloadResult.role==='teacher'&&
+          String(initialReloadResult.classIds||'')===(Array.isArray(u.class_ids)?u.class_ids.map(function(id){return String(id).trim()}).filter(Boolean).sort().join(','):'')&&
+          cursorScopeMatches()&&window.__dastyarDeltaSyncReady===true){
+          const visibleTeacherClasses=typeof myClasses==='function'?myClasses():[];
+          const visibleTeacherClassIds=visibleTeacherClasses.map(function(row){return row&&row.id!=null?String(row.id).trim():''}).filter(Boolean);
+          const expectedTeacherClassIds=Array.isArray(u.class_ids)?u.class_ids.map(function(id){return String(id).trim()}).filter(Boolean):[];
+          const allowedTeacherClassIds=expectedTeacherClassIds.length?expectedTeacherClassIds:visibleTeacherClassIds;
+          const classScopeComplete=visibleTeacherClassIds.length>0&&
+            allowedTeacherClassIds.length>0&&
+            allowedTeacherClassIds.every(function(id){return visibleTeacherClassIds.includes(id)});
+          const studentScopeComplete=Array.isArray(cache.students)&&cache.students.every(function(row){
+            return !!row&&row.class_id!=null&&allowedTeacherClassIds.includes(String(row.class_id).trim());
+          });
+          returningLocalDeltaVerified=Array.isArray(cache.classes)&&Array.isArray(cache.students)&&
+            classScopeComplete&&studentScopeComplete;
+        }
+        if(!remoteBaselineVerified&&!returningLocalDeltaVerified)throw new Error('اتصال برقرار شد، اما دریافت کامل کلاس و اطلاعات دانش‌آموزان تأیید نشد. برای جلوگیری از ورود به کلاس ناقص، دوباره تلاش کنید.');
       }
       initialServerDataReady=true;
       setLoginConnectionStatus('اتصال به سرور تأیید شد؛ اطلاعات لازم دریافت شد. در حال ورود...', 'success');
@@ -13953,8 +13976,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.26.104.34';
-    const CURRENT_BUILD = '20261226-local-first-returning-cache';
+    const CURRENT_VERSION = '2026.12.26.104.35';
+    const CURRENT_BUILD = '20261226-returning-teacher-login-delta-gate';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -21264,7 +21287,7 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
   catch(hydrationError){console.warn('تکمیل جدول‌های محلیِ هنوز بارگذاری‌نشده به نوبت بعد موکول شد؛ داده قبلی حفظ شد.',hydrationError);}
   if(!isCurrentR18SyncContext(returningContext))return {ok:false,stale:true};
   var ok=await syncDelta();
-  if(ok)return {ok:true,delta:true,syncedAt:window.__dastyarLastDeltaSyncAt||0};
+  if(ok)return {ok:true,delta:true,local:true,snapshotVerified:!!(snapshotLoaded&&snapshotValid&&cursorScopeMatches()),tenantId:returningContext.tenantId,authGeneration:returningContext.generation,userId:returningContext.userId,role:returningContext.role,classIds:returningContext.classIds,syncedAt:window.__dastyarLastDeltaSyncAt||0};
   if(user&&user.role==='teacher')window.__dastyarTeacherHydratedUser='';
   // شکست Delta هرگز مجوز بازخوانی کامل همه جدول‌ها نیست؛ snapshot محلی معتبر می‌ماند.
   return {ok:false,local:true,deltaDeferred:true,circuitOpen:true};
@@ -22296,7 +22319,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  'use strict';
  if(window.__r18LocalFreezeDiagnosticInstalled)return;
  window.__r18LocalFreezeDiagnosticInstalled=true;
- var BUILD='20261226-local-first-returning-cache';
+ var BUILD='20261226-returning-teacher-login-delta-gate';
  var MAX_EVENTS=250;
  var schoolKey='unknown-school';
  try{
@@ -22349,7 +22372,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   var saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
   if(saved&&saved.build===BUILD&&Array.isArray(saved.events))events=saved.events.slice(-MAX_EVENTS);
  }catch(e){}
- record('diagnostic_started',{build:BUILD,version:'2026.12.26.104.34'},true);
+ record('diagnostic_started',{build:BUILD,version:'2026.12.26.104.35'},true);
  window.addEventListener('error',function(event){
   var err=event&&event.error;
   record('javascript_error',{message:clean(event&&event.message||err&&err.message),file:clean(event&&event.filename,240),line:Number(event&&event.lineno||0),column:Number(event&&event.colno||0),stack:clean(err&&err.stack,1600)},true);
@@ -22510,7 +22533,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   record('manual_report_export',{eventCount:events.length},true);
   try{
    var technicalSnapshot=await collectTechnicalSnapshot();
-   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.26.104.34',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
+   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.26.104.35',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
    var blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'});
    var url=URL.createObjectURL(blob),a=document.createElement('a');
    a.href=url;a.download='r18-diagnostic-'+schoolKey+'-'+Date.now()+'.json';
