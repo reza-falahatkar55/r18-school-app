@@ -262,7 +262,7 @@ test('table-scoped Delta and lazy hydration persist rows before saving their cur
   const end = html.indexOf('var originalPersist=', start);
   assert.ok(start >= 0 && end > start);
   const source = html.slice(start, end);
-  const deltaStart = source.indexOf('async function syncR18TableScopedDelta()');
+  const deltaStart = source.indexOf('async function syncR18TableScopedDelta(force)');
   const deltaEnd = source.indexOf('async function ensureR18TableHydrated', deltaStart);
   const delta = source.slice(deltaStart, deltaEnd);
   const apply = delta.indexOf('await applyDeltaPage(events,true,context)');
