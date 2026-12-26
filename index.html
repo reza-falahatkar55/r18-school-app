@@ -22409,7 +22409,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   var saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
   if(saved&&saved.build===BUILD&&Array.isArray(saved.events))events=saved.events.slice(-MAX_EVENTS);
  }catch(e){}
- record('diagnostic_started',{build:BUILD,version:'2026.12.20.104.29'},true);
+ record('diagnostic_started',{build:BUILD,version:'2026.12.26.104.32'},true);
  window.addEventListener('error',function(event){
   var err=event&&event.error;
   record('javascript_error',{message:clean(event&&event.message||err&&err.message),file:clean(event&&event.filename,240),line:Number(event&&event.lineno||0),column:Number(event&&event.colno||0),stack:clean(err&&err.stack,1600)},true);
@@ -22468,12 +22468,12 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
    }
    if(snap&&typeof snap==='object'){
     report.snapshot.available=true;
-    report.snapshot.savedAt=snap.savedAt?new Date(Number(snap.savedAt)).toISOString():null;
+    var snapshotTime=Number(snap.savedAt);if(Number.isFinite(snapshotTime)&&snapshotTime>0)report.snapshot.savedAt=new Date(snapshotTime).toISOString();else if(typeof snap.savedAt==='string'&&Number.isFinite(Date.parse(snap.savedAt)))report.snapshot.savedAt=new Date(snap.savedAt).toISOString();
     ['users','classes','students','attendance','scores','competencies','activities','evaluations','discipline','finance','documents','parent_contacts','student_guidance'].forEach(function(key){
      if(Array.isArray(snap[key]))report.snapshot.rowCounts[key]=snap[key].length;
     });
    }
-  }catch(error){report.snapshot.readError=clean(error&&error.message||error,240);}
+  }catch(error){report.snapshot.readStatus='unavailable';}
   try{
    if(window.DastyarOffline&&typeof window.DastyarOffline.pending==='function'){
     var pending=await window.DastyarOffline.pending();
@@ -22488,16 +22488,16 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
      if(oldest)report.queues.oldestPendingAgeMs=Math.max(0,Date.now()-oldest);
     }
    }
-  }catch(error){report.queues.main.readError=clean(error&&error.message||error,240);}
+  }catch(error){report.queues.main.readStatus='unavailable';}
   try{
    if(window.DastyarOffline&&typeof window.DastyarOffline.pendingDocuments==='function'){
     var docs=await window.DastyarOffline.pendingDocuments();
     if(Array.isArray(docs)){
      report.queues.documents.count=docs.length;
-     docs.forEach(function(item){var status=String(item&&item.status||item&&item.state||'unknown').slice(0,40);report.queues.documents.byStatus[status]=(report.queues.documents.byStatus[status]||0)+1;});
+     docs.forEach(function(item){var rawStatus=String(item&&item.status||item&&item.state||'').toLowerCase();var status=['pending','queued','uploading','failed','deleting','deleted','synced'].indexOf(rawStatus)>=0?rawStatus:'other';report.queues.documents.byStatus[status]=(report.queues.documents.byStatus[status]||0)+1;});
     }
    }
-  }catch(error){report.queues.documents.readError=clean(error&&error.message||error,240);}
+  }catch(error){report.queues.documents.readStatus='unavailable';}
   try{
    report.sync.globalCursorPresent=!!localStorage.getItem('dastyar_sync_cursor_v1');
    report.sync.globalCursorScopePresent=!!localStorage.getItem('dastyar_sync_cursor_scope_v1');
@@ -22509,7 +22509,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
     report.sync.tableCursorCount=tableState.cursors&&typeof tableState.cursors==='object'?Object.keys(tableState.cursors).length:0;
    }
    if(typeof window.__dastyarIsDeltaCircuitOpen==='function')report.sync.circuitOpen=!!window.__dastyarIsDeltaCircuitOpen();
-  }catch(error){report.sync.readError=clean(error&&error.message||error,240);}
+  }catch(error){report.sync.readStatus='unavailable';}
   try{
    var backend=window.DASTYAR_CONFIG&&window.DASTYAR_CONFIG.backend&&window.DASTYAR_CONFIG.backend.supabaseUrl;
    var origin=backend?new URL(backend).origin:'';
@@ -22527,7 +22527,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
     report.network.totalDurationMs+=Number(entry.duration||0);
    });
    report.network.totalDurationMs=Math.round(report.network.totalDurationMs);
-  }catch(error){report.network.readError=clean(error&&error.message||error,240);}
+  }catch(error){report.network.readStatus='unavailable';}
   try{
    if(navigator.storage&&typeof navigator.storage.estimate==='function'){
     var estimate=await navigator.storage.estimate();
@@ -22535,7 +22535,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
     report.browserStorage.usageBytes=Number.isFinite(estimate.usage)?estimate.usage:null;
     report.browserStorage.quotaBytes=Number.isFinite(estimate.quota)?estimate.quota:null;
    }
-  }catch(error){report.browserStorage.readError=clean(error&&error.message||error,240);}
+  }catch(error){report.browserStorage.readStatus='unavailable';}
   try{report.activeRole=String(window.user&&window.user.role||'unknown').slice(0,30);}catch(e){report.activeRole='unknown';}
   return report;
  }
