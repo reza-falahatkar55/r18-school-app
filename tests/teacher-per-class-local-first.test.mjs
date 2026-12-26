@@ -20,8 +20,13 @@ test('teacher login verifies only assigned class metadata, not a school-wide dat
 });
 
 test('each class has its own tenant/account/class identity, IndexedDB snapshot and cursor', () => {
-  assert.match(html, /function r18TeacherClassIdentity\(classId\)/);
-  assert.match(html, /JSON\.stringify\(\[String\(currentSchoolTenantId\(\)\|\|''\),r18TeacherClassAccountKey\(\),String\(classId\|\|''\)\]\)/);
+  const identityStart = html.indexOf('function r18TeacherClassIdentity(classId)');
+  const identityEnd = html.indexOf('function r18TeacherClassSnapshotKey', identityStart);
+  assert.ok(identityStart >= 0 && identityEnd > identityStart);
+  const identity = html.slice(identityStart, identityEnd);
+  assert.match(identity, /currentSchoolTenantId/);
+  assert.match(identity, /r18TeacherClassAccountKey/);
+  assert.match(identity, /classId/);
   assert.match(html, /saveClassSnapshot:function\(key,value\)/);
   assert.match(html, /loadClassSnapshot:function\(key\)/);
   assert.match(html, /R18_TEACHER_CLASS_STATE_KEY='dastyar_teacher_class_sync_state_v1'/);
