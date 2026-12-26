@@ -21474,7 +21474,7 @@ async function r18SyncTeacherClassDelta(classId){
    var maxSeq=events.reduce(function(max,event){return Math.max(max,Number(event.seq)||0);},cursor);
    if(maxSeq<=cursor)throw new Error('cursor کلاس جلو نرفت؛ صفحه برای تلاش بعدی حفظ شد');
    cursor=maxSeq;
-   state=Object.assign({},state,{cursor:cursor,previousCursor:previousCursor,updatedAt:Date.now()});
+   state=Object.assign({},state,{cursor:cursor,updatedAt:Date.now()});
    if(!r18SaveTeacherClassState(classId,state,context))throw new Error('ذخیره cursor کلاس تأیید نشد؛ تغییرات برای تلاش بعدی قابل تکرار می‌مانند');
    pages++;
    if(typeof window.__r18RecordTeacherSyncDiagnostic==='function')window.__r18RecordTeacherSyncDiagnostic('teacher_class_delta_page_committed',classId,{events:events.length,cursorBefore:previousCursor,cursorAfter:cursor,cursorAdvanced:cursor>previousCursor,cursorValid:true});
@@ -23136,7 +23136,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
      var classRef=classRefFor(classId),identity=JSON.stringify([tenant,account,classId]);
      var state=byClass[identity]||null;
      var snapshotKey=[tenant,account,classId].map(encodeURIComponent).join('|');
-     var item={classRef:classRef,baselineComplete:!!(state&&state.baselineComplete===true),cursorValid:!!(state&&Number.isFinite(Number(state.cursor))&&Number(state.cursor)>=0),cursorPresent:!!(state&&state.cursor!=null),stateUpdatedAt:state&&Number(state.updatedAt)>0?new Date(Number(state.updatedAt)).toISOString():null,snapshotAvailable:false,snapshotIdentityValid:false,snapshotReadBackVerified:false,snapshotDataComplete:false,localRowCounts:{},serverBaselineRead:null,deltaLastCheck:null,deltaLastCommit:null};
+     var item={classRef:classRef,baselineComplete:!!(state&&state.baselineComplete===true),cursorValid:!!(state&&state.cursor!=null&&Number.isFinite(Number(state.cursor))&&Number(state.cursor)>=0),cursorPresent:!!(state&&state.cursor!=null),stateUpdatedAt:state&&Number(state.updatedAt)>0?new Date(Number(state.updatedAt)).toISOString():null,snapshotAvailable:false,snapshotIdentityValid:false,snapshotReadBackVerified:false,snapshotDataComplete:false,localRowCounts:{},serverBaselineRead:null,deltaLastCheck:null,deltaLastCommit:null};
      try{
       var payload=await window.DastyarOffline.loadClassSnapshot(snapshotKey);
       if(payload&&typeof payload==='object'){
@@ -23154,7 +23154,8 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
      var deltaCheck=latestEvent('teacher_class_delta_check_completed',classRef);
      var deltaCommit=latestEvent('teacher_class_delta_page_committed',classRef);
      item.serverBaselineRead=baselineEvent?{observed:true,at:baselineEvent.at,tableRowCounts:baselineEvent.detail.tableRowCounts||{}}:{observed:false,status:'not_observed_since_diagnostic_build'};
-     item.snapshotReadBackVerified=!!verifiedEvent;
+     item.snapshotReadBackVerified=verifiedEvent?true:null;
+     item.snapshotReadBackStatus=verifiedEvent?'verified':'not_observed_since_diagnostic_build';
      if(verifiedEvent)item.snapshotReadBackAt=verifiedEvent.at;
      item.deltaLastCheck=deltaCheck?{at:deltaCheck.at,events:Number(deltaCheck.detail.events)||0,pages:Number(deltaCheck.detail.pages)||0,status:deltaCheck.detail.ok===true?'success':'failed'}:null;
      item.deltaLastCommit=deltaCommit?{at:deltaCommit.at,events:Number(deltaCommit.detail.events)||0,cursorAdvanced:!!deltaCommit.detail.cursorAdvanced}:null;
