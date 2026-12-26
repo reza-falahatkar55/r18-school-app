@@ -1,9 +1,9 @@
 {
-  "version": "2026.12.27.104.44",
-  "build": "20261227-readable-health-report-scope-fix",
+  "version": "2026.12.27.104.43",
+  "build": "20261227-manager-readable-health-report-v2",
   "url": "https://reza-falahatkar55.github.io/r18-school-app/",
   "name": "دستیار مدرسه و معلم",
-  "updatedAt": "2026-12-26T21:52:59.254Z",
+  "updatedAt": "2026-12-27T18:00:00.000Z",
   "schoolId": "r18-master-shared",
   "deploymentMode": "shared",
   "changes": [
