@@ -16110,39 +16110,7 @@ if(typeof oldGo==='function'){
 <!-- نسخه 2026.10.28.54: حفظ فایل‌های ارسالی و ابزار ویرایش مستقل؛ حذف فایل فقط با اقدام دستی کاربر انجام می‌شود. -->
 
 
-<script id="dastyar-local-first-teacher-hydration">
-(function(){
-'use strict';
-// Hydration belongs to one authenticated session, not merely to a username.
-// Logout/login increments the auth generation, so the same teacher must hydrate again.
-var __dastyarTeacherHydratedContext='';
-var originalReload=window.reloadAll;
-if(typeof originalReload==='function')window.reloadAll=async function(){
-  var activeUser=user||null;
-  var tenantId='';
-  try{tenantId=String(typeof currentSchoolTenantId==='function'?currentSchoolTenantId()||'':'');}catch(e){}
-  var generation=Number(window.__r18AuthContextGeneration||0);
-  var classIds=activeUser&&Array.isArray(activeUser.class_ids)?activeUser.class_ids.map(String).sort().join(','):'';
-  var contextKey=activeUser&&activeUser.role==='teacher'
-    ?[tenantId,String(activeUser.id||activeUser.username||''),String(activeUser.username||''),generation,classIds].join('|')
-    :'';
-  if(contextKey&&contextKey===__dastyarTeacherHydratedContext)return;
-  var result=await originalReload.apply(this,arguments);
-  // Only mark hydration complete when reloadAll recorded a successful server
-  // baseline for this exact tenant and authenticated generation. A skipped,
-  // stale, or failed reload must remain eligible for a real retry.
-  if(contextKey&&result!==false&&
-     String(window.__dastyarLastFullReloadTenantId||'')===tenantId&&
-     Number(window.__dastyarLastFullReloadAuthGeneration||-1)===generation&&
-     window.__dastyarDeltaBaselineTablesSuccess===true&&
-     window.__dastyarAttendanceFetchWasRemote===true&&
-     Array.isArray(cache.students)&&Array.isArray(cache.classes)){
-    __dastyarTeacherHydratedContext=contextKey;
-  }
-  return result;
-};
-})();
-</script>
+<!-- Legacy per-auth-generation full teacher hydration wrapper removed; the shared Local-First/Delta gate now owns safe cache reuse. -->
 
 
 <div id="doc-word-editor-modal" style="position:fixed;inset:0;z-index:100050;background:rgba(15,23,42,.8);display:none;align-items:center;justify-content:center;padding:12px">
