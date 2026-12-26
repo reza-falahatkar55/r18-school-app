@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261226-table-scoped-delta-throttle -->
-<!-- release-version: 2026.12.26.104.38 -->
+<!-- release-build: 20261226-teacher-class-cache-boundary -->
+<!-- release-version: 2026.12.26.104.39 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.26.104.38</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.26.104.39</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -3604,6 +3604,47 @@ async function collectOfflineOnlyStudents(serverList){
 }
 
 // دریافت کامل سوابق حضور و غیاب با صفحه‌بندی؛ سقف پیش‌فرض REST نباید سوابق کلاس‌ها را پنهان کند.
+/* Teacher local-cache boundary: RLS cannot protect a device snapshot already containing another role's rows. */
+function r18TeacherAllowedClassIdSet(activeUser){
+  activeUser=activeUser||user||window.user||null;
+  var ids=Array.isArray(activeUser&&activeUser.class_ids)?activeUser.class_ids.map(function(id){return String(id).trim();}).filter(Boolean):[];
+  if(!ids.length&&activeUser&&activeUser.role==='teacher'){
+    try{ids=(typeof myClasses==='function'?myClasses():[]).map(function(row){return row&&row.id!=null?String(row.id).trim():'';}).filter(Boolean);}catch(e){}
+  }
+  return new Set(ids);
+}
+function r18FilterTeacherCacheToAssignedClasses(){
+  var activeUser=user||window.user||null;
+  if(!activeUser||activeUser.role!=='teacher'||typeof cache!=='object'||!cache)return true;
+  var allowed=r18TeacherAllowedClassIdSet(activeUser);
+  if(!allowed.size){
+    cache.classes=[];cache.students=[];
+    Object.keys(cache).forEach(function(key){if(Array.isArray(cache[key]))cache[key]=[];});
+    cache.customStudentSpecs={};
+    return false;
+  }
+  cache.classes=(Array.isArray(cache.classes)?cache.classes:[]).filter(function(row){return row&&row.id!=null&&allowed.has(String(row.id).trim());});
+  cache.students=(Array.isArray(cache.students)?cache.students:[]).filter(function(row){return row&&row.class_id!=null&&allowed.has(String(row.class_id).trim());});
+  var studentIds=new Set(cache.students.map(function(row){return String(row.id);}));
+  var ownId=String(activeUser.id||''),ownUsername=String(activeUser.username||'').toLowerCase();
+  cache.users=(Array.isArray(cache.users)?cache.users:[]).filter(function(row){return row&&(String(row.id||'')===ownId||String(row.username||'').toLowerCase()===ownUsername);});
+  if(!cache.users.some(function(row){return row&&String(row.id||'')===ownId;}))cache.users.push(activeUser);
+  Object.keys(cache).forEach(function(key){
+    if(!Array.isArray(cache[key])||key==='users'||key==='classes'||key==='students')return;
+    cache[key]=cache[key].filter(function(row){
+      if(!row||typeof row!=='object')return false;
+      if(row.class_id!=null&&!allowed.has(String(row.class_id).trim()))return false;
+      if(row.student_id!=null&&!studentIds.has(String(row.student_id)))return false;
+      if(['documents','attendance','activities','evaluations','discipline','finance','student_guidance','achievements','weekly_schedules','homework_tasks','homework_feedback','class_homework','class_homework_feedback'].indexOf(key)>=0&&row.class_id==null)return false;
+      if(['scores','competencies','parent_contacts'].indexOf(key)>=0&&row.student_id==null)return false;
+      return true;
+    });
+  });
+  if(cache.customStudentSpecs&&typeof cache.customStudentSpecs==='object'){
+    var scopedSpecs={};Object.keys(cache.customStudentSpecs).forEach(function(id){if(studentIds.has(String(id)))scopedSpecs[id]=cache.customStudentSpecs[id];});cache.customStudentSpecs=scopedSpecs;
+  }
+  return true;
+}
 async function fetchAllAttendanceRows(classIds){
   window.__dastyarAttendanceFetchWasRemote=false;
   if(Array.isArray(classIds)&&classIds.length===0){return {data:null,error:{message:'Teacher class scope is unavailable; baseline must wait for a valid class assignment.'}};}
@@ -3624,6 +3665,11 @@ async function fetchAllAttendanceRows(classIds){
         const snap=JSON.parse(localStorage.getItem('dastyar_school_snapshot_v1')||'null');
         if(snap&&Array.isArray(snap.attendance)) rows=snap.attendance;
       }catch(e){}
+    }
+    if(user&&user.role==='teacher'){
+      var allowedTeacherAttendanceClasses=r18TeacherAllowedClassIdSet(user);
+      if(!allowedTeacherAttendanceClasses.size)return {data:null,error:{message:'فهرست کلاس‌های مجاز معلم برای بازیابی محلی مشخص نیست.'}};
+      rows=(Array.isArray(rows)?rows:[]).filter(function(row){return row&&row.class_id!=null&&allowedTeacherAttendanceClasses.has(String(row.class_id).trim());});
     }
     if(Array.isArray(rows)&&rows.length){
       return {data:rows,error:null,offline:true,cached:true};
@@ -4015,6 +4061,7 @@ async function reloadAll(){
   cache.activities=applyQaTombstones(cache.activities);
   try{ mergeLocalSchoolCacheIntoMemory(); }catch(e){ try{ mergePendingAttendanceIntoCache(); }catch(e2){} }
   try{mergeLocalImportedRows(previous);}catch(e){}
+  if(teacherScope)r18FilterTeacherCacheToAssignedClasses();
   try{ if(navigator.onLine){ if(!fullReloadContextIsCurrent())return false; await flushPendingAttendanceToServer(); if(!fullReloadContextIsCurrent())return false; try{ if(typeof refreshSyncStatusPanel==='function') refreshSyncStatusPanel(); }catch(e){} } }catch(e){ console.warn('همگام‌سازی حضور و غیاب در بارگذاری مجدد کامل نشد؛ صف محلی حفظ می‌شود.',e); }
   if(!fullReloadContextIsCurrent())return false;
   try{ if(typeof applyStudentPhotosFromLocal==='function') applyStudentPhotosFromLocal(); }catch(e){}
@@ -13990,8 +14037,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.26.104.38';
-    const CURRENT_BUILD = '20261226-table-scoped-delta-throttle';
+    const CURRENT_VERSION = '2026.12.26.104.39';
+    const CURRENT_BUILD = '20261226-teacher-class-cache-boundary';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -20720,6 +20767,7 @@ async function loadLocalSnapshot(){
  if(snap.customStudentSpecs&&typeof snap.customStudentSpecs==='object')cache.customStudentSpecs=snap.customStudentSpecs;
  try{if(typeof mergeLocalSchoolCacheIntoMemory==='function')mergeLocalSchoolCacheIntoMemory()}catch(e){}
  try{if(typeof applyQaTombstones==='function')cache.activities=applyQaTombstones(cache.activities||[])}catch(e){}
+ if(user&&user.role==='teacher')r18FilterTeacherCacheToAssignedClasses();
  snapshotLoaded=true;snapshotValid=true;
  try{if(typeof refreshDash==='function'&&window.user)refreshDash()}catch(e){}
  return true;
@@ -20869,6 +20917,7 @@ async function applyDeltaPage(events,includeTableScoped,context){
  });
  await Promise.all(work);
  if(context&&!isCurrentR18SyncContext(context))throw new Error('Delta result belongs to an expired teacher session');
+ if(user&&user.role==='teacher')r18FilterTeacherCacheToAssignedClasses();
  return {changed:changed,special:special,tables:Object.keys(grouped)};
 }
 var deltaUiTimer=null;
@@ -22369,7 +22418,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  'use strict';
  if(window.__r18LocalFreezeDiagnosticInstalled)return;
  window.__r18LocalFreezeDiagnosticInstalled=true;
- var BUILD='20261226-table-scoped-delta-throttle';
+ var BUILD='20261226-teacher-class-cache-boundary';
  var MAX_EVENTS=250;
  var schoolKey='unknown-school';
  try{
@@ -22422,7 +22471,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   var saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
   if(saved&&saved.build===BUILD&&Array.isArray(saved.events))events=saved.events.slice(-MAX_EVENTS);
  }catch(e){}
- record('diagnostic_started',{build:BUILD,version:'2026.12.26.104.38'},true);
+ record('diagnostic_started',{build:BUILD,version:'2026.12.26.104.39'},true);
  window.addEventListener('error',function(event){
   var err=event&&event.error;
   record('javascript_error',{message:clean(event&&event.message||err&&err.message),file:clean(event&&event.filename,240),line:Number(event&&event.lineno||0),column:Number(event&&event.colno||0),stack:clean(err&&err.stack,1600)},true);
@@ -22583,7 +22632,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   record('manual_report_export',{eventCount:events.length},true);
   try{
    var technicalSnapshot=await collectTechnicalSnapshot();
-   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.26.104.38',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
+   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.26.104.39',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
    var blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'});
    var url=URL.createObjectURL(blob),a=document.createElement('a');
    a.href=url;a.download='r18-diagnostic-'+schoolKey+'-'+Date.now()+'.json';
