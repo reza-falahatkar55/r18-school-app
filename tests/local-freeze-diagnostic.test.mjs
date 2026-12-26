@@ -49,11 +49,11 @@ test('attendance pagination does not request an exact total count', () => {
 });
 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
-  assert.equal(metadata.version, '2026.12.26.104.35');
-  assert.equal(metadata.build, '20261226-returning-teacher-login-delta-gate');
-  assert.ok(html.includes('release-version: 2026.12.26.104.35'));
-  assert.ok(html.includes('release-build: 20261226-returning-teacher-login-delta-gate'));
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v119';/);
+  assert.equal(metadata.version, '2026.12.26.104.36');
+  assert.equal(metadata.build, '20261226-teacher-login-delta-circuit-retry');
+  assert.ok(html.includes('release-version: 2026.12.26.104.36'));
+  assert.ok(html.includes('release-build: 20261226-teacher-login-delta-circuit-retry'));
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v120';/);
 });
 
 test('dashboard bulk expansion is frame-batched and diagnostic download clicks do not bubble', () => {
@@ -207,7 +207,7 @@ test('login screen checks server reachability and does not expose an online teac
   const loginEnd = html.indexOf('function renderTeacherAdminList(){', loginStart);
   assert.ok(loginStart >= 0 && loginEnd > loginStart);
   const login = html.slice(loginStart, loginEnd);
-  const gate = login.indexOf('const initialReloadResult=await withTimeout(reloadAll(),30000');
+  const gate = login.indexOf('let initialReloadResult=await withTimeout(reloadAll(),30000');
   const reveal = login.indexOf("if(loginEl) loginEl.classList.add('hidden')");
   assert.ok(gate >= 0 && reveal > gate, 'server baseline must finish before the login screen is hidden');
   assert.match(login, /if\(!context\)throw new Error/);
