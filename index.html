@@ -21888,6 +21888,7 @@ var r18TeacherStudentListHydrating=false;
 if(typeof r18OriginalRenderStudents==='function')window.renderStudents=function(){
  var rendered=r18OriginalRenderStudents.apply(this,arguments);
  if(user&&user.role==='teacher'&&!r18TeacherStudentListHydrating){
+  var renderStudentArgs=arguments;
   r18TeacherStudentListHydrating=true;
   var initiatingUser=user,initiatingTenant=String(currentSchoolTenantId()||'');
   Promise.resolve().then(async function(){
@@ -21898,7 +21899,7 @@ if(typeof r18OriginalRenderStudents==='function')window.renderStudents=function(
    }
    if(user===initiatingUser&&String(currentSchoolTenantId()||'')===initiatingTenant){
     var active=document.querySelector('.page.on');
-    if(active&&String(active.id||'')==='page-students')r18OriginalRenderStudents.apply(window,arguments);
+    if(active&&String(active.id||'')==='page-students')r18OriginalRenderStudents.apply(window,renderStudentArgs);
    }
   }).catch(function(error){console.warn('تکمیل فهرست محلی دانش‌آموزان به نوبت بعد موکول شد.',error);})
    .finally(function(){r18TeacherStudentListHydrating=false;});
