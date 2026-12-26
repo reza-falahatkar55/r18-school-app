@@ -66,22 +66,22 @@ test('teacher session isolation and bounded real logout remain intact', () => {
 
 test('returning teacher login accepts only a verified local snapshot and tenant-bound Delta result', () => {
   const wrapperStart = html.indexOf("if(typeof originalReload==='function')window.reloadAll=async function(){");
-  const wrapperEnd = html.indexOf('\\nfunction r18WrapLazyLoader', wrapperStart);
+  const wrapperEnd = html.indexOf('\nfunction r18WrapLazyLoader', wrapperStart);
   const wrapper = html.slice(wrapperStart, wrapperEnd);
-  assert.match(wrapper, /snapshotVerified:!!\\(snapshotLoaded&&snapshotValid&&cursorScopeMatches\\(\\)\\)/);
-  assert.match(wrapper, /tenantId:returningContext\\.tenantId/);
-  assert.match(wrapper, /authGeneration:returningContext\\.generation/);
-  assert.match(wrapper, /if\\(ok\\)return \\{ok:true,delta:true,local:true/);
+  assert.match(wrapper, /snapshotVerified:!!\(snapshotLoaded&&snapshotValid&&cursorScopeMatches\(\)\)/);
+  assert.match(wrapper, /tenantId:returningContext\.tenantId/);
+  assert.match(wrapper, /authGeneration:returningContext\.generation/);
+  assert.match(wrapper, /if\(ok\)return \{ok:true,delta:true,local:true/);
   const gateStart = html.indexOf('const remoteBaselineVerified=');
   const gateEnd = html.indexOf('if(!remoteBaselineVerified&&!returningLocalDeltaVerified)', gateStart);
   assert.ok(gateStart >= 0 && gateEnd > gateStart);
   const gate = html.slice(gateStart, gateEnd);
-  assert.match(gate, /initialReloadResult\\.snapshotVerified===true/);
-  assert.match(gate, /initialReloadResult\\.tenantId/);
-  assert.match(gate, /initialReloadResult\\.authGeneration/);
-  assert.match(gate, /cursorScopeMatches\\(\\)/);
+  assert.match(gate, /initialReloadResult\.snapshotVerified===true/);
+  assert.match(gate, /initialReloadResult\.tenantId/);
+  assert.match(gate, /initialReloadResult\.authGeneration/);
+  assert.match(gate, /cursorScopeMatches\(\)/);
   assert.match(gate, /__dastyarDeltaSyncReady===true/);
   assert.match(gate, /classScopeComplete&&studentScopeComplete/);
-  assert.match(gate, /remoteBaselineVerified\\|\\|!returningLocalDeltaVerified/);
-  assert.match(gate, /window\\.__dastyarAttendanceFetchWasRemote===true/);
+  assert.match(gate, /remoteBaselineVerified\|\|!returningLocalDeltaVerified/);
+  assert.match(gate, /window\.__dastyarAttendanceFetchWasRemote===true/);
 });
