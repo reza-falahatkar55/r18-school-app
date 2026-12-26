@@ -47,7 +47,7 @@ test('manager report exposes local baseline, cursor scope, table hydration, and 
   const source = html.slice(start, end);
   for (const token of ['managerSync', 'dastyar_table_sync_state_v1', 'dastyar_manager_backup_manifest_v1',
     'manager_baseline_server_reads', 'manager_snapshot_readback_verified',
-    'manager_cursor_committed', 'manager_delta_check_completed']) {
+    'manager_cursor_committed', 'manager_delta_check_completed', 'manager_table_delta_check_completed']) {
     assert.ok(source.includes(token), 'missing manager diagnostic: ' + token);
   }
   assert.match(source, /globalCursorScopeMatches/);
