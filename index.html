@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261227-sync-health-report-v1 -->
-<!-- release-version: 2026.12.27.104.42 -->
+<!-- release-build: 20261227-manager-readable-health-report-v2 -->
+<!-- release-version: 2026.12.27.104.43 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.27.104.42</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.27.104.43</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -2212,6 +2212,15 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
  <button type="button" class="btn btn-o btn-sm" onclick="document.getElementById('dastyar-manager-restore-file').click()">♻️ بازیابی از فایل پشتیبان</button>
  <input id="dastyar-manager-restore-file" type="file" accept=".json,application/json" style="display:none" onchange="dastyarImportFullBackup(this)">
  <div id="dastyar-manager-backup-status" role="status" style="font-size:.78rem;line-height:1.8;margin-top:9px;color:#334155">فایل پشتیبان شامل اطلاعات حساس دانش‌آموزان و سوابق مدرسه است؛ رمزهای ورود و توکن‌های محرمانه حذف می‌شوند. فقط در محل امن نگهداری کنید.</div>
+ <hr style="border:0;border-top:1px solid #dbeafe;margin:14px 0">
+ <div class="ct">🔎 گزارش فنی حافظه و همگام‌سازی</div>
+ <p class="meta" style="line-height:1.8">گزارش فقط‌خواندنی برای مدیر و معلم؛ وضعیت دریافت اولیه، Snapshot محلی، جدول‌ها، cursorها، Delta، صف آفلاین، فایل‌ها، خطاها و اندازه‌گیری‌های شبکه‌ای قابل دسترس را نشان می‌دهد. تهیه گزارش هیچ درخواست سروری اجرا نمی‌کند و اطلاعات دانش‌آموزان را نمایش نمی‌دهد.</p>
+ <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:8px">
+  <button type="button" class="btn btn-p btn-sm" id="r18-sync-health-report-button" onclick="if(window.__r18BuildReadableHealthReport)window.__r18BuildReadableHealthReport();else alert('گزارش‌گیر آماده نیست؛ صفحه را تازه‌سازی کنید.')">📋 تهیه گزارش خواندنی</button>
+  <button type="button" class="btn btn-o btn-sm" id="r18-sync-health-report-copy" disabled onclick="if(window.__r18CopyReadableHealthReport)window.__r18CopyReadableHealthReport()">کپی گزارش</button>
+ </div>
+ <textarea id="r18-sync-health-report-output" readonly rows="18" dir="rtl" aria-label="گزارش فنی خواندنی" style="display:none;width:100%;box-sizing:border-box;margin-top:10px;padding:12px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#172033;font:12px/2 Tahoma,Arial,sans-serif;white-space:pre-wrap;resize:vertical"></textarea>
+ <div class="meta" style="margin-top:7px">گزارش روی همین گوشی ساخته می‌شود؛ برای بررسی، متن را کپی و در گفتگو ارسال کنید. مقادیر نامشخص به‌عنوان نامشخص گزارش می‌شوند.</div>
 </div>
 <div class="wel">
 <div class="wel-topline">
@@ -2833,12 +2842,6 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 </div>
 </div>
 <div class="page" id="page-evaluation">
-<div class="card no-print" id="r18-sync-health-report-card" style="border:1px solid #93c5fd;background:#f8fbff;margin-bottom:12px">
- <div class="ct">🧪 سلامت همگام‌سازی و ذخیره‌سازی محلی</div>
- <p class="meta" style="line-height:1.8">گزارش فقط‌خواندنی از دریافت اطلاعات هر کلاس، سلامت Snapshot در IndexedDB، اعتبار cursor مستقل و اجرای همگام‌سازی افزایشی. گزارش روی همین دستگاه ساخته می‌شود و به سرور ارسال نمی‌شود.</p>
- <button type="button" class="btn btn-p btn-sm" id="r18-sync-health-report-button" onclick="if(window.__r18ExportLocalDiagnostic)window.__r18ExportLocalDiagnostic();else alert('گزارش‌گیر هنوز آماده نشده است؛ صفحه را یک‌بار تازه‌سازی کنید.')">⬇️ دریافت گزارش سلامت همگام‌سازی</button>
- <div class="meta" style="margin-top:7px">در گزارش، شناسه و نام دانش‌آموزان و محتوای رکوردها درج نمی‌شود؛ فقط وضعیت و تعداد ردیف‌ها ثبت می‌شود.</div>
-</div>
 <div class="card no-print" id="assessment-overview-card" style="border:1px solid #c7d2fe;background:linear-gradient(135deg,#f8faff,#f0fdfa);margin-bottom:12px">
  <div class="ct">📊 نمای کلی ارزشیابی و پیشرفت کلاس</div>
  <p class="meta" style="line-height:1.8">خلاصه‌ای از شواهد ثبت‌شده و همگام‌شده همین ماه؛ این آمار از اطلاعات موجود برنامه ساخته می‌شود و جایگزین قضاوت و تأیید معلم نیست.</p>
@@ -14054,8 +14057,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.27.104.42';
-    const CURRENT_BUILD = '20261227-sync-health-report-v1';
+    const CURRENT_VERSION = '2026.12.27.104.43';
+    const CURRENT_BUILD = '20261227-manager-readable-health-report-v2';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -21727,6 +21730,8 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
  if(user&&user.role==='teacher')r18FilterTeacherCacheToAssignedClasses();
  try{await ensureR18TableWatermarks()}catch(watermarkError){if(window.__dastyarOpenDeltaCircuit)window.__dastyarOpenDeltaCircuit();console.warn('Table-scoped sync watermark unavailable; full baseline was not started.',watermarkError);return {ok:false,local:hasLocal,tableWatermarkDeferred:true};}
  var cursorPresent=localStorage.getItem(CURSOR_KEY)!==null&&cursorScopeMatches();
+ var managerSyncActive=!!(user&&(user.role==='admin'||user.role==='manager'));
+ if(managerSyncActive&&!cursorPresent&&typeof window.__r18RecordManagerSyncDiagnostic==='function')window.__r18RecordManagerSyncDiagnostic('manager_baseline_started',{localSnapshotAvailable:hasLocal});
  // Older releases wrote a marker that forced a full teacher download after logout.
  // It is obsolete: a valid tenant/account/class-scoped snapshot plus cursor is reusable.
  // Remove only this legacy marker; never clear the snapshot, cursors, or pending queues.
@@ -21759,6 +21764,10 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
    baselinePromise=(async function(){
     try{
      var baseline=await originalReload.apply(window,arguments);
+     if(managerSyncActive&&window.__dastyarDeltaBaselineTablesSuccess===true&&window.__dastyarAttendanceFetchWasRemote===true&&typeof window.__r18RecordManagerSyncDiagnostic==='function'){
+      window.__r18RecordManagerSyncDiagnostic('manager_baseline_server_reads',{tableRowCounts:{users:(cache.users||[]).length,classes:(cache.classes||[]).length,students:(cache.students||[]).length,attendance:(cache.attendance||[]).length,activities:(cache.activities||[]).length,evaluations:(cache.evaluations||[]).length,discipline:(cache.discipline||[]).length}});
+      window.__r18RecordManagerSyncDiagnostic('manager_snapshot_readback_verified',{verified:true});
+     }
      if(window.__dastyarDeltaBaselineTablesSuccess===true&&window.__dastyarAttendanceFetchWasRemote===true){
       if(!setCursor(0)){
     window.__dastyarLastFullReloadServerSuccess=false;
@@ -21768,6 +21777,7 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
     window.__dastyarDeltaBaselineTablesSuccess=false;
     throw new Error('ذخیره cursor اولیه در حافظه محلی تأیید نشد');
    }
+      if(managerSyncActive&&typeof window.__r18RecordManagerSyncDiagnostic==='function')window.__r18RecordManagerSyncDiagnostic('manager_cursor_committed',{cursorValid:true,cursor:cursorValue()});
       if(typeof originalDocsRefresh==='function')await originalDocsRefresh();
       window.__dastyarDeltaBaselinePending=false;
       try{await hydrateR18InitialTables(captureR18SyncContext());}
@@ -21807,6 +21817,10 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
  var full;
  try{full=await originalReload.apply(this,arguments);}
  finally{window.__dastyarDeltaBaselinePending=false;}
+ if(managerSyncActive&&window.__dastyarDeltaBaselineTablesSuccess===true&&window.__dastyarAttendanceFetchWasRemote===true&&typeof window.__r18RecordManagerSyncDiagnostic==='function'){
+  window.__r18RecordManagerSyncDiagnostic('manager_baseline_server_reads',{tableRowCounts:{users:(cache.users||[]).length,classes:(cache.classes||[]).length,students:(cache.students||[]).length,attendance:(cache.attendance||[]).length,activities:(cache.activities||[]).length,evaluations:(cache.evaluations||[]).length,discipline:(cache.discipline||[]).length}});
+  window.__r18RecordManagerSyncDiagnostic('manager_snapshot_readback_verified',{verified:true});
+ }
  if(window.__dastyarDeltaBaselineTablesSuccess===true&&window.__dastyarAttendanceFetchWasRemote===true){
   if(!setCursor(0)){
     window.__dastyarLastFullReloadServerSuccess=false;
@@ -21816,6 +21830,7 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
     window.__dastyarDeltaBaselineTablesSuccess=false;
     throw new Error('ذخیره cursor اولیه در حافظه محلی تأیید نشد');
    }
+  if(managerSyncActive&&typeof window.__r18RecordManagerSyncDiagnostic==='function')window.__r18RecordManagerSyncDiagnostic('manager_cursor_committed',{cursorValid:true,cursor:cursorValue()});
   if(typeof originalDocsRefresh==='function')await originalDocsRefresh();
   window.__dastyarDeltaBaselinePending=false;
   try{await hydrateR18InitialTables(captureR18SyncContext());}
@@ -22922,7 +22937,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  'use strict';
  if(window.__r18LocalFreezeDiagnosticInstalled)return;
  window.__r18LocalFreezeDiagnosticInstalled=true;
- var BUILD='20261227-sync-health-report-v1';
+ var BUILD='20261227-manager-readable-health-report-v2';
  var MAX_EVENTS=250;
  var schoolKey='unknown-school';
  try{
@@ -22988,11 +23003,39 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   var safe=Object.assign({classRef:classRefFor(classId)},detail||{});
   record(type,safe,true);
  };
+ window.__r18RecordManagerSyncDiagnostic=function(type,detail){
+  record(type,Object.assign({role:String(window.user&&window.user.role||'unknown')},detail||{}),true);
+ };
+ var tableDeltaOriginal=syncR18TableScopedDelta;
+ if(typeof tableDeltaOriginal==='function'){
+  syncR18TableScopedDelta=async function(force){
+   var managerActive=!!(window.user&&(window.user.role==='admin'||window.user.role==='manager'));
+   var before=managerActive&&typeof r18TableSyncLastCheckAt==='function'?r18TableSyncLastCheckAt():0;
+   var result=await tableDeltaOriginal.apply(this,arguments);
+   if(managerActive)window.__r18RecordManagerSyncDiagnostic('manager_table_delta_check_completed',{ok:result===true,lastCheckBefore:before,lastCheckAfter:typeof r18TableSyncLastCheckAt==='function'?r18TableSyncLastCheckAt():0});
+   return result;
+  };
+ }
+ var managerSyncOriginal=syncDelta;
+ if(typeof managerSyncOriginal==='function'){
+  syncDelta=async function(){
+   var managerActive=!!(window.user&&(window.user.role==='admin'||window.user.role==='manager'));
+   var before=managerActive&&typeof cursorValue==='function'?cursorValue():null;
+   var result=await managerSyncOriginal.apply(this,arguments);
+   if(managerActive){
+    var after=typeof cursorValue==='function'?cursorValue():null;
+    var state=null;try{state=JSON.parse(localStorage.getItem('dastyar_table_sync_state_v1')||'null')}catch(e){}
+    window.__r18RecordManagerSyncDiagnostic('manager_delta_check_completed',{ok:result===true,globalCursorBefore:before,globalCursorAfter:after,tableCursorCount:state&&state.cursors?Object.keys(state.cursors).length:0});
+   }
+   return result;
+  };
+  window.__dastyarDeltaSyncNow=syncDelta;
+ }
  try{
   var saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
   if(saved&&saved.build===BUILD&&Array.isArray(saved.events))events=saved.events.slice(-MAX_EVENTS);
  }catch(e){}
- record('diagnostic_started',{build:BUILD,version:'2026.12.27.104.42'},true);
+ record('diagnostic_started',{build:BUILD,version:'2026.12.27.104.43'},true);
  window.addEventListener('error',function(event){
   var err=event&&event.error;
   record('javascript_error',{message:clean(event&&event.message||err&&err.message),file:clean(event&&event.filename,240),line:Number(event&&event.lineno||0),column:Number(event&&event.colno||0),stack:clean(err&&err.stack,1600)},true);
@@ -23043,7 +23086,8 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
    queues:{main:{count:0,byTableAndMethod:{}},attendance:{count:0,oldestPendingAgeMs:null,readStatus:'not_checked'},documents:{count:0,byStatus:{},archivePendingUploads:0,cachePendingUploads:0,deleteQueueCount:0},oldestPendingAgeMs:null,retryAttemptDetailsAvailable:false},
    network:{measurement:'PerformanceResourceTiming',supabaseResourceEntries:0,byCategory:{rest:0,rpc:0,auth:0,storage:0,other:0},transferBytesKnown:0,transferBytesKnownEntries:0,transferBytesZeroOrUnavailableEntries:0,encodedBodyBytesKnown:0,encodedBodyBytesKnownEntries:0,totalDurationMs:0,httpMethodAvailable:false,limitations:'این اعداد ورودی‌های Performance Resource Timing هستند، نه شمار قطعی درخواست‌های شبکه؛ روش HTTP و اندازه بدنه درخواست از این API قابل استخراج نیست. مقدار صفر بایت ممکن است ناشی از کش یا محدودیت دسترسی مرورگر باشد.'},
    browserStorage:{estimateAvailable:false,usageBytes:null,quotaBytes:null},
-   teacherClasses:{available:false,role:'unknown',count:0,classes:[],readOnly:true,limitations:'ردیابی اجرای baseline و Delta فقط از زمان نصب این نسخه ثبت می‌شود؛ وجود snapshot قدیمی به‌تنهایی اثبات نمی‌کند در نسخه قبلی کدام درخواست سروری اجرا شده است.'}
+   teacherClasses:{available:false,role:'unknown',count:0,classes:[],readOnly:true,limitations:'ردیابی اجرای baseline و Delta فقط از زمان نصب این نسخه ثبت می‌شود؛ وجود snapshot قدیمی به‌تنهایی اثبات نمی‌کند در نسخه قبلی کدام درخواست سروری اجرا شده است.'},
+   managerSync:{applicable:false,snapshotAvailable:false,coreSnapshotComplete:null,globalCursorScopeMatches:false,globalCursorValid:false,globalCursorValue:null,hydratedTables:[],tableCursorCount:0,tableStateScopeMatches:false,baselineEvidence:null,snapshotReadBackEvidence:null,cursorEvidence:null,deltaEvidence:null,tableDeltaEvidence:null,baselineTableRowCounts:null,backupArchiveComplete:null,backupArchiveAt:null}
   };
   try{
    var snap=window.DastyarOffline&&typeof window.DastyarOffline.loadSnapshot==='function'?await window.DastyarOffline.loadSnapshot():null;
@@ -23118,7 +23162,42 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
     report.sync.tableCursorCount=tableState.cursors&&typeof tableState.cursors==='object'?Object.keys(tableState.cursors).length:0;
    }
    if(typeof window.__dastyarIsDeltaCircuitOpen==='function')report.sync.circuitOpen=!!window.__dastyarIsDeltaCircuitOpen();
+   report.sync.globalCursorScopeMatches=typeof cursorScopeMatches==='function'?cursorScopeMatches():false;
+   report.sync.globalCursorValue=report.sync.globalCursorScopeMatches?Number(localStorage.getItem('dastyar_sync_cursor_v1'))||0:null;
   }catch(error){report.sync.readStatus='unavailable';}
+  try{
+   var managerRole=String(window.user&&window.user.role||'unknown');
+   if(managerRole==='admin'||managerRole==='manager'){
+    var ms=report.managerSync;ms.applicable=true;
+    ms.globalCursorScopeMatches=typeof cursorScopeMatches==='function'?cursorScopeMatches():false;
+    ms.globalCursorValue=ms.globalCursorScopeMatches?Number(localStorage.getItem('dastyar_sync_cursor_v1'))||0:null;
+    ms.globalCursorValid=ms.globalCursorScopeMatches&&ms.globalCursorValue!==null&&Number.isFinite(ms.globalCursorValue)&&ms.globalCursorValue>=0;
+    ms.snapshotAvailable=!!(report.snapshot&&report.snapshot.available);
+    var required=['users','classes','students','attendance','activities','evaluations','discipline'];
+    ms.coreSnapshotComplete=required.every(function(key){return Array.isArray(snap&&snap[key]);});
+    var state=JSON.parse(localStorage.getItem('dastyar_table_sync_state_v1')||'null');
+    var expectedScope=typeof r18TableSyncScope==='function'?r18TableSyncScope():'';
+    ms.tableStateScopeMatches=!!(expectedScope&&localStorage.getItem('dastyar_table_sync_scope_v1')===expectedScope);
+    if(ms.tableStateScopeMatches&&state&&typeof state==='object'){
+     ms.hydratedTables=Array.isArray(state.hydrated)?state.hydrated.map(function(x){return String(x);}):[];
+     ms.tableCursorCount=state.cursors&&typeof state.cursors==='object'?Object.keys(state.cursors).length:0;
+    }
+    var manifest=JSON.parse(localStorage.getItem('dastyar_manager_backup_manifest_v1')||'null');
+    ms.backupArchiveComplete=manifest&&typeof manifest.complete==='boolean'?manifest.complete:null;
+    ms.backupArchiveAt=manifest&&Number(manifest.completedAt)>0?new Date(Number(manifest.completedAt)).toISOString():null;
+    var baseEvent=latestEvent('manager_baseline_server_reads');
+    var verifyEvent=latestEvent('manager_snapshot_readback_verified');
+    var cursorEvent=latestEvent('manager_cursor_committed');
+    var deltaEvent=latestEvent('manager_delta_check_completed');
+    var tableDeltaEvent=latestEvent('manager_table_delta_check_completed');
+    ms.baselineEvidence=baseEvent?('مشاهده شد در '+baseEvent.at):null;
+    ms.snapshotReadBackEvidence=verifyEvent?('تأیید شد در '+verifyEvent.at):null;
+    ms.cursorEvidence=cursorEvent?('ثبت شد در '+cursorEvent.at):null;
+    ms.deltaEvidence=deltaEvent?((deltaEvent.detail&&deltaEvent.detail.ok===true?'موفق':'ناموفق')+' در '+deltaEvent.at):null;
+    ms.tableDeltaEvidence=tableDeltaEvent?((tableDeltaEvent.detail&&tableDeltaEvent.detail.ok===true?'موفق':'ناموفق')+' در '+tableDeltaEvent.at):null;
+    ms.baselineTableRowCounts=baseEvent&&baseEvent.detail?baseEvent.detail.tableRowCounts||null:null;
+   }
+  }catch(managerAuditError){report.managerSync.readStatus='unavailable';}
   try{
    var activeRole=String(window.user&&window.user.role||'unknown');
    report.teacherClasses.role=activeRole;
@@ -23196,13 +23275,129 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   try{report.activeRole=String(window.user&&window.user.role||'unknown').slice(0,30);}catch(e){report.activeRole='unknown';}
   return report;
  }
+ function readableHealthReport(report){
+  var t=report.technicalSnapshot||{},lines=[];
+  function line(label,value){lines.push(label+' : '+(value===undefined||value===null||value===''?'نامشخص':String(value)));}
+  function section(title){lines.push('');lines.push('━━━━━━━━ '+title+' ━━━━━━━━');}
+  var faDate=new Intl.DateTimeFormat('fa-IR-u-ca-persian-nu-arabext',{dateStyle:'short',timeStyle:'medium'}).format(new Date(report.exportedAt));
+  lines.push('گزارش فنی حافظهٔ محلی و همگام‌سازی دستیار مدرسه');
+  line('زمان تهیه',faDate);line('نسخه برنامه',report.appVersion);line('شناسه عمومی مدرسه',report.schoolKey);line('نقش فعال',report.activeRole||t.activeRole);line('حالت گزارش','فقط‌خواندنی؛ بدون درخواست شبکه و بدون تغییر داده، cursor یا صف');
+  section('۱) نسخه و سلامت حافظه محلی');
+  line('وجود Snapshot',t.snapshot&&t.snapshot.available?'بله':'خیر/نامشخص');
+  line('زمان ذخیره Snapshot',t.snapshot&&t.snapshot.savedAt);
+  line('وضعیت خواندن Snapshot',t.snapshot&&t.snapshot.readStatus||'خواندن انجام شد یا خطایی گزارش نشد');
+  var counts=t.snapshot&&t.snapshot.rowCounts||{};
+  Object.keys(counts).sort().forEach(function(k){line('تعداد '+k,counts[k]);});
+  section('۲) وضعیت همگام‌سازی عمومی');
+  var sy=t.sync||{};
+  line('اتصال اینترنت',sy.online?'متصل':'قطع/نامشخص');
+  line('آمادگی Delta',sy.deltaReady?'بله':'خیر/نامشخص');
+  line('آخرین Delta',sy.lastDeltaAt);
+  line('مدار محافظ Delta',sy.circuitOpen===null?'نامشخص':(sy.circuitOpen?'فعال':'غیرفعال'));
+  line('وجود cursor عمومی',sy.globalCursorPresent?'بله':'خیر');
+  line('تطابق محدوده cursor با حساب فعلی',sy.globalCursorScopeMatches===undefined?'نامشخص':(sy.globalCursorScopeMatches?'بله':'خیر'));
+  line('مقدار cursor عمومی',sy.globalCursorValue);
+  section('۳) وضعیت پنل مدیر');
+  var m=t.managerSync;
+  if(m&&m.applicable){
+   line('Snapshot مدرسه موجود',m.snapshotAvailable?'بله':'خیر');
+   line('وجود ساختار جدول‌های پایه در Snapshot',m.coreSnapshotComplete===null?'نامشخص':(m.coreSnapshotComplete?'بله':'خیر'));
+   line('تطابق cursor با حساب/نقش',m.globalCursorScopeMatches?'بله':'خیر');
+   line('cursor عمومی معتبر',m.globalCursorValid?'بله':'خیر');
+   line('جدول‌های ثانویه baseline شده',m.hydratedTables&&m.hydratedTables.length?m.hydratedTables.join('، '):'هیچ‌کدام/ثبت نشده');
+   line('تعداد cursorهای جدول ثانویه',m.tableCursorCount);
+   line('تطابق محدوده state جدول‌ها',m.tableStateScopeMatches?'بله':'خیر');
+   line('شواهد baseline از این نسخه',m.baselineEvidence||'از زمان نصب این نسخه مشاهده نشده');
+   line('تأیید read-back از این نسخه',m.snapshotReadBackEvidence||'از زمان نصب این نسخه مشاهده نشده');
+   line('ثبت cursor پس از baseline',m.cursorEvidence||'از زمان نصب این نسخه مشاهده نشده');
+   line('آخرین بررسی Delta عمومی از این نسخه',m.deltaEvidence||'از زمان نصب این نسخه مشاهده نشده');
+   line('آخرین بررسی Delta جدول‌های ثانویه',m.tableDeltaEvidence||'از زمان نصب این نسخه مشاهده نشده');
+   if(m.baselineTableRowCounts)Object.keys(m.baselineTableRowCounts).sort().forEach(function(k){line('ردیف دریافتی baseline '+k,m.baselineTableRowCounts[k]);});
+   line('آرشیو پشتیبان کامل',m.backupArchiveComplete===null?'نامشخص':(m.backupArchiveComplete?'بله':'خیر'));
+   line('زمان تکمیل آرشیو',m.backupArchiveAt);
+  }else{line('این بخش برای نقش مدیر فعال نیست','گزارش مخصوص نقش مدیر/مدیر اصلی نیست');}
+  section('۴) همگام‌سازی مستقل کلاس‌های معلم');
+  var tc=t.teacherClasses||{};
+  if(tc.role==='teacher'){
+   line('تعداد کلاس‌های تخصیص‌یافته',tc.count);
+   (tc.classes||[]).forEach(function(c,i){
+    lines.push('کلاس '+(i+1)+' ['+c.classRef+']');
+    line('  baseline کامل',c.baselineComplete?'بله':'خیر');
+    line('  cursor معتبر',c.cursorValid?'بله':'خیر');
+    line('  Snapshot موجود/هویت صحیح/ساختار کامل',[c.snapshotAvailable,c.snapshotIdentityValid,c.snapshotDataComplete].map(function(v){return v?'بله':'خیر';}).join(' / '));
+    line('  آخرین Delta',c.deltaLastCheck?(c.deltaLastCheck.status+', رویداد: '+c.deltaLastCheck.events+', صفحه: '+c.deltaLastCheck.pages):'ثبت نشده');
+   });
+  }else{line('نقش فعال معلم نیست','جزئیات کلاس‌های معلم کاربرد ندارد');}
+  section('۵) صف عملیات و فایل‌ها');
+  var q=t.queues||{};
+  line('عملیات در صف اصلی',q.main&&q.main.count);
+  line('صف حضور و غیاب',q.attendance&&q.attendance.count);
+  line('فایل‌های در انتظار ارسال',q.documents&&q.documents.count);
+  line('آپلودهای معوق آرشیو',q.documents&&q.documents.archivePendingUploads);
+  line('آپلودهای معوق cache',q.documents&&q.documents.cachePendingUploads);
+  line('حذف فایل‌های در صف',q.documents&&q.documents.deleteQueueCount);
+  line('قدیمی‌ترین عملیات معوق (میلی‌ثانیه)',q.oldestPendingAgeMs);
+  section('۶) درخواست‌های شبکه قابل مشاهده');
+  var n=t.network||{};
+  line('تعداد ورودی‌های Resource Timing',n.supabaseResourceEntries);
+  line('REST / RPC / Auth / Storage / سایر',[n.byCategory&&n.byCategory.rest,n.byCategory&&n.byCategory.rpc,n.byCategory&&n.byCategory.auth,n.byCategory&&n.byCategory.storage,n.byCategory&&n.byCategory.other].join(' / '));
+  line('بایت انتقالیِ قابل اندازه‌گیری',n.transferBytesKnown);
+  line('مدت تجمعی درخواست‌ها (میلی‌ثانیه)',n.totalDurationMs);
+  line('محدودیت اندازه‌گیری',n.limitations);
+  section('۷) حافظه مرورگر و خطاها');
+  line('حجم مصرفی ذخیره‌سازی (بایت)',t.browserStorage&&t.browserStorage.usageBytes);
+  line('سهمیه ذخیره‌سازی (بایت)',t.browserStorage&&t.browserStorage.quotaBytes);
+  var events=report.events||[],types={};
+  events.forEach(function(e){types[e.type]=(types[e.type]||0)+1;});
+  line('تعداد رویدادهای تشخیصی',report.eventCount);
+  line('خطاهای JavaScript',types.javascript_error||0);
+  line('خطاهای Promise',types.unhandled_rejection||0);
+  line('توقف‌های طولانی رشته اصلی',types.long_task||0);
+  line('وقفه‌های رشته اصلی',types.main_thread_gap||0);
+  lines.push('');lines.push('آخرین رویدادهای تشخیصی (بدون شناسه کلاس/دانش‌آموز یا محتوای رکورد):');
+  events.slice(-25).forEach(function(e){var extra=e.detail&&e.detail.durationMs?' | مدت '+e.detail.durationMs+'ms':(e.detail&&e.detail.gapMs?' | وقفه '+e.detail.gapMs+'ms':'');lines.push((e.at||'')+' | '+e.type+extra);});
+  lines.push('');lines.push('توضیح: نبود رویداد Delta با صفر تغییر، به‌تنهایی نشانه خرابی نیست. Resource Timing نیز شمار قطعی درخواست‌ها یا حجم دقیق داده هر جدول را تضمین نمی‌کند.');
+  return lines.join('\n');
+ }
+ async function buildReadable(){
+  var button=document.getElementById('r18-sync-health-report-button'),output=document.getElementById('r18-sync-health-report-output'),copy=document.getElementById('r18-sync-health-report-copy');
+  if(button){button.disabled=true;button.textContent='در حال تهیه گزارش…';}
+  try{
+   var technicalSnapshot=await collectTechnicalSnapshot();
+   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.27.104.43',schoolKey:schoolKey,activeRole:technicalSnapshot.activeRole,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
+   var text=readableHealthReport(report);
+   if(output){output.value=text;output.style.display='block';output.scrollTop=0;}
+   if(copy)copy.disabled=false;
+   if(button)button.textContent='به‌روزرسانی گزارش';
+   return text;
+  }catch(e){
+   if(output){output.value='تهیه گزارش ناموفق بود: '+clean(e&&e.message);output.style.display='block';}
+   if(button)button.textContent='تلاش دوباره برای گزارش';
+   return null;
+  }finally{if(button)button.disabled=false;}
+ }
+ async function copyReadable(){
+  var output=document.getElementById('r18-sync-health-report-output');if(!output||!output.value)return false;
+  try{
+   if(navigator.clipboard&&typeof navigator.clipboard.writeText==='function')await navigator.clipboard.writeText(output.value);
+   else throw new Error('clipboard unavailable');
+   var copy=document.getElementById('r18-sync-health-report-copy');if(copy){copy.textContent='کپی شد';setTimeout(function(){copy.textContent='کپی گزارش';},1800);}
+   return true;
+  }catch(e){
+   output.focus();output.select();output.setSelectionRange(0,output.value.length);
+   try{if(document.execCommand('copy')){var copyBtn=document.getElementById('r18-sync-health-report-copy');if(copyBtn){copyBtn.textContent='کپی شد';setTimeout(function(){copyBtn.textContent='کپی گزارش';},1800);}return true;}}catch(ignore){}
+   return false;
+  }
+ }
+ window.__r18BuildReadableHealthReport=buildReadable;
+ window.__r18CopyReadableHealthReport=copyReadable;
  async function download(){
   button.disabled=true;
   button.textContent='در حال تهیه گزارش…';
   record('manual_report_export',{eventCount:events.length},true);
   try{
    var technicalSnapshot=await collectTechnicalSnapshot();
-   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.27.104.42',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
+   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.27.104.43',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
    var blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'});
    var url=URL.createObjectURL(blob),a=document.createElement('a');
    a.href=url;a.download='r18-diagnostic-'+schoolKey+'-'+Date.now()+'.json';

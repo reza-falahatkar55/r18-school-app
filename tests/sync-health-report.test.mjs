@@ -6,13 +6,21 @@ const html = fs.readFileSync('index.html', 'utf8');
 const version = JSON.parse(fs.readFileSync('version.json', 'utf8'));
 const sw = fs.readFileSync('sw.js', 'utf8');
 
-test('assessment page exposes a local-only sync health report button', () => {
-  const page = html.indexOf('<div class="page" id="page-evaluation">');
-  const end = html.indexOf('<div class="page" id="page-', page + 20);
-  const section = html.slice(page, end > page ? end : page + 12000);
-  assert.match(section, /r18-sync-health-report-card/);
-  assert.match(section, /window\.__r18ExportLocalDiagnostic\(\)/);
-  assert.match(section, /به سرور ارسال نمی‌شود/);
+test('readable sync health report is located inside manager backup and restore panel', () => {
+  const start = html.indexOf('id="dastyar-manager-backup-card"');
+  const end = html.indexOf('<div class="wel">', start);
+  assert.ok(start >= 0 && end > start);
+  const section = html.slice(start, end);
+  assert.match(section, /r18-sync-health-report-card|r18-sync-health-report-button/);
+  assert.match(section, /__r18BuildReadableHealthReport/);
+  assert.match(section, /__r18CopyReadableHealthReport/);
+  assert.match(section, /r18-sync-health-report-output/);
+  assert.match(section, /گزارش خواندنی/);
+  assert.match(section, /کپی گزارش/);
+  const evaluationStart = html.indexOf('<div class="page" id="page-evaluation">');
+  const evaluationEnd = html.indexOf('<div class="page" id="page-', evaluationStart + 20);
+  const evaluation = html.slice(evaluationStart, evaluationEnd > evaluationStart ? evaluationEnd : evaluationStart + 12000);
+  assert.doesNotMatch(evaluation, /r18-sync-health-report/);
 });
 
 test('technical report checks each assigned teacher class snapshot read-only', () => {
@@ -28,7 +36,39 @@ test('technical report checks each assigned teacher class snapshot read-only', (
   assert.match(source, /teacher_class_baseline_server_reads/);
   assert.match(source, /teacher_class_snapshot_readback_verified/);
   assert.match(source, /teacher_class_delta_check_completed/);
+  assert.match(source, /readableHealthReport\(report\)/);
+  assert.match(source, /navigator\.clipboard\.writeText/);
   assert.doesNotMatch(source, /\bfetch\s*\(|sendBeacon|XMLHttpRequest/);
+});
+
+test('manager report exposes local baseline, cursor scope, table hydration, and Delta evidence', () => {
+  const start = html.indexOf('<script id="r18-local-freeze-diagnostic-v1">');
+  const end = html.indexOf('</script>', start);
+  const source = html.slice(start, end);
+  for (const token of ['managerSync', 'dastyar_table_sync_state_v1', 'dastyar_manager_backup_manifest_v1',
+    'manager_baseline_server_reads', 'manager_snapshot_readback_verified',
+    'manager_cursor_committed', 'manager_delta_check_completed', 'manager_table_delta_check_completed']) {
+    assert.ok(source.includes(token), 'missing manager diagnostic: ' + token);
+  }
+  assert.match(source, /globalCursorScopeMatches/);
+  assert.match(source, /tableStateScopeMatches/);
+  assert.match(source, /coreSnapshotComplete/);
+});
+
+test('manager returning login reuses local snapshot and uses Delta rather than repeating full baseline', () => {
+  const start = html.indexOf('if(typeof originalReload===\'function\')window.reloadAll=async function(){');
+  const end = html.indexOf('function r18WrapLazyLoader', start);
+  assert.ok(start >= 0 && end > start);
+  const source = html.slice(start, end);
+  const returning = source.indexOf('if(cursorPresent&&hasLocal){');
+  assert.ok(returning >= 0);
+  const returningEnd = source.indexOf('if(hasLocal){', returning + 30);
+  const returningBlock = source.slice(returning, returningEnd > returning ? returningEnd : source.length);
+  assert.match(returningBlock, /await syncDelta\(\)/);
+  assert.doesNotMatch(returningBlock, /originalReload\.apply/);
+  assert.match(source, /if\(!cursorPresent&&window\.__dastyarIsDeltaCircuitOpen/);
+  assert.match(source, /manager_baseline_started/);
+  assert.match(source, /manager_cursor_committed/);
 });
 
 test('baseline and Delta diagnostics are recorded only after successful read/persist stages', () => {
@@ -47,10 +87,10 @@ test('baseline and Delta diagnostics are recorded only after successful read/per
   assert.match(delta, /r18SaveTeacherClassState\(classId,state,context\)/);
 });
 
-test('report contains no student identity or record payload and release metadata is synchronized', () => {
-  assert.match(html, /release-version: 2026\.12\.27\.104\.42/);
-  assert.match(html, /release-build: 20261227-sync-health-report-v1/);
-  assert.equal(version.version, '2026.12.27.104.42');
-  assert.equal(version.build, '20261227-sync-health-report-v1');
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v126';/);
+test('report is local-only, excludes student identity/payload, and release metadata is synchronized', () => {
+  assert.match(html, /release-version: 2026\.12\.27\.104\.43/);
+  assert.match(html, /release-build: 20261227-manager-readable-health-report-v2/);
+  assert.equal(version.version, '2026.12.27.104.43');
+  assert.equal(version.build, '20261227-manager-readable-health-report-v2');
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v127';/);
 });
