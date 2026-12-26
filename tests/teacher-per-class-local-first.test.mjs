@@ -20,7 +20,8 @@ test('teacher login verifies only assigned class metadata, not a school-wide dat
 });
 
 test('each class has its own tenant/account/class identity, IndexedDB snapshot and cursor', () => {
-  assert.match(html, /function r18TeacherClassIdentity\(classId\)\{return JSON\.stringify\(\[String\(currentSchoolTenantId\(\)\|\|''\),r18TeacherClassAccountKey\(\),String\(classId\|\|'\)\]\)/);
+  assert.match(html, /function r18TeacherClassIdentity\(classId\)/);
+  assert.match(html, /JSON\.stringify\(\[String\(currentSchoolTenantId\(\)\|\|''\),r18TeacherClassAccountKey\(\),String\(classId\|\|''\)\]\)/);
   assert.match(html, /saveClassSnapshot:function\(key,value\)/);
   assert.match(html, /loadClassSnapshot:function\(key\)/);
   assert.match(html, /R18_TEACHER_CLASS_STATE_KEY='dastyar_teacher_class_sync_state_v1'/);
@@ -59,7 +60,9 @@ test('teacher Delta calls are per-class and do not fall through to the global cu
   const override = html.slice(overrideStart, overrideEnd);
   assert.match(override, /if\(user&&user\.role==='teacher'\)/);
   assert.match(override, /r18SyncTeacherClassDelta\(classId\)/);
-  assert.doesNotMatch(override, /r18PreviousDeltaSync\.apply\(this,arguments\)/);
+  const teacherBranchEnd = override.indexOf('return ok;');
+  const managerFallback = override.indexOf('return r18PreviousDeltaSync.apply(this,arguments);');
+  assert.ok(teacherBranchEnd >= 0 && managerFallback > teacherBranchEnd, 'only managers may fall through to the legacy school-wide cursor');
 });
 
 test('class-scoped Delta refuses to apply a row or tombstone from another class', () => {
