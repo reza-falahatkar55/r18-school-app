@@ -207,7 +207,7 @@ test('login screen checks server reachability and does not expose an online teac
   const loginEnd = html.indexOf('function renderTeacherAdminList(){', loginStart);
   assert.ok(loginStart >= 0 && loginEnd > loginStart);
   const login = html.slice(loginStart, loginEnd);
-  const gate = login.indexOf('const initialReloadResult=await withTimeout(reloadAll(),30000');
+  const gate = login.indexOf('let initialReloadResult=await withTimeout(reloadAll(),30000');
   const reveal = login.indexOf("if(loginEl) loginEl.classList.add('hidden')");
   assert.ok(gate >= 0 && reveal > gate, 'server baseline must finish before the login screen is hidden');
   assert.match(login, /if\(!context\)throw new Error/);
