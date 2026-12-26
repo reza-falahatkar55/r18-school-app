@@ -21347,6 +21347,7 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
  if(!user||!sb)return originalReload.apply(this,arguments);
  if(!navigator.onLine||window.isOffline){
   await loadLocalSnapshot();
+  if(user&&user.role==='teacher')r18FilterTeacherCacheToAssignedClasses();
   return {ok:true,local:true,offline:true};
  }
  var hasLocal=await loadLocalSnapshot();
