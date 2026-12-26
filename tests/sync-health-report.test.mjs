@@ -90,5 +90,5 @@ test('report is local-only, excludes student identity/payload, and release metad
   assert.match(html, /release-build: 20261227-manager-readable-health-report-v2/);
   assert.equal(version.version, '2026.12.27.104.43');
   assert.equal(version.build, '20261227-manager-readable-health-report-v2');
-  assert.match(sw, /var CACHE = CACHE_PREFIX \\+ 'v127';/);
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v127';/);
 });
