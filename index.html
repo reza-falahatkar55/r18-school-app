@@ -23077,7 +23077,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
    network:{measurement:'PerformanceResourceTiming',supabaseResourceEntries:0,byCategory:{rest:0,rpc:0,auth:0,storage:0,other:0},transferBytesKnown:0,transferBytesKnownEntries:0,transferBytesZeroOrUnavailableEntries:0,encodedBodyBytesKnown:0,encodedBodyBytesKnownEntries:0,totalDurationMs:0,httpMethodAvailable:false,limitations:'این اعداد ورودی‌های Performance Resource Timing هستند، نه شمار قطعی درخواست‌های شبکه؛ روش HTTP و اندازه بدنه درخواست از این API قابل استخراج نیست. مقدار صفر بایت ممکن است ناشی از کش یا محدودیت دسترسی مرورگر باشد.'},
    browserStorage:{estimateAvailable:false,usageBytes:null,quotaBytes:null},
    teacherClasses:{available:false,role:'unknown',count:0,classes:[],readOnly:true,limitations:'ردیابی اجرای baseline و Delta فقط از زمان نصب این نسخه ثبت می‌شود؛ وجود snapshot قدیمی به‌تنهایی اثبات نمی‌کند در نسخه قبلی کدام درخواست سروری اجرا شده است.'},
-   managerSync:{applicable:false,snapshotAvailable:false,coreSnapshotComplete:null,globalCursorScopeMatches:false,globalCursorValid:false,globalCursorValue:null,hydratedTables:[],tableCursorCount:0,tableStateScopeMatches:false,baselineEvidence:null,snapshotReadBackEvidence:null,deltaEvidence:null,backupArchiveComplete:null,backupArchiveAt:null}
+   managerSync:{applicable:false,snapshotAvailable:false,coreSnapshotComplete:null,globalCursorScopeMatches:false,globalCursorValid:false,globalCursorValue:null,hydratedTables:[],tableCursorCount:0,tableStateScopeMatches:false,baselineEvidence:null,snapshotReadBackEvidence:null,cursorEvidence:null,deltaEvidence:null,backupArchiveComplete:null,backupArchiveAt:null}
   };
   try{
    var snap=window.DastyarOffline&&typeof window.DastyarOffline.loadSnapshot==='function'?await window.DastyarOffline.loadSnapshot():null;
@@ -23177,9 +23177,11 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
     ms.backupArchiveAt=manifest&&Number(manifest.completedAt)>0?new Date(Number(manifest.completedAt)).toISOString():null;
     var baseEvent=latestEvent('manager_baseline_server_reads');
     var verifyEvent=latestEvent('manager_snapshot_readback_verified');
+    var cursorEvent=latestEvent('manager_cursor_committed');
     var deltaEvent=latestEvent('manager_delta_check_completed');
     ms.baselineEvidence=baseEvent?('مشاهده شد در '+baseEvent.at):null;
     ms.snapshotReadBackEvidence=verifyEvent?('تأیید شد در '+verifyEvent.at):null;
+    ms.cursorEvidence=cursorEvent?('ثبت شد در '+cursorEvent.at):null;
     ms.deltaEvidence=deltaEvent?((deltaEvent.detail&&deltaEvent.detail.ok===true?'موفق':'ناموفق')+' در '+deltaEvent.at):null;
    }
   }catch(managerAuditError){report.managerSync.readStatus='unavailable';}
@@ -23294,6 +23296,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
    line('تطابق محدوده state جدول‌ها',m.tableStateScopeMatches?'بله':'خیر');
    line('شواهد baseline از این نسخه',m.baselineEvidence||'از زمان نصب این نسخه مشاهده نشده');
    line('تأیید read-back از این نسخه',m.snapshotReadBackEvidence||'از زمان نصب این نسخه مشاهده نشده');
+   line('ثبت cursor پس از baseline',m.cursorEvidence||'از زمان نصب این نسخه مشاهده نشده');
    line('آخرین بررسی Delta از این نسخه',m.deltaEvidence||'از زمان نصب این نسخه مشاهده نشده');
    line('آرشیو پشتیبان کامل',m.backupArchiveComplete===null?'نامشخص':(m.backupArchiveComplete?'بله':'خیر'));
    line('زمان تکمیل آرشیو',m.backupArchiveAt);
