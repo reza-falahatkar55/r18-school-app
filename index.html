@@ -21506,11 +21506,11 @@ async function r18EnsureTeacherClassHydrated(classId){
   if(!r18TeacherClassContextIsCurrent(context))return false;
   if(!loaded){
    if(!navigator.onLine||window.isOffline)return false;
-   state=r18GetTeacherClassState(classId);
-   if(!state||state.baselineComplete!==true){
-    var baselineOk=await r18TeacherClassBaseline(classId,context);
-    if(!baselineOk)return false;
+   if(state&&state.baselineComplete===true){
+    if(!r18SaveTeacherClassState(classId,{version:1,baselineComplete:false,cursor:0,needsBaseline:true},context))return false;
    }
+   var baselineOk=await r18TeacherClassBaseline(classId,context);
+   if(!baselineOk)return false;
   }
   if(!r18TeacherClassContextIsCurrent(context))return false;
   if(navigator.onLine&&!window.isOffline){
