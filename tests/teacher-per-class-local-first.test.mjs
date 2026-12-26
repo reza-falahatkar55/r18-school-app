@@ -86,7 +86,21 @@ test('database RPCs require a live teacher token and exact assigned class member
 });
 
 test('release metadata matches per-class teacher local-first implementation', () => {
-  assert.equal(version.version, '2026.12.27.104.40');
-  assert.equal(version.build, '20261227-teacher-per-class-local-first');
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v124';/);
+  assert.equal(version.version, '2026.12.27.104.41');
+  assert.equal(version.build, '20261227-teacher-per-class-local-first-guarded');
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v125';/);
+});
+
+test('class persistence never overwrites a class whose snapshot is not loaded in this session', () => {
+  assert.match(html, /r18TeacherClassLoadedInMemory=Object\.create\(null\)/);
+  assert.match(html, /if\(!r18TeacherClassLoadedInMemory\[context\.key\]\)/);
+  assert.match(html, /state\.baselineComplete===true&&context&&r18TeacherClassLoadedInMemory\[context\.key\]/);
+  assert.match(html, /await r18LoadExistingTeacherClassSnapshots\(\)/);
+  assert.match(html, /needsBaseline:true/);
+});
+
+test('class snapshot merge preserves local document payload and student-specific local specs', () => {
+  assert.match(html, /previous\.local_archive_data_url/);
+  assert.match(html, /data\.customStudentSpecs&&typeof data\.customStudentSpecs==='object'/);
+  assert.match(html, /customStudentSpecs:\(function\(\)/);
 });
