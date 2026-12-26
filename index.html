@@ -21301,7 +21301,14 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
     if(window.__dastyarOpenDeltaCircuit)window.__dastyarOpenDeltaCircuit();
     return {ok:false,local:hasLocal,teacherBaselineRequired:true,teacherBaselineVerified:false};
    }
-   if(!setCursor(0))throw new Error('ذخیره cursor اولیه در حافظه محلی تأیید نشد');
+   if(!setCursor(0)){
+    window.__dastyarLastFullReloadServerSuccess=false;
+    window.__dastyarLastFullReloadTenantId='';
+    window.__dastyarLastFullReloadAt=0;
+    window.__dastyarLastFullReloadAuthGeneration=0;
+    window.__dastyarDeltaBaselineTablesSuccess=false;
+    throw new Error('ذخیره cursor اولیه در حافظه محلی تأیید نشد');
+   }
    try{
     var markerNow=JSON.parse(localStorage.getItem('dastyar_teacher_baseline_required_v1')||'null');
     if(markerNow&&String(markerNow.tenantId||'')===baselineTenant&&String(markerNow.accountId||'')===String(baselineTeacher.account_id||baselineTeacher.id||baselineTeacher.username||''))localStorage.removeItem('dastyar_teacher_baseline_required_v1');
@@ -21333,7 +21340,14 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
     try{
      var baseline=await originalReload.apply(window,arguments);
      if(window.__dastyarDeltaBaselineTablesSuccess===true&&window.__dastyarAttendanceFetchWasRemote===true){
-      if(!setCursor(0))throw new Error('ذخیره cursor اولیه در حافظه محلی تأیید نشد');
+      if(!setCursor(0)){
+    window.__dastyarLastFullReloadServerSuccess=false;
+    window.__dastyarLastFullReloadTenantId='';
+    window.__dastyarLastFullReloadAt=0;
+    window.__dastyarLastFullReloadAuthGeneration=0;
+    window.__dastyarDeltaBaselineTablesSuccess=false;
+    throw new Error('ذخیره cursor اولیه در حافظه محلی تأیید نشد');
+   }
       if(typeof originalDocsRefresh==='function')await originalDocsRefresh();
       window.__dastyarDeltaBaselinePending=false;
       await syncDelta();
@@ -21357,7 +21371,14 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
  try{full=await originalReload.apply(this,arguments);}
  finally{window.__dastyarDeltaBaselinePending=false;}
  if(window.__dastyarDeltaBaselineTablesSuccess===true&&window.__dastyarAttendanceFetchWasRemote===true){
-  if(!setCursor(0))throw new Error('ذخیره cursor اولیه در حافظه محلی تأیید نشد');
+  if(!setCursor(0)){
+    window.__dastyarLastFullReloadServerSuccess=false;
+    window.__dastyarLastFullReloadTenantId='';
+    window.__dastyarLastFullReloadAt=0;
+    window.__dastyarLastFullReloadAuthGeneration=0;
+    window.__dastyarDeltaBaselineTablesSuccess=false;
+    throw new Error('ذخیره cursor اولیه در حافظه محلی تأیید نشد');
+   }
   if(typeof originalDocsRefresh==='function')await originalDocsRefresh();
   window.__dastyarDeltaBaselinePending=false;
   await syncDelta();
