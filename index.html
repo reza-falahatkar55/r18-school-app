@@ -21307,7 +21307,8 @@ function r18TeacherClassSnapshotData(classId){
   finance:byClass('finance'),
   student_guidance:byClass('student_guidance'),
   documents:byClass('documents'),
-  parent_contacts:(Array.isArray(cache.parent_contacts)?cache.parent_contacts:[]).filter(function(row){return row&&row.student_id!=null&&studentIds.has(String(row.student_id));})
+  parent_contacts:(Array.isArray(cache.parent_contacts)?cache.parent_contacts:[]).filter(function(row){return row&&row.student_id!=null&&studentIds.has(String(row.student_id));}),
+  customStudentSpecs:(function(){var out={};var source=cache.customStudentSpecs&&typeof cache.customStudentSpecs==='object'?cache.customStudentSpecs:{};studentIds.forEach(function(id){if(Object.prototype.hasOwnProperty.call(source,id))out[id]=source[id];});return out;})()
  };
 }
 function r18TeacherRowPending(row){return !!(row&&(row._offline||row._savedAt||row._local_import||row.local_only_import||row.pending_upload));}
@@ -21340,6 +21341,13 @@ function r18MergeTeacherClassSnapshot(classId,data){
   r18ReplaceTeacherClassRows(key,data[key]||[],classId,studentIds);
  });
  if(Array.isArray(data.parent_contacts))r18ReplaceTeacherClassRows('parent_contacts',data.parent_contacts,classId,studentIds);
+ if(data.customStudentSpecs&&typeof data.customStudentSpecs==='object'){
+  var oldSpecIds=new Set(oldStudents.map(function(row){return String(row.id);}));
+  var specs=cache.customStudentSpecs&&typeof cache.customStudentSpecs==='object'?Object.assign({},cache.customStudentSpecs):{};
+  oldSpecIds.forEach(function(id){delete specs[id];});
+  Object.keys(data.customStudentSpecs).forEach(function(id){specs[id]=data.customStudentSpecs[id];});
+  cache.customStudentSpecs=specs;
+ }
  if(user&&user.role==='teacher')r18FilterTeacherCacheToAssignedClasses();
 }
 async function r18PersistTeacherClassSnapshot(classId,context,verify){
