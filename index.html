@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261226-local-snapshot-before-cursor -->
-<!-- release-version: 2026.12.26.104.31 -->
+<!-- release-build: 20261226-local-diagnostic-telemetry -->
+<!-- release-version: 2026.12.26.104.32 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.26.104.31</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.26.104.32</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -13961,8 +13961,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.26.104.31';
-    const CURRENT_BUILD = '20261226-local-snapshot-before-cursor';
+    const CURRENT_VERSION = '2026.12.26.104.32';
+    const CURRENT_BUILD = '20261226-local-diagnostic-telemetry';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -22356,7 +22356,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  'use strict';
  if(window.__r18LocalFreezeDiagnosticInstalled)return;
  window.__r18LocalFreezeDiagnosticInstalled=true;
- var BUILD='20261219-teacher-forced-baseline-after-logout';
+ var BUILD='20261226-local-diagnostic-telemetry';
  var MAX_EVENTS=250;
  var schoolKey='unknown-school';
  try{
@@ -22451,18 +22451,113 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   else {stuckGuardSamples=0;stuckGuardReported=false;}
   if(events.length&&events.length%10===0)persist();
  },10000);
- function download(){
-  record('manual_report_export',{eventCount:events.length},true);
-  var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.20.104.29',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,events:events.slice(-MAX_EVENTS)};
+ async function collectTechnicalSnapshot(){
+  var report={
+   capturedAt:new Date().toISOString(),
+   readOnly:true,
+   snapshot:{available:false,rowCounts:{},savedAt:null},
+   sync:{online:!!navigator.onLine,deltaReady:!!window.__dastyarDeltaSyncReady,lastDeltaAt:window.__dastyarLastDeltaSyncAt?new Date(window.__dastyarLastDeltaSyncAt).toISOString():null,circuitOpen:null,globalCursorPresent:false,globalCursorScopePresent:false,tableStateAvailable:false,tableStateScopePresent:false,hydratedTables:[],tableCursorCount:0},
+   queues:{main:{count:0,byTableAndMethod:{}},documents:{count:0,byStatus:{}},oldestPendingAgeMs:null,retryAttemptDetailsAvailable:false},
+   network:{measurement:'PerformanceResourceTiming',supabaseResourceEntries:0,byCategory:{rest:0,rpc:0,auth:0,storage:0,other:0},transferBytesKnown:0,transferBytesKnownEntries:0,transferBytesZeroOrUnavailableEntries:0,encodedBodyBytesKnown:0,encodedBodyBytesKnownEntries:0,totalDurationMs:0,httpMethodAvailable:false,limitations:'این اعداد ورودی‌های Performance Resource Timing هستند، نه شمار قطعی درخواست‌های شبکه؛ روش HTTP و اندازه بدنه درخواست از این API قابل استخراج نیست. مقدار صفر بایت ممکن است ناشی از کش یا محدودیت دسترسی مرورگر باشد.'},
+   browserStorage:{estimateAvailable:false,usageBytes:null,quotaBytes:null}
+  };
   try{
+   var snap=window.DastyarOffline&&typeof window.DastyarOffline.loadSnapshot==='function'?await window.DastyarOffline.loadSnapshot():null;
+   if(!snap||typeof snap!=='object'){
+    try{snap=JSON.parse(localStorage.getItem('dastyar_school_snapshot_v1')||'null');}catch(e){}
+   }
+   if(snap&&typeof snap==='object'){
+    report.snapshot.available=true;
+    report.snapshot.savedAt=snap.savedAt?new Date(Number(snap.savedAt)).toISOString():null;
+    ['users','classes','students','attendance','scores','competencies','activities','evaluations','discipline','finance','documents','parent_contacts','student_guidance'].forEach(function(key){
+     if(Array.isArray(snap[key]))report.snapshot.rowCounts[key]=snap[key].length;
+    });
+   }
+  }catch(error){report.snapshot.readError=clean(error&&error.message||error,240);}
+  try{
+   if(window.DastyarOffline&&typeof window.DastyarOffline.pending==='function'){
+    var pending=await window.DastyarOffline.pending();
+    if(Array.isArray(pending)){
+     report.queues.main.count=pending.length;
+     var oldest=0;
+     pending.forEach(function(item){
+      var key=String(item&&item.table||'unknown')+'/'+String(item&&item.method||'unknown');
+      report.queues.main.byTableAndMethod[key]=(report.queues.main.byTableAndMethod[key]||0)+1;
+      var created=Number(item&&item.createdAt||0);if(created>0&&(!oldest||created<oldest))oldest=created;
+     });
+     if(oldest)report.queues.oldestPendingAgeMs=Math.max(0,Date.now()-oldest);
+    }
+   }
+  }catch(error){report.queues.main.readError=clean(error&&error.message||error,240);}
+  try{
+   if(window.DastyarOffline&&typeof window.DastyarOffline.pendingDocuments==='function'){
+    var docs=await window.DastyarOffline.pendingDocuments();
+    if(Array.isArray(docs)){
+     report.queues.documents.count=docs.length;
+     docs.forEach(function(item){var status=String(item&&item.status||item&&item.state||'unknown').slice(0,40);report.queues.documents.byStatus[status]=(report.queues.documents.byStatus[status]||0)+1;});
+    }
+   }
+  }catch(error){report.queues.documents.readError=clean(error&&error.message||error,240);}
+  try{
+   report.sync.globalCursorPresent=!!localStorage.getItem('dastyar_sync_cursor_v1');
+   report.sync.globalCursorScopePresent=!!localStorage.getItem('dastyar_sync_cursor_scope_v1');
+   var tableState=JSON.parse(localStorage.getItem('dastyar_table_sync_state_v1')||'null');
+   report.sync.tableStateAvailable=!!(tableState&&typeof tableState==='object');
+   report.sync.tableStateScopePresent=!!localStorage.getItem('dastyar_table_sync_scope_v1');
+   if(tableState&&typeof tableState==='object'){
+    report.sync.hydratedTables=Array.isArray(tableState.hydrated)?tableState.hydrated.map(function(x){return String(x).slice(0,80);}):[];
+    report.sync.tableCursorCount=tableState.cursors&&typeof tableState.cursors==='object'?Object.keys(tableState.cursors).length:0;
+   }
+   if(typeof window.__dastyarIsDeltaCircuitOpen==='function')report.sync.circuitOpen=!!window.__dastyarIsDeltaCircuitOpen();
+  }catch(error){report.sync.readError=clean(error&&error.message||error,240);}
+  try{
+   var backend=window.DASTYAR_CONFIG&&window.DASTYAR_CONFIG.backend&&window.DASTYAR_CONFIG.backend.supabaseUrl;
+   var origin=backend?new URL(backend).origin:'';
+   var entries=performance&&typeof performance.getEntriesByType==='function'?performance.getEntriesByType('resource'):[];
+   entries.forEach(function(entry){
+    var parsed;try{parsed=new URL(entry.name);}catch(e){return;}
+    if(!origin||parsed.origin!==origin)return;
+    report.network.supabaseResourceEntries++;
+    var path=parsed.pathname||'';
+    var category=path.indexOf('/rest/v1/rpc/')>=0?'rpc':path.indexOf('/rest/v1/')>=0?'rest':path.indexOf('/auth/v1/')>=0?'auth':path.indexOf('/storage/v1/')>=0?'storage':'other';
+    report.network.byCategory[category]++;
+    var transfer=Number(entry.transferSize||0),encoded=Number(entry.encodedBodySize||0);
+    if(transfer>0){report.network.transferBytesKnown+=transfer;report.network.transferBytesKnownEntries++;}else report.network.transferBytesZeroOrUnavailableEntries++;
+    if(encoded>0){report.network.encodedBodyBytesKnown+=encoded;report.network.encodedBodyBytesKnownEntries++;}
+    report.network.totalDurationMs+=Number(entry.duration||0);
+   });
+   report.network.totalDurationMs=Math.round(report.network.totalDurationMs);
+  }catch(error){report.network.readError=clean(error&&error.message||error,240);}
+  try{
+   if(navigator.storage&&typeof navigator.storage.estimate==='function'){
+    var estimate=await navigator.storage.estimate();
+    report.browserStorage.estimateAvailable=true;
+    report.browserStorage.usageBytes=Number.isFinite(estimate.usage)?estimate.usage:null;
+    report.browserStorage.quotaBytes=Number.isFinite(estimate.quota)?estimate.quota:null;
+   }
+  }catch(error){report.browserStorage.readError=clean(error&&error.message||error,240);}
+  try{report.activeRole=String(window.user&&window.user.role||'unknown').slice(0,30);}catch(e){report.activeRole='unknown';}
+  return report;
+ }
+ async function download(){
+  button.disabled=true;
+  button.textContent='در حال تهیه گزارش…';
+  record('manual_report_export',{eventCount:events.length},true);
+  try{
+   var technicalSnapshot=await collectTechnicalSnapshot();
+   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.26.104.32',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
    var blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'});
    var url=URL.createObjectURL(blob),a=document.createElement('a');
    a.href=url;a.download='r18-diagnostic-'+schoolKey+'-'+Date.now()+'.json';
    a.style.display='none';a.click();
    setTimeout(function(){URL.revokeObjectURL(url);},15000);
    button.textContent='گزارش آماده شد';
-   setTimeout(function(){button.textContent='گزارش فنی';},2500);
-  }catch(e){record('diagnostic_export_failed',{message:clean(e&&e.message)},true);button.textContent='خطا در گزارش';}
+   setTimeout(function(){button.textContent='گزارش فنی';button.disabled=false;},2500);
+  }catch(e){
+   record('diagnostic_export_failed',{message:clean(e&&e.message)},true);
+   button.textContent='خطا در گزارش';
+   button.disabled=false;
+  }
  }
  var button=document.createElement('button');
  button.id='r18-local-diagnostic-download';
