@@ -21254,7 +21254,7 @@ window.__r18HydrateInitialTables=hydrateR18InitialTables;
 /* Teacher Local-First v2: one durable baseline and cursor per assigned class. */
 var R18_TEACHER_CLASS_STATE_KEY='dastyar_teacher_class_sync_state_v1';
 var R18_TEACHER_CLASS_SNAPSHOT_VERSION=1;
-var r18TeacherClassLoadPromises=Object.create(null),r18TeacherClassDeltaPromises=Object.create(null);
+var r18TeacherClassLoadPromises=Object.create(null),r18TeacherClassDeltaPromises=Object.create(null),r18TeacherClassLoadedInMemory=Object.create(null);
 function r18TeacherClassAccountKey(){return String(user&&(user.account_id||user.id||user.username)||'');}
 function r18TeacherClassIdentity(classId){return JSON.stringify([String(currentSchoolTenantId()||''),r18TeacherClassAccountKey(),String(classId||'')]);}
 function r18TeacherClassSnapshotKey(classId){return [String(currentSchoolTenantId()||''),r18TeacherClassAccountKey(),String(classId||'')].map(encodeURIComponent).join('|');}
@@ -21374,6 +21374,7 @@ async function r18LoadTeacherClassSnapshot(classId,context){
     String(payload.accountId||'')!==r18TeacherClassAccountKey()||
     String(payload.classId||'')!==String(classId)||!payload.data)return false;
  r18MergeTeacherClassSnapshot(classId,payload.data);
+ r18TeacherClassLoadedInMemory[context?context.key:r18TeacherClassContext(classId).key]=true;
  return true;
 }
 async function r18FetchTeacherClassRows(table,column,value,context){
@@ -21428,6 +21429,7 @@ async function r18TeacherClassBaseline(classId,context){
  if(!r18TeacherClassContextIsCurrent(context))return false;
  var data={students:students,attendance:results[0],activities:results[1],evaluations:results[2],discipline:results[3],documents:results[4],scores:results[5],competencies:results[6],finance:results[7],student_guidance:results[8]};
  r18MergeTeacherClassSnapshot(classId,data);
+ r18TeacherClassLoadedInMemory[context.key]=true;
  try{if(typeof applyQaTombstones==='function')cache.activities=applyQaTombstones(cache.activities||[]);}catch(e){}
  try{if(typeof applyLocalImportTombstones==='function')applyLocalImportTombstones();}catch(e){}
  await r18PersistTeacherClassSnapshot(classId,context,true);
@@ -21440,6 +21442,10 @@ async function r18SyncTeacherClassDelta(classId){
  var context=r18TeacherClassContext(classId);if(!context||!r18TeacherClassContextIsCurrent(context))return false;
  var state=r18GetTeacherClassState(classId);
  if(!state||state.baselineComplete!==true||!Number.isFinite(Number(state.cursor)))return false;
+ if(!r18TeacherClassLoadedInMemory[context.key]){
+  var loadedSnapshot=await r18LoadTeacherClassSnapshot(classId,context);
+  if(!loadedSnapshot||!r18TeacherClassContextIsCurrent(context))return false;
+ }
  var promiseKey=context.key;
  if(r18TeacherClassDeltaPromises[promiseKey])return r18TeacherClassDeltaPromises[promiseKey];
  var task=(async function(){
@@ -21886,7 +21892,7 @@ if(typeof r18PreviousPersistLocal==='function')window.persistLocalSchoolCache=fu
  var result=r18PreviousPersistLocal.apply(this,arguments);
  if(user&&user.role==='teacher'){
   var classes=typeof myClasses==='function'?myClasses():[];
-  classes.forEach(function(row){var id=String(row&&row.id||''),state=id&&r18GetTeacherClassState(id);if(state&&state.baselineComplete===true){r18PersistTeacherClassSnapshot(id,null,false).catch(function(e){console.warn('ذخیره محلی کلاس برای تلاش بعدی حفظ شد.',e);});}});
+  classes.forEach(function(row){var id=String(row&&row.id||''),state=id&&r18GetTeacherClassState(id),context=id&&r18TeacherClassContext(id);if(state&&state.baselineComplete===true&&context&&r18TeacherClassLoadedInMemory[context.key]){r18PersistTeacherClassSnapshot(id,context,false).catch(function(e){console.warn('ذخیره محلی کلاس برای تلاش بعدی حفظ شد.',e);});}});
  }
  return result;
 };
@@ -21895,7 +21901,7 @@ if(typeof r18PreviousAttendanceFlush==='function')window.flushPendingAttendanceT
  var result=await r18PreviousAttendanceFlush.apply(this,arguments);
  if(user&&user.role==='teacher'){
   var classes=typeof myClasses==='function'?myClasses():[];
-  classes.forEach(function(row){var id=String(row&&row.id||''),state=id&&r18GetTeacherClassState(id);if(state&&state.baselineComplete===true)r18PersistTeacherClassSnapshot(id,null,false).catch(function(){});});
+  classes.forEach(function(row){var id=String(row&&row.id||''),state=id&&r18GetTeacherClassState(id),context=id&&r18TeacherClassContext(id);if(state&&state.baselineComplete===true&&context&&r18TeacherClassLoadedInMemory[context.key])r18PersistTeacherClassSnapshot(id,context,false).catch(function(){});});
  }
  return result;
 };
