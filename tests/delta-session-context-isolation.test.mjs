@@ -45,7 +45,7 @@ test('legacy Delta sync uses per-session promises and checks context before curs
 });
 
 test('table-scoped Delta sync and lazy hydration reject stale account responses', () => {
-  const start = html.indexOf('async function syncR18TableScopedDelta(){');
+  const start = html.indexOf('async function syncR18TableScopedDelta(force){');
   const end = html.indexOf('\nasync function ensureR18TableHydrated', start);
   assert.ok(start >= 0 && end > start);
   const sync = html.slice(start, end);
@@ -70,7 +70,7 @@ test('Delta sync does not serialize different teacher sessions behind a global q
   assert.ok(start >= 0 && end > start, 'the public Delta entry point must be present');
   const wrapper = html.slice(start, end);
   assert.match(wrapper, /syncDelta=async function\(\)/);
-  assert.match(wrapper, /await syncR18TableScopedDelta\(\)/);
+  assert.match(wrapper, /await syncR18TableScopedDelta\(false\)/);
   assert.match(wrapper, /r18LegacySyncDelta\.apply\(this,arguments\)/);
   assert.doesNotMatch(wrapper, /r18SyncSerialTail|r18SyncSerialByContext/);
   assert.match(html, /deltaPromisesByContext\[context\.key\]/);
