@@ -119,3 +119,95 @@ test('IndexedDB failure leaves the local queue readable and does not erase the l
   assert.equal(storage.getItem(key), JSON.stringify(legacy),
     'failed migration must preserve the original localStorage queue byte-for-byte');
 });
+
+test('real IndexedDB queue read/write helpers commit one snapshot transactionally', async () => {
+  const start = html.indexOf('function openAttendanceQueueDB()');
+  const end = html.indexOf('function putQueue(item)', start);
+  assert.ok(start >= 0 && end > start, 'production IndexedDB queue functions must exist');
+  const source = html.slice(start, end);
+
+  class FakeDatabase {
+    constructor() {
+      this.stores = new Map();
+      this.objectStoreNames = { contains: name => this.stores.has(name) };
+    }
+    createObjectStore(name) {
+      this.stores.set(name, new Map());
+      return {};
+    }
+    transaction(name) {
+      const database = this;
+      let pending = 0, completed = false;
+      const tx = {
+        oncomplete: null, onerror: null, onabort: null, error: null,
+        schedule(work) {
+          pending++;
+          Promise.resolve().then(() => {
+            try { work(); }
+            catch (error) { tx.error = error; if (tx.onerror) tx.onerror(); }
+            pending--;
+            if (pending === 0) Promise.resolve().then(() => {
+              if (pending === 0 && !completed) { completed = true; if (tx.oncomplete) tx.oncomplete(); }
+            });
+          });
+        },
+        objectStore(storeName) {
+          const map = database.stores.get(storeName);
+          return {
+            get(key) {
+              const req = {};
+              tx.schedule(() => { req.result = map.get(key); if (req.onsuccess) req.onsuccess(); });
+              return req;
+            },
+            put(value) {
+              const req = {};
+              tx.schedule(() => { map.set(value.id, JSON.parse(JSON.stringify(value))); if (req.onsuccess) req.onsuccess(); });
+              return req;
+            }
+          };
+        }
+      };
+      return tx;
+    }
+  }
+  const db = new FakeDatabase();
+  const indexedDB = {
+    open(name, version) {
+      assert.equal(name, 'dastyar_attendance_queue_db');
+      assert.equal(version, 1);
+      const req = {};
+      Promise.resolve().then(() => {
+        req.result = db;
+        if (!db.objectStoreNames.contains('queue') && req.onupgradeneeded) req.onupgradeneeded();
+        if (req.onsuccess) req.onsuccess();
+      });
+      return req;
+    }
+  };
+  const context = {
+    global: { indexedDB },
+    ATTENDANCE_DB_NAME: 'dastyar_attendance_queue_db',
+    ATTENDANCE_DB_VERSION: 1,
+    ATTENDANCE_QUEUE_STORE: 'queue',
+    attendanceDbPromise: null,
+    clone: value => value == null ? value : JSON.parse(JSON.stringify(value)),
+    Date, Promise, Object, Array, String, Number, JSON
+  };
+  vm.createContext(context);
+  vm.runInContext(source + '\nthis.readAttendanceQueueSnapshot=readAttendanceQueueSnapshot;this.writeAttendanceQueueSnapshot=writeAttendanceQueueSnapshot;', context);
+
+  const first = [{ class_id: 'class-a', date: 'day', savedAt: 10, rows: [{ student_id: 's1', status: 'present' }] }];
+  await context.writeAttendanceQueueSnapshot(first, []);
+  let stored = await context.readAttendanceQueueSnapshot();
+  assert.deepEqual(JSON.parse(JSON.stringify(stored.queue)), first);
+
+  const changed = [{ ...first[0], savedAt: 11, rows: [{ student_id: 's1', status: 'late' }] }];
+  await context.writeAttendanceQueueSnapshot(changed, first);
+  stored = await context.readAttendanceQueueSnapshot();
+  assert.deepEqual(JSON.parse(JSON.stringify(stored.queue)), changed);
+
+  await context.writeAttendanceQueueSnapshot([], changed);
+  stored = await context.readAttendanceQueueSnapshot();
+  assert.deepEqual(JSON.parse(JSON.stringify(stored.queue)), [],
+    'transactional removal must persist the confirmed empty queue');
+});
