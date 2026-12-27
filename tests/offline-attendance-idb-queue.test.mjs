@@ -301,9 +301,12 @@ test('two isolated browser tabs sharing IndexedDB retain independent student wri
       return JSON.parse(JSON.stringify(record));
     }
   };
-  function makeTabStorage() {
+  function makeTabStorage(shared) {
     return class TabStorage {
-      constructor(seed = {}) { this.map = new Map(Object.entries(seed)); }
+      constructor(seed = {}) {
+        this.map = shared || new Map();
+        Object.entries(seed).forEach(([name, value]) => { if (!this.map.has(name)) this.map.set(name, value); });
+      }
       getItem(name) { return this.map.has(String(name)) ? this.map.get(String(name)) : null; }
       setItem(name, value) { this.map.set(String(name), String(value)); }
       removeItem(name) { this.map.delete(String(name)); }
@@ -319,10 +322,13 @@ test('two isolated browser tabs sharing IndexedDB retain independent student wri
     return { window, storage };
   }
   const base = [{ class_id: 'class-a', date: 'day', savedAt: 10, rows: [], deleteStudentIds: [] }];
-  const tabA = await createTab(makeTabStorage(), base);
-  const tabB = await createTab(makeTabStorage(), base);
-  tabA.storage.setItem(key, JSON.stringify([{ ...base[0], savedAt: 11, rows: [{ student_id: 's1', status: 'present' }] }]));
-  tabB.storage.setItem(key, JSON.stringify([{ ...base[0], savedAt: 12, rows: [{ student_id: 's2', status: 'late' }] }]));
+  const sharedLocalStorage = new Map();
+  const tabA = await createTab(makeTabStorage(sharedLocalStorage), base);
+  const tabB = await createTab(makeTabStorage(sharedLocalStorage), base);
+  const observedA = JSON.parse(tabA.storage.getItem(key));
+  const observedB = JSON.parse(tabB.storage.getItem(key));
+  tabA.storage.setItem(key, JSON.stringify([{ ...observedA[0], savedAt: 11, rows: [{ student_id: 's1', status: 'present' }] }]));
+  tabB.storage.setItem(key, JSON.stringify([{ ...observedB[0], savedAt: 12, rows: [{ student_id: 's2', status: 'late' }] }]));
   await Promise.all([
     tabA.window.DastyarAttendanceQueue.flushWrites(),
     tabB.window.DastyarAttendanceQueue.flushWrites()
