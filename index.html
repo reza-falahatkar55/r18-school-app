@@ -8717,19 +8717,20 @@ async function loadAttendance(skipServerReload){
     return true;
   }
   try{
-    // Teachers see the selected class from the local cache immediately.
-    // The network refresh runs in the background and can only repaint this
-    // same class/date/session after its response has passed the context guard.
+    // Returning teachers must reuse this class's verified IndexedDB snapshot.
+    // r18EnsureTeacherClassHydrated performs the class-only baseline when missing,
+    // otherwise it requests only this class's Delta changes. Never re-read the
+    // full sa_attendance class/date slice on every attendance-page visit.
     if(!skipServerReload&&loadUserRole==='teacher'&&navigator.onLine&&!window.isOffline&&
-       typeof refreshManagerAttendanceFromServer==='function'){
+       typeof r18EnsureTeacherClassHydrated==='function'){
       renderAttendanceFromCache();
-      var teacherRefresh=refreshManagerAttendanceFromServer(date,classId,true,true);
-      Promise.resolve(teacherRefresh).then(function(refreshed){
-        if(!refreshed||!r18AttendanceLoadIsCurrent(loadSequence,loadTenantId,classId,date,loadAuthGeneration,loadUser))return;
+      var teacherClassSync=r18EnsureTeacherClassHydrated(classId);
+      Promise.resolve(teacherClassSync).then(function(ready){
+        if(!ready||!r18AttendanceLoadIsCurrent(loadSequence,loadTenantId,classId,date,loadAuthGeneration,loadUser))return;
         renderAttendanceFromCache();
       }).catch(function(error){
         if(r18AttendanceLoadIsCurrent(loadSequence,loadTenantId,classId,date,loadAuthGeneration,loadUser))
-          console.warn('به‌روزرسانی پس‌زمینه حضور و غیاب معلم ناموفق بود؛ فهرست ذخیره‌شده حفظ شد.',error);
+          console.warn('همگام‌سازی افزایشی حضور و غیاب معلم ناموفق بود؛ فهرست محلی حفظ شد.',error);
       });
       return;
     }
