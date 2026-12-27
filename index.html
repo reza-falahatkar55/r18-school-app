@@ -2250,14 +2250,13 @@ window.DASTYAR_CONFIG = window.DASTYAR_SCHOOL_CONFIG_API.activate();
  }
  function queueWrite(next,previous){
   writeTail=writeTail.then(function(){return api.write(next,previous||[]);}).then(function(merged){
-   lastError=null;
-   var current=parse(raw());
-   if(current&&JSON.stringify(current)===JSON.stringify(next)&&JSON.stringify(current)!==JSON.stringify(merged)){
-    var mergedText=JSON.stringify(merged);
-    baseSet.call(storage,KEY,mergedText);
-    lastObservedRaw=mergedText;hasObservedRaw=true;
-   }
-   return merged;
+   return api.read().catch(function(){return {queue:merged};}).then(function(record){
+    var latest=record&&Array.isArray(record.queue)?record.queue:merged;
+    var mergedText=JSON.stringify(latest);
+    if(raw()!==mergedText)baseSet.call(storage,KEY,mergedText);
+    lastObservedRaw=mergedText;hasObservedRaw=true;lastError=null;
+    return latest;
+   });
   }).catch(function(error){lastError=error;try{console.warn('پشتیبان IndexedDB صف حضور و غیاب در دسترس نیست؛ نسخه سازگار localStorage حفظ شد.',error);}catch(e){}return null;});
   return writeTail;
  }
