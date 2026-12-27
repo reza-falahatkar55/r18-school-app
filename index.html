@@ -21163,7 +21163,8 @@ async function syncDelta(){
 }
 
 var R18_TABLE_SCOPED_NAMES=['sa_scores','sa_competencies','sa_finance','sa_student_guidance','sa_documents','sa_achievements','sa_weekly_schedules','sa_homework_tasks','sa_homework_feedback','sa_class_homework','sa_class_homework_feedback','sa_messages','sa_teacher_parent_link_permission'];
-var R18_MANAGER_ONLY_SCOPED_TABLES=['sa_documents','sa_messages','sa_teacher_parent_link_permission'];
+var R18_MANAGER_ONLY_SCOPED_TABLES=['sa_documents','sa_teacher_parent_link_permission'];
+var R18_TEACHER_USER_SCOPED_TABLES=['sa_messages'];
 function r18TablesForCurrentRole(){return R18_TABLE_SCOPED_NAMES.filter(function(table){return !(user&&user.role==='teacher'&&R18_MANAGER_ONLY_SCOPED_TABLES.indexOf(table)>=0);});}
 var R18_TABLE_STATE_KEY='dastyar_table_sync_state_v1';
 var R18_TABLE_STATE_SCOPE_KEY='dastyar_table_sync_scope_v1';
@@ -21375,6 +21376,7 @@ window.__r18HydrateInitialTables=hydrateR18InitialTables;
 window.__r18IsLocalFirstTableReady=function(table,classId){
  if(!user)return false;
  if(user.role==='teacher'){
+  if(R18_TEACHER_USER_SCOPED_TABLES.indexOf(String(table))>=0){var userState=readR18TableSyncState();return !!(userState&&Array.isArray(userState.hydrated)&&userState.hydrated.indexOf(String(table))>=0&&Array.isArray(cache.messages));}
   var id=String(classId||'');
   if(!id&&typeof r18SelectedTeacherClassId==='function')id=String(r18SelectedTeacherClassId()||'');
   if(!id&&typeof myClasses==='function'){var list=myClasses();if(list.length)id=String(list[0].id||'');}
