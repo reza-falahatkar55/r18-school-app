@@ -12100,7 +12100,7 @@ async function deleteSchoolMessage(id){
  const {error}=await q;
  if(error){toast('حذف انجام نشد؛ مجوز حذف جدول پیام‌ها را بررسی کنید: '+error.message);return;}
  cache.messages=(cache.messages||[]).filter(function(row){return String(row.id)!==String(id)});
- if(user.role==='teacher'&&window.__r18PersistTeacherMessageMetadata)await window.__r18PersistTeacherMessageMetadata(captureR18SyncContext());else if(typeof persistR18SnapshotBeforeCursor==='function')await persistR18SnapshotBeforeCursor(cache);
+ if(user.role==='teacher'&&window.__r18PersistTeacherMessageMetadata)await window.__r18PersistTeacherMessageMetadata(captureR18SyncContext());else if(window.__r18PersistLocalFirstCache)await window.__r18PersistLocalFirstCache();
  toast('پیام حذف شد');await loadSchoolMessages('mutation');
 }
 async function sendSchoolMessage(audioUrl=null){
@@ -12108,7 +12108,7 @@ async function sendSchoolMessage(audioUrl=null){
  const row={id:uid(),tenant_id:currentSchoolTenantId(),kind:'chat',created_at:new Date().toISOString(),sender_name:user.full_name||user.username,sender_username:user.username,sender_role:user.role,message_text:txt,audio_url:audioUrl};
  const {error}=await sb.from('sa_messages').insert(row);if(error){toast('خطا در ارسال پیام: '+error.message);return;}
  cache.messages=Array.isArray(cache.messages)?cache.messages.filter(function(x){return String(x.id)!==String(row.id)}):[];cache.messages.push(row);
- if(user.role==='teacher'&&window.__r18PersistTeacherMessageMetadata)await window.__r18PersistTeacherMessageMetadata(captureR18SyncContext());else if(typeof persistR18SnapshotBeforeCursor==='function')await persistR18SnapshotBeforeCursor(cache);
+ if(user.role==='teacher'&&window.__r18PersistTeacherMessageMetadata)await window.__r18PersistTeacherMessageMetadata(captureR18SyncContext());else if(window.__r18PersistLocalFirstCache)await window.__r18PersistLocalFirstCache();
  document.getElementById('chat-text').value='';toast('پیام ارسال شد');loadSchoolMessages('mutation');
 }
 async function startVoiceMessage(){
