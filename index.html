@@ -20895,10 +20895,26 @@ function hasPendingLocalStudentPhotoMigration(){
   });
  }catch(e){return false;}
 }
+function r18PendingQueueTargetsRow(queue,table,pk,id){
+ var target=String(id),items=Array.isArray(queue)?queue:[];
+ return items.some(function(item){
+  if(!item||String(item.table||'')!==String(table))return false;
+  var body=item.body,rows=Array.isArray(body)?body:(body&&typeof body==='object'?[body]:[]);
+  if(rows.some(function(row){return row&&row[pk]!=null&&String(row[pk])===target;}))return true;
+  var filters=Array.isArray(item.filters)?item.filters:[];
+  return filters.some(function(filter){
+   if(!filter||String(filter.col||'')!==String(pk))return false;
+   if(filter.type==='eq')return String(filter.val)===target;
+   if(filter.type==='in')return (Array.isArray(filter.val)?filter.val:[]).map(String).indexOf(target)>=0;
+   return false;
+  });
+ });
+}
 async function applyDeltaPage(events,includeTableScoped,context){
  if(context&&!isCurrentR18SyncContext(context))throw new Error('Delta result belongs to an expired teacher session');
  var tableScopedNames=R18_TABLE_SCOPED_NAMES;
- var grouped=Object.create(null),special=Object.create(null),changed=false;
+ var grouped=Object.create(null),special=Object.create(null),changed=false,pendingQueue=[];
+ try{if(window.DastyarOffline&&typeof window.DastyarOffline.pending==='function')pendingQueue=await window.DastyarOffline.pending()||[];}catch(pendingReadError){console.warn('خواندن صف محلی هنگام اعمال Delta ممکن نشد؛ نشانگرهای تغییر محلی حفظ می‌شوند.',pendingReadError);}
  (events||[]).forEach(function(e){
   if(!e||!e.table_name||e.record_id==null)return;
   var table=String(e.table_name),id=String(e.record_id);
@@ -20946,8 +20962,9 @@ async function applyDeltaPage(events,includeTableScoped,context){
    if(item.op==='DELETE'){
     var cachedDeleteRow=cachedIndex!==undefined?cacheRows[cachedIndex]:null;
     var deleteBelongsToClass=!(context&&context.classId&&user&&user.role==='teacher')||r18TeacherDeltaRowBelongsToClass(table,cachedDeleteRow,String(context.classId));
-    if(cachedIndex!==undefined&&deleteBelongsToClass){removedCacheIds.add(item.id);cacheIndexById.delete(item.id);changed=true;}
-    if(table==='sa_students'&&deleteBelongsToClass)deletedStudentIds.push(item.id);
+    var deleteHasPending=!!(cachedDeleteRow&&(cachedDeleteRow._local_import||cachedDeleteRow.local_only_import||r18PendingQueueTargetsRow(pendingQueue,table,cfg.pk,item.id)));
+    if(cachedIndex!==undefined&&deleteBelongsToClass&&!deleteHasPending){removedCacheIds.add(item.id);cacheIndexById.delete(item.id);changed=true;}
+    if(table==='sa_students'&&deleteBelongsToClass&&!deleteHasPending)deletedStudentIds.push(item.id);
    }else{
     if(!row)throw new Error('Delta row is not visible for '+table+'/'+item.id+'; cursor retained for safe retry');
     if(context&&context.classId&&user&&user.role==='teacher'&&!r18TeacherDeltaRowBelongsToClass(table,row,String(context.classId)))throw new Error('Delta row belongs to another class for '+table+'/'+item.id+'; cursor retained for safe retry');
@@ -20958,9 +20975,13 @@ async function applyDeltaPage(events,includeTableScoped,context){
       var oldStudent=cachedIndex!==undefined?cacheRows[cachedIndex]:null;
       if(String(oldStudent&&oldStudent.photo_path||'')!==String(row.photo_path||'')){if(!Array.isArray(special.sa_student_photo_paths))special.sa_student_photo_paths=[];special.sa_student_photo_paths.push(String(item.id));}
      }
-     var nextRow=cachedIndex!==undefined?Object.assign({},cacheRows[cachedIndex],row):Object.assign({},row);
-     if(cfg.key==='documents'&&cachedIndex!==undefined&&cacheRows[cachedIndex].local_archive_data_url&&!nextRow.local_archive_data_url)nextRow.local_archive_data_url=cacheRows[cachedIndex].local_archive_data_url;
-     delete nextRow._offline;delete nextRow._savedAt;
+     var oldCachedRow=cachedIndex!==undefined?cacheRows[cachedIndex]:null;
+     var preservePending=!!(oldCachedRow&&(oldCachedRow._local_import||oldCachedRow.local_only_import||r18PendingQueueTargetsRow(pendingQueue,table,cfg.pk,item.id)));
+     var nextRow=cachedIndex!==undefined
+      ?(preservePending?Object.assign({},row,oldCachedRow):Object.assign({},oldCachedRow,row))
+      :Object.assign({},row);
+     if(cfg.key==='documents'&&oldCachedRow&&oldCachedRow.local_archive_data_url&&!nextRow.local_archive_data_url)nextRow.local_archive_data_url=oldCachedRow.local_archive_data_url;
+     if(!preservePending){delete nextRow._offline;delete nextRow._savedAt;delete nextRow.pending_upload;}
      if(cachedIndex!==undefined)cacheRows[cachedIndex]=nextRow;
      else{cacheIndexById.set(item.id,cacheRows.length);cacheRows.push(nextRow);}
      changed=true;
