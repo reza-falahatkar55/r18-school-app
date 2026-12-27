@@ -133,7 +133,7 @@
     });
     Object.keys(next).forEach(function(key){
       var candidate=clone(next[key]),existing=map[key];
-      if(!existing||(Number(candidate.savedAt)||0)>=(Number(existing.savedAt)||0))map[key]=candidate;
+      if(!existing||(Number(candidate.savedAt)||0)>(Number(existing.savedAt)||0))map[key]=candidate;
     });
     return Object.keys(map).map(function(key){return map[key];}).sort(function(a,b){return (Number(a.savedAt)||0)-(Number(b.savedAt)||0);});
   }
@@ -2149,8 +2149,10 @@ window.DASTYAR_CONFIG = window.DASTYAR_SCHOOL_CONFIG_API.activate();
    var copy=JSON.parse(JSON.stringify(item)),key=keyOf(copy),old=prior[key];
    if(!old){copy.savedAt=Math.max(Number(copy.savedAt)||0,Date.now());return copy;}
    var a=Object.assign({},copy),b=Object.assign({},old);delete a.savedAt;delete b.savedAt;
-   if(JSON.stringify(a)!==JSON.stringify(b))copy.savedAt=Math.max(Date.now(),(Number(old.savedAt)||0)+1);
-   else copy.savedAt=Number(copy.savedAt)||Number(old.savedAt)||0;
+   if(JSON.stringify(a)!==JSON.stringify(b)){
+    var incomingAt=Number(copy.savedAt)||0,previousAt=Number(old.savedAt)||0;
+    copy.savedAt=incomingAt>previousAt?Math.max(incomingAt,previousAt+1):incomingAt;
+   }else copy.savedAt=Number(copy.savedAt)||Number(old.savedAt)||0;
    return copy;
   });
  }
