@@ -21046,8 +21046,8 @@ async function refreshDeltaUi(result,context){
   }catch(e){console.warn('Delta UI refresh deferred; local cache is preserved',e)}
  }
  var s=result.special||{};
- if(s.sa_weekly_schedules&&typeof loadWeeklySchedules==='function'){try{await loadWeeklySchedules(true)}catch(e){}}
- if((s.sa_homework_tasks||s.sa_homework_feedback||s.sa_class_homework||s.sa_class_homework_feedback)){
+ if((s.sa_weekly_schedules||(result.tables||[]).indexOf('sa_weekly_schedules')>=0)&&typeof loadWeeklySchedules==='function'){try{await loadWeeklySchedules(true)}catch(e){}}
+ if((s.sa_homework_tasks||s.sa_homework_feedback||s.sa_class_homework||s.sa_class_homework_feedback||(result.tables||[]).some(function(k){return ['sa_homework_tasks','sa_homework_feedback','sa_class_homework','sa_class_homework_feedback'].indexOf(k)>=0;}))){
   window.__dastyarHomeworkCenterRefreshPending=true;
   window.__dastyarClasswideHomeworkRefreshPending=true;
   if(pageId==='homework'){
@@ -21055,13 +21055,13 @@ async function refreshDeltaUi(result,context){
    try{if(typeof window.dastyarLoadClasswideHomework==='function')await window.dastyarLoadClasswideHomework(true)}catch(e){}
   }
  }
- if(s.sa_messages){
-  // Invalidate the longer-lived inbox cache on an actual server change.
+ if(s.sa_messages||(result.tables||[]).indexOf('sa_messages')>=0){
   try{if(window.__urgentServerCache)window.__urgentServerCache.at=0}catch(e){}
   try{if(typeof renderTeacherNotices==='function')renderTeacherNotices()}catch(e){}
   if(pageId==='chat'&&typeof loadSchoolMessages==='function'){try{await loadSchoolMessages('event')}catch(e){}}
  }
- if(s.sa_achievements&&typeof window.refreshStudentAchievements==='function'){try{await window.refreshStudentAchievements()}catch(e){}}
+ if(s.sa_achievements||(result.tables||[]).indexOf('sa_achievements')>=0){if(typeof window.refreshStudentAchievements==='function'){try{await window.refreshStudentAchievements()}catch(e){}}}
+ if(s.sa_teacher_parent_link_permission&&user&&user.role==='teacher'){try{teacherParentLinkPermissionCache=null;await loadTeacherParentLinkAllowed(true)}catch(e){}}
  if(s.sa_shared_inbox_files&&typeof refreshSharedInboxPanels==='function'){try{refreshSharedInboxPanels()}catch(e){}}
  if(s.sa_student_photo_paths&&typeof refreshStudentPhotosFromServer==='function'){try{var changedPhotoIds=Array.isArray(s.sa_student_photo_paths)?Array.from(new Set(s.sa_student_photo_paths.map(String))):[];if(changedPhotoIds.length){for(var photoOffset=0;photoOffset<changedPhotoIds.length;photoOffset+=500)await refreshStudentPhotosFromServer(false,false,changedPhotoIds.slice(photoOffset,photoOffset+500));}else await refreshStudentPhotosFromServer(false,true);}catch(e){}}
 }
@@ -21214,7 +21214,7 @@ async function syncR18TableScopedDelta(force){
   if(!active.length)return true;
   var lastCheckAt=r18TableSyncLastCheckAt();
   if(!force&&lastCheckAt>0&&Date.now()-lastCheckAt<R18_TABLE_SYNC_MIN_INTERVAL_MS)return true;
-  var changed=false,allTables=Object.create(null),total=0;
+  var changed=false,allTables=Object.create(null),allSpecial=Object.create(null),total=0;
   for(var page=0;page<40;page++){
    var cursors={};active.forEach(function(table){cursors[table]=Math.max(0,Number(state.cursors[table])||0)});
    var response=await r18TableSyncRpc('get_sa_sync_changes_by_table',{p_cursors:cursors,p_limit_per_table:100},context);
@@ -21225,7 +21225,7 @@ async function syncR18TableScopedDelta(force){
    if(!isCurrentR18SyncContext(context))return false;
    await persistR18SnapshotBeforeCursor(cache,function(){return isCurrentR18SyncContext(context);});
    if(!isCurrentR18SyncContext(context))return false;
-   changed=changed||applied.changed;(applied.tables||[]).forEach(function(table){allTables[table]=true});
+   changed=changed||applied.changed;(applied.tables||[]).forEach(function(table){allTables[table]=true});Object.keys(applied.special||{}).forEach(function(table){allSpecial[table]=applied.special[table];});
    var counts=Object.create(null);
    events.forEach(function(event){var table=String(event.table_name||'');if(!table)return;counts[table]=(counts[table]||0)+1;state.cursors[table]=Math.max(Number(state.cursors[table])||0,Number(event.seq)||0)});
    if(!isCurrentR18SyncContext(context))return false;
@@ -21239,7 +21239,7 @@ async function syncR18TableScopedDelta(force){
    if(!isCurrentR18SyncContext(context))return false;
   }
   if(!isCurrentR18SyncContext(context))return false;
-  if(changed)await refreshDeltaUi({changed:true,tables:Object.keys(allTables),special:{},events:total,tableScoped:true},context);
+  if(changed)await refreshDeltaUi({changed:true,tables:Object.keys(allTables),special:allSpecial,events:total,tableScoped:true},context);
   if(!isCurrentR18SyncContext(context))return false;
   markR18TableSyncLastCheck(context);
   return true;
