@@ -15,7 +15,8 @@ test('teacher login verifies only assigned class metadata, not a school-wide dat
   const helperStart = html.indexOf('async function r18PrepareTeacherClassMetadata');
   const helperEnd = html.indexOf('async function r18LoadTeacherClassMetadataOffline', helperStart);
   const metadata = html.slice(helperStart, helperEnd);
-  assert.match(metadata, /from\('sa_classes'\)/);
+  assert.match(metadata, /r18LoadTeacherClassMetadataOffline\(\)/, 'returning teacher must reuse verified IndexedDB class metadata first');
+  assert.match(metadata, /from\('sa_classes'\)/, 'only a missing or mismatched local class metadata snapshot may fall back to server');
   assert.doesNotMatch(metadata, /from\('sa_students'\)|from\('sa_attendance'\)|from\('sa_activities'\)/);
 });
 
@@ -48,6 +49,9 @@ test('class baseline captures watermark before class-only reads and verifies Ind
   assert.match(body, /'sa_evaluations','class_id'/);
   assert.match(body, /'sa_discipline','class_id'/);
   assert.match(body, /'sa_documents','class_id'/);
+  for (const table of ['sa_achievements','sa_weekly_schedules','sa_homework_tasks','sa_homework_feedback','sa_class_homework','sa_class_homework_feedback']) {
+    assert.match(body, new RegExp("'" + table + "','class_id'"), 'teacher class baseline must include ' + table);
+  }
   assert.match(body, /r18FetchTeacherClassStudentRows\('sa_scores'/);
   assert.match(body, /r18FetchTeacherClassStudentRows\('sa_competencies'/);
 });
@@ -86,9 +90,9 @@ test('database RPCs require a live teacher token and exact assigned class member
 });
 
 test('release metadata matches per-class teacher local-first implementation', () => {
-  assert.equal(version.version, '2026.12.27.104.43');
-  assert.equal(version.build, '20261227-manager-readable-health-report-v2');
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v127';/);
+  assert.equal(version.version, '2026.12.27.104.44');
+  assert.equal(version.build, '20261227-complete-local-first-delta-v1');
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v128';/);
 });
 
 test('class persistence never overwrites a class whose snapshot is not loaded in this session', () => {
