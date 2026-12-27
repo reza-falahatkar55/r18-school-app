@@ -21024,9 +21024,14 @@ async function refreshDeltaUi(result,context){
    else if(pageId==='documents'&&typeof loadSchoolDocuments==='function')await loadSchoolDocuments();
   }catch(e){console.warn('Delta UI refresh deferred; local cache is preserved',e)}
  }
- var s=result.special||{};
- if(s.sa_weekly_schedules&&typeof loadWeeklySchedules==='function'){try{await loadWeeklySchedules(true)}catch(e){}}
- if((s.sa_homework_tasks||s.sa_homework_feedback||s.sa_class_homework||s.sa_class_homework_feedback)){
+ var s=result.special||{},changed=result.tables||[];
+ var weeklyChanged=!!s.sa_weekly_schedules||changed.indexOf('sa_weekly_schedules')>=0;
+ var homeworkChanged=!!(s.sa_homework_tasks||s.sa_homework_feedback||s.sa_class_homework||s.sa_class_homework_feedback)||
+  ['sa_homework_tasks','sa_homework_feedback','sa_class_homework','sa_class_homework_feedback'].some(function(t){return changed.indexOf(t)>=0;});
+ var messagesChanged=!!s.sa_messages||changed.indexOf('sa_messages')>=0;
+ var achievementsChanged=!!s.sa_achievements||changed.indexOf('sa_achievements')>=0;
+ if(weeklyChanged&&typeof loadWeeklySchedules==='function'){try{await loadWeeklySchedules(true)}catch(e){}}
+ if(homeworkChanged){
   window.__dastyarHomeworkCenterRefreshPending=true;
   window.__dastyarClasswideHomeworkRefreshPending=true;
   if(pageId==='homework'){
@@ -21034,13 +21039,12 @@ async function refreshDeltaUi(result,context){
    try{if(typeof window.dastyarLoadClasswideHomework==='function')await window.dastyarLoadClasswideHomework(true)}catch(e){}
   }
  }
- if(s.sa_messages){
-  // Invalidate the longer-lived inbox cache on an actual server change.
+ if(messagesChanged){
   try{if(window.__urgentServerCache)window.__urgentServerCache.at=0}catch(e){}
   try{if(typeof renderTeacherNotices==='function')renderTeacherNotices()}catch(e){}
   if(pageId==='chat'&&typeof loadSchoolMessages==='function'){try{await loadSchoolMessages('event')}catch(e){}}
  }
- if(s.sa_achievements&&typeof window.refreshStudentAchievements==='function'){try{await window.refreshStudentAchievements()}catch(e){}}
+ if(achievementsChanged&&typeof window.refreshStudentAchievements==='function'){try{await window.refreshStudentAchievements()}catch(e){}}
  if(s.sa_shared_inbox_files&&typeof refreshSharedInboxPanels==='function'){try{refreshSharedInboxPanels()}catch(e){}}
  if(s.sa_student_photo_paths&&typeof refreshStudentPhotosFromServer==='function'){try{var changedPhotoIds=Array.isArray(s.sa_student_photo_paths)?Array.from(new Set(s.sa_student_photo_paths.map(String))):[];if(changedPhotoIds.length){for(var photoOffset=0;photoOffset<changedPhotoIds.length;photoOffset+=500)await refreshStudentPhotosFromServer(false,false,changedPhotoIds.slice(photoOffset,photoOffset+500));}else await refreshStudentPhotosFromServer(false,true);}catch(e){}}
 }
@@ -21647,6 +21651,18 @@ async function r18LoadExistingTeacherClassSnapshots(){
 async function r18PrepareTeacherClassMetadata(){
  if(!user||user.role!=='teacher'||!sb||!navigator.onLine||window.isOffline)return false;
  var context=captureR18SyncContext();if(!context)return false;
+ var localMetadataReady=false;
+ try{localMetadataReady=await r18LoadTeacherClassMetadataOffline();}catch(e){localMetadataReady=false;}
+ if(localMetadataReady&&isCurrentR18SyncContext(context)){
+  var localIds=Array.from(r18TeacherAllowedClassIdSet(user)).sort();
+  window.__dastyarTeacherClassMetadataVerified=true;
+  window.__dastyarTeacherClassMetadataTenantId=context.tenantId;
+  window.__dastyarTeacherClassMetadataAuthGeneration=context.generation;
+  window.__dastyarTeacherClassMetadataIds=localIds.join(',');
+  window.__dastyarDeltaBaselinePending=false;
+  window.__dastyarDeltaSyncReady=true;
+  return true;
+ }
  var ids=Array.from(r18TeacherAllowedClassIdSet(user)).sort();
  if(!ids.length)return false;
  var result=await withTimeout(sb.from('sa_classes').select('*').eq('tenant_id',context.tenantId).in('id',ids).order('grade'),20000,'teacher class metadata');
