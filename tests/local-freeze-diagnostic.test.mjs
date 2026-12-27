@@ -307,10 +307,10 @@ test('snapshot persistence fails closed when IndexedDB write or read-back fails'
 
 
 test('baseline cursor storage failure clears all success markers before retry', () => {
-  const marker = 'if(!setCursor(0)){';
+  const marker = 'if(!setCursor(initialGlobalWatermark)){';
   const count = html.split(marker).length - 1;
   assert.equal(count, 2, 'both remaining baseline paths must fail closed when the initial cursor cannot be stored');
-  const start = html.indexOf('if(!setCursor(0)){');
+  const start = html.indexOf('if(!setCursor(initialGlobalWatermark)){');
   const end = html.indexOf('throw new Error', start);
   const failure = html.slice(start, end);
   for (const key of ['__dastyarLastFullReloadServerSuccess=false',"__dastyarLastFullReloadTenantId=''",'__dastyarLastFullReloadAuthGeneration=0','__dastyarDeltaBaselineTablesSuccess=false']) {
