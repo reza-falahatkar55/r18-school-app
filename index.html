@@ -22288,6 +22288,29 @@ refreshDeltaUi=async function(result,context){
  }finally{window.__r18DeltaUiApplying=false;}
 };
 
+
+/* Manager attendance refresh is Delta-only after the first complete baseline. */
+var r18OriginalManagerAttendanceLocalFirst=r18PreviousAttendanceRefresh;
+window.refreshManagerAttendanceFromServer=async function(date,classId,force,callerWillRender){
+ if(user&&user.role==='teacher'){
+  classId=String(classId!=null?classId:((document.getElementById('at-class')||{}).value||''));
+  return classId?await r18EnsureTeacherClassHydrated(classId):false;
+ }
+ if(user&&(user.role==='admin'||user.role==='manager')){
+  if(window.__dastyarDeltaBaselinePending)return false;
+  if(window.__dastyarDeltaSyncReady){
+   if(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen())return true;
+   if(navigator.onLine&&!window.isOffline&&!window.__r18DeltaUiApplying){
+    try{await syncDelta();}catch(e){console.warn('Attendance Delta refresh failed; local snapshot retained.',e);if(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen())return true;}
+   }
+   window.__r18DeltaUiApplying=true;
+   try{return await r18OriginalManagerAttendanceLocalFirst(date,classId,false,callerWillRender);}
+   finally{window.__r18DeltaUiApplying=false;}
+  }
+ }
+ return r18OriginalManagerAttendanceLocalFirst.apply(this,arguments);
+};
+
 })();
 </script>
 
