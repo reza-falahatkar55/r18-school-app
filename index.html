@@ -21983,7 +21983,7 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
   // Returning devices reuse their verified local baseline. Only tables whose
   // first hydration was never completed are fetched; all completed tables use Delta.
   var returningContext=captureR18SyncContext();
-  try{await hydrateR18InitialTables(returningContext);}
+  try{await hydrateR18InitialTables(returningContext);if(typeof originalDocsRefresh==='function')await originalDocsRefresh();}
   catch(hydrationError){console.warn('تکمیل جدول‌های محلیِ هنوز بارگذاری‌نشده ناموفق بود؛ ورود تا تکمیل baseline متوقف شد.',hydrationError);return {ok:false,local:true,baselineFailed:true};}
   if(!isCurrentR18SyncContext(returningContext))return {ok:false,stale:true};
   var ok=await syncDelta();
@@ -22016,6 +22016,7 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
       try{await hydrateR18InitialTables(captureR18SyncContext(),true);}
       catch(hydrationError){throw new Error('تکمیل baseline همه جدول‌های مدرسه ناموفق بود: '+String(hydrationError&&hydrationError.message||hydrationError));}
       window.__dastyarDeltaBaselinePending=false;
+      if(typeof originalDocsRefresh==='function')await originalDocsRefresh();
       await syncDelta();
      }else if(window.__dastyarOpenDeltaCircuit)window.__dastyarOpenDeltaCircuit();
      return baseline;
