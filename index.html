@@ -21168,6 +21168,22 @@ async function r18TableSyncRpc(functionName,args,context){
  }
  return response;
 }
+async function r18TableSyncRpcPage(functionName,args,context,offset,limit){
+ if(context&&!isCurrentR18SyncContext(context))throw new Error('Table sync belongs to an expired teacher session');
+ var token=await ensureStudentPhotoSession();
+ if(context&&!isCurrentR18SyncContext(context))throw new Error('Table sync belongs to an expired teacher session');
+ if(!token)throw new Error('نشست همگام‌سازی جدول‌ها در دسترس نیست');
+ var payload=Object.assign({},args||{},{p_token:token});
+ var response=await sb.rpc(functionName,payload).range(offset,offset+limit-1);
+ if(context&&!isCurrentR18SyncContext(context))throw new Error('Table sync belongs to an expired teacher session');
+ if(response&&response.error&&((response.error.code==='28000')||/SYNC_AUTH_(REQUIRED|INVALID_OR_EXPIRED)/.test(String(response.error.message||'')))){
+  studentPhotoSessionToken='';token=await ensureStudentPhotoSession();
+  if(!token)throw new Error('تمدید نشست همگام‌سازی جدول‌ها ناموفق بود');
+  payload.p_token=token;response=await sb.rpc(functionName,payload).range(offset,offset+limit-1);
+  if(context&&!isCurrentR18SyncContext(context))throw new Error('Table sync belongs to an expired teacher session');
+ }
+ return response;
+}
 async function ensureR18TableWatermarks(context){
  context=context||captureR18SyncContext();if(context&&!isCurrentR18SyncContext(context))return null;
  var existing=readR18TableSyncState();
@@ -21245,10 +21261,17 @@ async function ensureR18TableHydrated(table){
  if(state.hydrated.indexOf(table)>=0&&Array.isArray(cache[key])&&Array.isArray(window.__dastyarLocalSnapshotKeys)&&window.__dastyarLocalSnapshotKeys.indexOf(key)>=0)return false;
  var resultData=null;
  if(table==='sa_messages'&&user.role==='teacher'){
-  var messageResult=await r18TableSyncRpc('get_sa_teacher_messages',{},context);
-  if(!isCurrentR18SyncContext(context))return false;
-  if(!messageResult||messageResult.error||!Array.isArray(messageResult.data))throw new Error(messageResult&&messageResult.error&&messageResult.error.message||'بارگذاری اولیه پیام‌های معلم ناموفق بود');
-  resultData=messageResult.data;
+  var allMessages=[],messageOffset=0,messagePageSize=500;
+  for(var messagePage=0;messagePage<200;messagePage++){
+   var messageResult=await r18TableSyncRpcPage('get_sa_teacher_messages',{},context,messageOffset,messagePageSize);
+   if(!isCurrentR18SyncContext(context))return false;
+   if(!messageResult||messageResult.error||!Array.isArray(messageResult.data))throw new Error(messageResult&&messageResult.error&&messageResult.error.message||'بارگذاری اولیه پیام‌های معلم ناموفق بود');
+   allMessages=allMessages.concat(messageResult.data);
+   if(messageResult.data.length<messagePageSize)break;
+   messageOffset+=messagePageSize;
+   if(messagePage===199)throw new Error('تعداد صفحات پیام‌های معلم از حد امن دریافت بیشتر شد');
+  }
+  resultData=allMessages;
  }else if(table==='sa_teacher_parent_link_permission'&&user.role==='teacher'){
   var allowed=await loadTeacherParentLinkAllowed(true);
   if(!isCurrentR18SyncContext(context))return false;
