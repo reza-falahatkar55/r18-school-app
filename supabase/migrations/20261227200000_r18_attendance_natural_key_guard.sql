@@ -1,7 +1,7 @@
 -- Harden attendance RPC against a row id paired with another logical student/class/date.
 -- Also reject duplicate logical operations in one atomic batch before any writes.
 BEGIN;
-CREATE FUNCTION public.r18_apply_attendance_batch(
+CREATE OR REPLACE FUNCTION public.r18_apply_attendance_batch(
   p_tenant_id uuid,
   p_rows jsonb,
   p_deletes jsonb DEFAULT '[]'::jsonb
