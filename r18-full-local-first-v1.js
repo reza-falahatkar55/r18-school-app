@@ -64,6 +64,14 @@ window.__r18InitialGlobalCursor=function(){
  if(!values.length||values.some(function(value){return !Number.isFinite(value)||value<0;}))throw new Error('watermark همه جدول‌های لازم کامل نیست');
  return Math.max.apply(Math,values);
 };
+window.__r18PersistLocalFirstCache=async function(classIds){
+ if(window.user&&window.user.role==='teacher'){
+  var ids=r18TeacherIds(classIds).filter(function(id){var state=r18GetTeacherClassState(id);return !!(state&&state.baselineComplete===true);});
+  for(var i=0;i<ids.length;i++)await r18PersistTeacherClassSnapshot(ids[i],null,true);
+  return true;
+ }
+ return await persistR18SnapshotBeforeCursor(cache);
+};
 
 var oldBelongs=window.r18TeacherDeltaRowBelongsToClass;
 window.r18TeacherDeltaRowBelongsToClass=function(table,row,classId){
@@ -97,6 +105,7 @@ async function persistTeacherMessageMetadata(context){
  var check=await DastyarOffline.loadClassSnapshot(key);
  if(!check||JSON.stringify(check)!==JSON.stringify(payload))throw new Error('تأیید ذخیره محلی پیام‌های معلم ناموفق بود');
 }
+window.__r18PersistTeacherMessageMetadata=persistTeacherMessageMetadata;
 
 var oldPrepare=window.r18PrepareTeacherClassMetadata;
 if(typeof oldPrepare==='function'){
@@ -219,7 +228,8 @@ if(typeof oldRefresh==='function'){
    var tables=Array.isArray(result&&result.tables)?result.tables:[];
    if(tables.indexOf('sa_messages')>=0&&typeof window.loadSchoolMessages==='function')await window.loadSchoolMessages('event');
    if(tables.indexOf('sa_weekly_schedules')>=0&&typeof window.loadWeeklySchedules==='function')await window.loadWeeklySchedules(true);
-   if((tables.indexOf('sa_homework_tasks')>=0||tables.indexOf('sa_homework_feedback')>=0||tables.indexOf('sa_class_homework')>=0||tables.indexOf('sa_class_homework_feedback')>=0)&&typeof window.dastyarLoadHomeworkCenter==='function')await window.dastyarLoadHomeworkCenter(true);
+   if((tables.indexOf('sa_homework_tasks')>=0||tables.indexOf('sa_homework_feedback')>=0)&&typeof window.dastyarLoadHomeworkCenter==='function')await window.dastyarLoadHomeworkCenter(true);
+   if((tables.indexOf('sa_class_homework')>=0||tables.indexOf('sa_class_homework_feedback')>=0)&&typeof window.dastyarLoadClasswideHomework==='function')await window.dastyarLoadClasswideHomework(true);
    if(tables.indexOf('sa_achievements')>=0&&typeof window.refreshStudentAchievements==='function')await window.refreshStudentAchievements();
   }finally{window.__r18DeltaUiApplying=false;}
  };
@@ -238,6 +248,59 @@ if(typeof oldLoadMessages==='function'){
   if(rows.some(function(row){return !!row.audio_url;})&&typeof window.refreshSchoolAudioUrls==='function')await window.refreshSchoolAudioUrls(rows);
   if(typeof window.renderSchoolMessages==='function')window.renderSchoolMessages(rows,box);
   try{localStorage.setItem(schoolMessagesCacheKey(),JSON.stringify({at:Date.now(),rows:rows}));}catch(e){}
+  return true;
+ };
+}
+
+var oldLoadWeekly=window.loadWeeklySchedules;
+if(typeof oldLoadWeekly==='function'){
+ window.loadWeeklySchedules=async function(force){
+  if(window.__dastyarDeltaBaselinePending)return oldLoadWeekly.apply(this,arguments);
+  if(!window.user)return oldLoadWeekly.apply(this,arguments);
+  var classRows=window.user.role==='teacher'?(typeof myClasses==='function'?myClasses():[]):(Array.isArray(cache.classes)?cache.classes:[]);
+  var classIds=classRows.map(function(row){return String(row&&row.id||'');}).filter(Boolean);
+  if(window.user.role==='teacher'&&navigator.onLine&&!window.isOffline)await window.__r18EnsureTeacherClassesHydrated(classIds);
+  if(!window.__r18IsTableHydrated('sa_weekly_schedules',classIds))return oldLoadWeekly.apply(this,arguments);
+  if(navigator.onLine&&!window.isOffline&&!window.__r18DeltaUiApplying){
+   if(window.user.role==='teacher')await window.__r18SyncTeacherClassesDelta(classIds);
+   else if(typeof window.syncDelta==='function')await window.syncDelta();
+  }
+  var localRows=typeof localRead==='function'?localRead(weeklyKey()):[];
+  if(!Array.isArray(localRows))localRows=[];
+  if(!localRows.length){
+   try{
+    var legacy=JSON.parse(localStorage.getItem('dastyar_weekly_schedules_v1')||'[]');
+    var allowed=new Set(classIds);
+    var safe=Array.isArray(legacy)?legacy.filter(function(row){return row&&allowed.has(String(row.class_id))&&weeklyOwnerMatches(row);}):[];
+    if(safe.length){localRows=safe;localWrite(weeklyKey(),safe);}
+   }catch(e){}
+  }
+  var serverRows=(Array.isArray(cache.weekly_schedules)?cache.weekly_schedules:[]).filter(function(row){
+   if(!row||classIds.indexOf(String(row.class_id))<0)return false;
+   return window.user.role==='admin'||weeklyOwnerMatches(row);
+  });
+  var serverByKey=new Map(serverRows.map(function(row){return [weeklyRecordKey(row),row];}));
+  var pending=localRows.filter(function(row){
+   if(!row||classIds.indexOf(String(row.class_id))<0||!weeklyOwnerMatches(row))return false;
+   var server=serverByKey.get(weeklyRecordKey(row));
+   return !server||weeklyTimestamp(row)>weeklyTimestamp(server);
+  });
+  if(pending.length&&navigator.onLine&&!window.isOffline&&window.sb){
+   var uploaded=await window.sb.from('sa_weekly_schedules').upsert(pending,{onConflict:'class_id,owner'}).select('*');
+   if(!uploaded||uploaded.error)console.warn('Weekly local changes remain queued for next sync',uploaded&&uploaded.error);
+   else if(Array.isArray(uploaded.data)){
+    var map=new Map((cache.weekly_schedules||[]).map(function(row){return [String(row.id),row];}));
+    uploaded.data.forEach(function(row){map.set(String(row.id),row);});
+    cache.weekly_schedules=Array.from(map.values());
+    serverRows=cache.weekly_schedules.filter(function(row){return row&&classIds.indexOf(String(row.class_id))>=0&&(window.user.role==='admin'||weeklyOwnerMatches(row));});
+    if(typeof persistR18SnapshotBeforeCursor==='function')await persistR18SnapshotBeforeCursor(cache);
+   }
+  }
+  weeklyServerRecords=serverRows;
+  if(typeof weeklyLastLoadAt!=='undefined')weeklyLastLoadAt=Date.now();
+  if(typeof weeklyLastLoadContextKey!=='undefined'&&typeof weeklyLoadContextKey==='function')weeklyLastLoadContextKey=weeklyLoadContextKey();
+  if(typeof renderWeeklyEditor==='function')renderWeeklyEditor();
+  if(window.user.role==='teacher'&&typeof renderTeacherTodaySchedule==='function')renderTeacherTodaySchedule();
   return true;
  };
 }
