@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 const html = fs.readFileSync('index.html', 'utf8');
 const helperStart = html.indexOf('function enqueuePendingAttendanceDelete(');
-const clearStart = html.indexOf('function hasPendingAttendanceDelete(');
+const clearStart = html.indexOf('async function clearAttendance(studentId){');
 const deleteRecordStart = html.indexOf('async function deleteAttendanceRecord(id){');
 assert.ok(helperStart >= 0 && clearStart > helperStart && deleteRecordStart > clearStart,
   'Offline attendance delete queue helper and history delete handler must exist');
