@@ -6,11 +6,11 @@ window.__r18FullLocalFirstV1=true;
 function r18Tenant(){return String(typeof currentSchoolTenantId==='function'?currentSchoolTenantId():(window.DASTYAR_CONFIG&&window.DASTYAR_CONFIG.school&&window.DASTYAR_CONFIG.school.tenantId)||'');}
 function r18TeacherIds(ids){
  if(Array.isArray(ids)&&ids.length)return Array.from(new Set(ids.map(String).filter(Boolean))).sort();
- if(!window.user||window.user.role!=='teacher')return [];
- try{return Array.from(r18TeacherAllowedClassIdSet(window.user)).sort();}catch(e){return [];}
+ if(!user||user.role!=='teacher')return [];
+ try{return Array.from(r18TeacherAllowedClassIdSet(user)).sort();}catch(e){return [];}
 }
 window.__r18IsTableHydrated=function(table,classIds){
- if(window.user&&window.user.role==='teacher'){
+ if(user&&user.role==='teacher'){
   if(table==='sa_messages')return window.__r18TeacherMessagesHydrated===true;
   var ids=r18TeacherIds(classIds);
   if(!ids.length)return false;
@@ -20,7 +20,7 @@ window.__r18IsTableHydrated=function(table,classIds){
  return !!(state&&Array.isArray(state.hydrated)&&state.hydrated.indexOf(String(table))>=0);
 };
 window.__r18EnsureTeacherClassesHydrated=async function(classIds){
- if(!window.user||window.user.role!=='teacher')return true;
+ if(!user||user.role!=='teacher')return true;
  var ids=r18TeacherIds(classIds);
  if(!ids.length)throw new Error('فهرست کلاس‌های مجاز معلم مشخص نیست');
  for(var i=0;i<ids.length;i++){
@@ -30,7 +30,7 @@ window.__r18EnsureTeacherClassesHydrated=async function(classIds){
  return true;
 };
 window.__r18SyncTeacherClassesDelta=async function(classIds){
- if(!window.user||window.user.role!=='teacher'||!navigator.onLine||window.isOffline)return false;
+ if(!user||user.role!=='teacher'||!navigator.onLine||window.isOffline)return false;
  var ids=r18TeacherIds(classIds),allOk=true;
  for(var i=0;i<ids.length;i++){
   var state=r18GetTeacherClassState(ids[i]);
@@ -44,8 +44,8 @@ window.__r18SyncTeacherClassesDelta=async function(classIds){
 window.__r18FetchAllRows=async function(table,options){
  options=options||{};
  var tenant=String(options.tenantId||r18Tenant());
- if(!window.sb||!tenant)return {data:null,error:new Error('شناسه مدرسه یا اتصال Supabase موجود نیست')};
- var query=window.sb.from(table).select(options.select||'*').eq('tenant_id',tenant);
+ if(!sb||!tenant)return {data:null,error:new Error('شناسه مدرسه یا اتصال Supabase موجود نیست')};
+ var query=sb.from(table).select(options.select||'*').eq('tenant_id',tenant);
  if(options.order)query=query.order(options.order,{ascending:options.ascending!==false});
  var all=[],pageSize=500;
  for(var offset=0;offset<100000;offset+=pageSize){
@@ -65,7 +65,7 @@ window.__r18InitialGlobalCursor=function(){
  return Math.max.apply(Math,values);
 };
 window.__r18PersistLocalFirstCache=async function(classIds){
- if(window.user&&window.user.role==='teacher'){
+ if(user&&user.role==='teacher'){
   var ids=r18TeacherIds(classIds).filter(function(id){var state=r18GetTeacherClassState(id);return !!(state&&state.baselineComplete===true);});
   for(var i=0;i<ids.length;i++)await r18PersistTeacherClassSnapshot(ids[i],null,true);
   return true;
@@ -80,7 +80,7 @@ window.r18TeacherDeltaRowBelongsToClass=function(table,row,classId){
   if(typeof classes==='string'){try{classes=JSON.parse(classes)}catch(e){classes=[];}}
   if(!Array.isArray(classes))classes=[];
   if(classes.map(String).indexOf(String(classId))>=0)return true;
-  var username=String(window.user&&window.user.username||'').toLowerCase();
+  var username=String(user&&user.username||'').toLowerCase();
   var sender=String(row.sender_username||row.from_user||'').toLowerCase();
   var recipient=String(row.to_user||'').toLowerCase();
   var recipients=row.recipient_usernames;
@@ -110,9 +110,9 @@ window.__r18PersistTeacherMessageMetadata=persistTeacherMessageMetadata;
 var oldPrepare=window.r18PrepareTeacherClassMetadata;
 if(typeof oldPrepare==='function'){
  window.r18PrepareTeacherClassMetadata=async function(){
-  if(!window.user||window.user.role!=='teacher'||!navigator.onLine||window.isOffline)return false;
+  if(!user||user.role!=='teacher'||!navigator.onLine||window.isOffline)return false;
   var context=captureR18SyncContext();if(!context)return false;
-  var ids=Array.from(r18TeacherAllowedClassIdSet(window.user)).map(String).sort();
+  var ids=Array.from(r18TeacherAllowedClassIdSet(user)).map(String).sort();
   if(!ids.length)return false;
   var key=r18TeacherClassSnapshotKey('__metadata__');
   var saved=await DastyarOffline.loadClassSnapshot(key);
@@ -123,7 +123,7 @@ if(typeof oldPrepare==='function'){
    if(!ids.every(function(id){return found.has(id)}))valid=false;
   }
   if(valid){
-   cache.classes=saved.classes.slice();cache.messages=saved.messages.slice();cache.users=[window.user];
+   cache.classes=saved.classes.slice();cache.messages=saved.messages.slice();cache.users=[user];
    r18FilterTeacherCacheToAssignedClasses();
    await r18LoadExistingTeacherClassSnapshots();
    if(!isCurrentR18SyncContext(context))return false;
@@ -154,16 +154,16 @@ if(typeof oldPrepare==='function'){
  };
 }
 window.r18LoadTeacherClassMetadataOffline=async function(){
- if(!window.user||window.user.role!=='teacher'||!window.DastyarOffline||typeof DastyarOffline.loadClassSnapshot!=='function')return false;
+ if(!user||user.role!=='teacher'||!window.DastyarOffline||typeof DastyarOffline.loadClassSnapshot!=='function')return false;
  var context=captureR18SyncContext();if(!context)return false;
  var payload=await DastyarOffline.loadClassSnapshot(r18TeacherClassSnapshotKey('__metadata__'));
  if(!isCurrentR18SyncContext(context))return false;
- var ids=Array.from(r18TeacherAllowedClassIdSet(window.user)).map(String).sort();
+ var ids=Array.from(r18TeacherAllowedClassIdSet(user)).map(String).sort();
  if(!payload||payload.version!==2||String(payload.tenantId||'')!==context.tenantId||String(payload.accountId||'')!==context.userId||!Array.isArray(payload.classes)||!Array.isArray(payload.messages)||JSON.stringify((payload.classIds||[]).map(String).sort())!==JSON.stringify(ids))return false;
- var allowed=r18TeacherAllowedClassIdSet(window.user);
+ var allowed=r18TeacherAllowedClassIdSet(user);
  var classes=payload.classes.filter(function(row){return row&&allowed.has(String(row.id));});
  if(classes.length!==allowed.size)return false;
- cache.classes=classes;cache.messages=payload.messages.slice();cache.users=[window.user];
+ cache.classes=classes;cache.messages=payload.messages.slice();cache.users=[user];
  r18FilterTeacherCacheToAssignedClasses();
  await r18LoadExistingTeacherClassSnapshots();
  if(!isCurrentR18SyncContext(context))return false;
@@ -240,10 +240,10 @@ if(typeof oldLoadMessages==='function'){
  window.loadSchoolMessages=async function(forceMode){
   if(!window.__r18IsTableHydrated('sa_messages'))return oldLoadMessages.apply(this,arguments);
   if(forceMode==='manual'&&navigator.onLine&&!window.isOffline){
-   if(window.user&&window.user.role==='teacher')await window.__r18SyncTeacherClassesDelta();
+   if(user&&user.role==='teacher')await window.__r18SyncTeacherClassesDelta();
    else if(typeof window.syncDelta==='function')await window.syncDelta();
   }
-  var box=document.getElementById('chat-list');if(!box||!window.user)return;
+  var box=document.getElementById('chat-list');if(!box||!user)return;
   var rows=(Array.isArray(cache.messages)?cache.messages:[]).filter(function(row){return row&&String(row.kind||'')==='chat';}).slice().sort(function(a,b){return String(a.created_at||'').localeCompare(String(b.created_at||''));});
   if(rows.some(function(row){return !!row.audio_url;})&&typeof window.refreshSchoolAudioUrls==='function')await window.refreshSchoolAudioUrls(rows);
   if(typeof window.renderSchoolMessages==='function')window.renderSchoolMessages(rows,box);
@@ -256,13 +256,13 @@ var oldLoadWeekly=window.loadWeeklySchedules;
 if(typeof oldLoadWeekly==='function'){
  window.loadWeeklySchedules=async function(force){
   if(window.__dastyarDeltaBaselinePending)return oldLoadWeekly.apply(this,arguments);
-  if(!window.user)return oldLoadWeekly.apply(this,arguments);
-  var classRows=window.user.role==='teacher'?(typeof myClasses==='function'?myClasses():[]):(Array.isArray(cache.classes)?cache.classes:[]);
+  if(!user)return oldLoadWeekly.apply(this,arguments);
+  var classRows=user.role==='teacher'?(typeof myClasses==='function'?myClasses():[]):(Array.isArray(cache.classes)?cache.classes:[]);
   var classIds=classRows.map(function(row){return String(row&&row.id||'');}).filter(Boolean);
-  if(window.user.role==='teacher'&&navigator.onLine&&!window.isOffline)await window.__r18EnsureTeacherClassesHydrated(classIds);
+  if(user.role==='teacher'&&navigator.onLine&&!window.isOffline)await window.__r18EnsureTeacherClassesHydrated(classIds);
   if(!window.__r18IsTableHydrated('sa_weekly_schedules',classIds))return oldLoadWeekly.apply(this,arguments);
   if(navigator.onLine&&!window.isOffline&&!window.__r18DeltaUiApplying){
-   if(window.user.role==='teacher')await window.__r18SyncTeacherClassesDelta(classIds);
+   if(user.role==='teacher')await window.__r18SyncTeacherClassesDelta(classIds);
    else if(typeof window.syncDelta==='function')await window.syncDelta();
   }
   var localRows=typeof localRead==='function'?localRead(weeklyKey()):[];
@@ -277,7 +277,7 @@ if(typeof oldLoadWeekly==='function'){
   }
   var serverRows=(Array.isArray(cache.weekly_schedules)?cache.weekly_schedules:[]).filter(function(row){
    if(!row||classIds.indexOf(String(row.class_id))<0)return false;
-   return window.user.role==='admin'||weeklyOwnerMatches(row);
+   return user.role==='admin'||weeklyOwnerMatches(row);
   });
   var serverByKey=new Map(serverRows.map(function(row){return [weeklyRecordKey(row),row];}));
   var pending=localRows.filter(function(row){
@@ -285,14 +285,14 @@ if(typeof oldLoadWeekly==='function'){
    var server=serverByKey.get(weeklyRecordKey(row));
    return !server||weeklyTimestamp(row)>weeklyTimestamp(server);
   });
-  if(pending.length&&navigator.onLine&&!window.isOffline&&window.sb){
-   var uploaded=await window.sb.from('sa_weekly_schedules').upsert(pending,{onConflict:'class_id,owner'}).select('*');
+  if(pending.length&&navigator.onLine&&!window.isOffline&&sb){
+   var uploaded=await sb.from('sa_weekly_schedules').upsert(pending,{onConflict:'class_id,owner'}).select('*');
    if(!uploaded||uploaded.error)console.warn('Weekly local changes remain queued for next sync',uploaded&&uploaded.error);
    else if(Array.isArray(uploaded.data)){
     var map=new Map((cache.weekly_schedules||[]).map(function(row){return [String(row.id),row];}));
     uploaded.data.forEach(function(row){map.set(String(row.id),row);});
     cache.weekly_schedules=Array.from(map.values());
-    serverRows=cache.weekly_schedules.filter(function(row){return row&&classIds.indexOf(String(row.class_id))>=0&&(window.user.role==='admin'||weeklyOwnerMatches(row));});
+    serverRows=cache.weekly_schedules.filter(function(row){return row&&classIds.indexOf(String(row.class_id))>=0&&(user.role==='admin'||weeklyOwnerMatches(row));});
     if(typeof persistR18SnapshotBeforeCursor==='function')await persistR18SnapshotBeforeCursor(cache);
    }
   }
@@ -300,7 +300,7 @@ if(typeof oldLoadWeekly==='function'){
   if(typeof weeklyLastLoadAt!=='undefined')weeklyLastLoadAt=Date.now();
   if(typeof weeklyLastLoadContextKey!=='undefined'&&typeof weeklyLoadContextKey==='function')weeklyLastLoadContextKey=weeklyLoadContextKey();
   if(typeof renderWeeklyEditor==='function')renderWeeklyEditor();
-  if(window.user.role==='teacher'&&typeof renderTeacherTodaySchedule==='function')renderTeacherTodaySchedule();
+  if(user.role==='teacher'&&typeof renderTeacherTodaySchedule==='function')renderTeacherTodaySchedule();
   return true;
  };
 }
