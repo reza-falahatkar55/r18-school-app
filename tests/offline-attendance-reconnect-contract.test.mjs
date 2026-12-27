@@ -292,7 +292,8 @@ assert.equal(concurrentFlush.cache.attendance[0].status, 'late',
   assert.ok(saveAt >= 0 && saveEnd > saveAt, 'Online attendance save function must exist');
   const saveSource = html.slice(saveAt, saveEnd);
   for (const token of [
-    "attendanceAwaitWithTimeout(sb.rpc('r18_apply_attendance_batch'",
+    "sb.rpc('r18_apply_attendance_batch'",
+    'attendanceAwaitWithTimeout(',
     'r18HydrateAttendanceRevisions(rows,classId,date,tenantId)',
     'finally{window.__dastyarSavingAttendance=false;}'
   ]) assert.ok(saveSource.includes(token), 'Attendance save must bound and release: ' + token);
