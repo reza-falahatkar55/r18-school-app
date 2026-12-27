@@ -292,17 +292,20 @@ assert.equal(concurrentFlush.cache.attendance[0].status, 'late',
   assert.ok(saveAt >= 0 && saveEnd > saveAt, 'Online attendance save function must exist');
   const saveSource = html.slice(saveAt, saveEnd);
   for (const token of [
-    'attendanceAwaitWithTimeout(schoolRestHeaders(',
-    'attendanceFetchWithTimeout(base+',
-    'attendanceAwaitWithTimeout(response.text()',
-    'attendanceAwaitWithTimeout(sb.from(\'sa_attendance\')',
+    "attendanceAwaitWithTimeout(sb.rpc('r18_apply_attendance_batch'",
+    'r18HydrateAttendanceRevisions(rows,classId,date,tenantId)',
     'finally{window.__dastyarSavingAttendance=false;}'
   ]) assert.ok(saveSource.includes(token), 'Attendance save must bound and release: ' + token);
-  assert.ok(saveSource.includes('if(!response.ok)throw new Error'), 'HTTP write errors must still be surfaced');
-  assert.ok(saveSource.includes('if(!attendanceQueuedAfterNetworkFailure&&!attendanceRowsConfirmed(saved))'), 'No success may be shown before server confirmation');
-  assert.ok(saveSource.includes('if(!attendanceQueuedAfterNetworkFailure)rows.forEach(function(r){removePendingAttendanceRows'), 'Failed online writes must not be removed from the retry queue');
-  assert.ok(saveSource.includes("sb.from('sa_attendance').upsert(rows,{onConflict:'tenant_id,id'})"), 'Online save must first use the authenticated Supabase SDK upsert path');
-  assert.ok(saveSource.includes('attendanceQueuedAfterNetworkFailure=true'), 'A failed online transport must retain intended rows in the retry queue');
-  assert.ok(saveSource.includes('localStorage.setItem(queueKey,JSON.stringify(pendingQueue))'), 'A failed online write must persist pending attendance locally');
-  assert.ok(saveSource.includes('if(!attendanceQueuedAfterNetworkFailure&&!attendanceRowsConfirmed(saved))'), 'Locally queued rows must never be reported as server-confirmed');
+  assert.ok(saveSource.includes('if(rpcResult&&rpcResult.error)throw rpcResult.error'),
+    'RPC errors must be surfaced rather than bypassed with a direct upsert');
+  assert.ok(saveSource.includes('if(!attendanceQueuedAfterNetworkFailure&&!attendanceRowsConfirmed(saved))'),
+    'No success may be shown before the RPC returns the confirmed server rows');
+  assert.ok(saveSource.includes('attendanceQueuedAfterNetworkFailure=true'),
+    'A failed online transport must retain intended rows in the retry queue');
+  assert.ok(saveSource.includes('localStorage.setItem(queueKey,JSON.stringify(pendingQueue))'),
+    'A failed online write must persist pending attendance locally');
+  assert.doesNotMatch(saveSource, /\.from\(['"]sa_attendance['"]\)\.upsert\(/,
+    'Online save must never fall back to an unguarded upsert');
+  assert.ok(saveSource.includes('r18QueueAttendanceConflictIntent(classId,date,rows)'),
+    'A conflict must preserve the intended local status for explicit resolution');
 }
