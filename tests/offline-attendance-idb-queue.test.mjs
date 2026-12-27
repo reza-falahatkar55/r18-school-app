@@ -321,14 +321,14 @@ test('two isolated browser tabs sharing IndexedDB retain independent student wri
     assert.equal(await window.DastyarAttendanceQueue.ready(), true);
     return { window, storage };
   }
-  const base = [{ class_id: 'class-a', date: 'day', savedAt: 10, rows: [], deleteStudentIds: [] }];
+  const base = [{ class_id: 'class-a', date: 'day', savedAt: 10, rows: [{ student_id: 's0', status: 'present' }], deleteStudentIds: [] }];
   const sharedLocalStorage = new Map();
   const tabA = await createTab(makeTabStorage(sharedLocalStorage), base);
   const tabB = await createTab(makeTabStorage(sharedLocalStorage), base);
   const observedA = JSON.parse(tabA.storage.getItem(key));
   const observedB = JSON.parse(tabB.storage.getItem(key));
-  tabA.storage.setItem(key, JSON.stringify([{ ...observedA[0], savedAt: 11, rows: [{ student_id: 's1', status: 'present' }] }]));
-  tabB.storage.setItem(key, JSON.stringify([{ ...observedB[0], savedAt: 12, rows: [{ student_id: 's2', status: 'late' }] }]));
+  tabA.storage.setItem(key, JSON.stringify([{ ...observedA[0], savedAt: 11, rows: [{ student_id: 's0', status: 'present' }, { student_id: 's1', status: 'present' }] }]));
+  tabB.storage.setItem(key, JSON.stringify([{ ...observedB[0], savedAt: 12, rows: [{ student_id: 's0', status: 'present' }, { student_id: 's2', status: 'late' }] }]));
   await Promise.all([
     tabA.window.DastyarAttendanceQueue.flushWrites(),
     tabB.window.DastyarAttendanceQueue.flushWrites()
@@ -336,7 +336,7 @@ test('two isolated browser tabs sharing IndexedDB retain independent student wri
   const finalQueue = await tabA.window.DastyarAttendanceQueue.read();
   assert.deepEqual(
     JSON.parse(JSON.stringify(finalQueue[0].rows.map(row => [row.student_id, row.status]).sort())),
-    [['s1', 'present'], ['s2', 'late']]
+    [['s0', 'present'], ['s1', 'present'], ['s2', 'late']]
   );
 });
 
