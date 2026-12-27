@@ -42,7 +42,7 @@ test('atomic RPC preflights every update and delete before applying any write', 
   assert.match(atomicMigration, /FOR UPDATE/);
   assert.match(atomicMigration, /expected_revision bigint/);
   assert.match(atomicMigration, /p_deletes jsonb DEFAULT '\[\]'::jsonb/);
-  const conflictGate = atomicMigration.indexOf('IF jsonb_array_length(v_conflicts)>0 THEN');
+  const conflictGate = atomicMigration.indexOf('IF jsonb_array_length(v_conflicts) > 0 THEN');
   const firstWrite = atomicMigration.indexOf('INSERT INTO public.sa_attendance AS target', conflictGate);
   const applyComment = atomicMigration.indexOf('-- Apply all rows only after the complete preflight has passed.');
   assert.ok(conflictGate > 0 && applyComment > conflictGate && firstWrite > applyComment,
