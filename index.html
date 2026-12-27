@@ -4018,66 +4018,78 @@ async function flushPendingAttendanceToServer(){
   for(var i=0;i<q.length;i++){
     var item=q[i]||{},rows=Array.isArray(item.rows)?item.rows:[],deleteIds=Array.isArray(item.deleteStudentIds)?item.deleteStudentIds:[];
     if(!rows.length&&!deleteIds.length&&!item.deleteAll)continue;
+    if(item.conflict===true){remain.push(item);continue;}
+    if(item.deleteAll){
+      var bulkConflict=[{operation:'delete_all',id:null,student_id:null,current:null}];
+      r18MarkAttendanceQueueConflict(item.class_id,item.date,bulkConflict);
+      remain.push(item);
+      console.warn('صف حذف گروهی قدیمی تا تعیین نسخه پایه اجرا نشد؛ برای جلوگیری از حذف ثبت جدیدتر محفوظ ماند.');
+      continue;
+    }
     try{
       var _sbUrl=(typeof SB_URL!=='undefined'?SB_URL:(window.__DASTYAR_SUPABASE_URL||''));
       var tenantId=currentSchoolTenantId();
-      rows=rows.map(function(row){return Object.assign({},row,{tenant_id:tenantId});});
       var base=String(_sbUrl).replace(/\/$/,'')+'/rest/v1/sa_attendance';
-      var headers=await schoolRestHeaders({'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=minimal'});
-      if(item.deleteAll){
-        var du=base+'?tenant_id=eq.'+encodeURIComponent(tenantId)+'&class_id=eq.'+encodeURIComponent(String(item.class_id))+'&date=eq.'+encodeURIComponent(String(item.date));
-        var dr=await fetch(du,{method:'DELETE',headers:headers});if(!dr.ok)throw new Error('HTTP '+dr.status+' '+await dr.text());
-      }else if(deleteIds.length){
-        var filter='in.('+deleteIds.map(function(id){return '"'+String(id).replace(/"/g,'\\\"')+'"';}).join(',')+')';
-        var du=base+'?tenant_id=eq.'+encodeURIComponent(tenantId)+'&class_id=eq.'+encodeURIComponent(String(item.class_id))+'&date=eq.'+encodeURIComponent(String(item.date))+'&student_id='+encodeURIComponent(filter);
-        var dr=await fetch(du,{method:'DELETE',headers:headers});if(!dr.ok)throw new Error('HTTP '+dr.status+' '+await dr.text());
-      }
-      // ارسال واقعی صف آفلاین؛ فقط پس از موفقیت POST اجازه read-back و نهایی‌سازی صف داده می‌شود.
-      // conflict target با مسیر ذخیره آنلاین یکسان است تا ثبت تکراری به‌صورت upsert امن انجام شود.
-      if(rows.length){
-        var writeUrl=base+'?on_conflict=tenant_id,id';
-        var writeResponse=await fetch(writeUrl,{method:'POST',headers:headers,body:JSON.stringify(rows)});
-        if(!writeResponse.ok){
-          var writeRaw=await writeResponse.text();
-          throw new Error('ارسال حضور و غیاب آفلاین به سرور ناموفق بود: HTTP '+writeResponse.status+' '+(writeRaw||''));
-        }
-      }
-      // همیشه پس از نوشتن، داده را با یک GET مستقل از خود سرور بخوان؛
-      // پاسخ موفق POST به‌تنهایی برای پاک‌کردن صف محلی کافی نیست.
-      var verifyUrl=base+'?select=tenant_id,id,student_id,class_id,date,status&tenant_id=eq.'+encodeURIComponent(tenantId)+'&class_id=eq.'+encodeURIComponent(String(item.class_id))+'&date=eq.'+encodeURIComponent(String(item.date));
-      if(!item.deleteAll){
-        var verifyIds=Array.from(new Set(deleteIds.concat(rows.map(function(r){return r&&r.student_id!=null?String(r.student_id):'';})).filter(Boolean).map(String)));
-        if(verifyIds.length){
-          var verifyList=verifyIds.map(function(id){return '"'+String(id).replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"';}).join(',');
-          verifyUrl+='&student_id='+encodeURIComponent('in.('+verifyList+')');
-        }
-      }
-      var verifyResponse=await fetch(verifyUrl,{method:'GET',headers:headers});
-      var verifyRaw=await verifyResponse.text(),verifyData=null;
-      try{verifyData=verifyRaw?JSON.parse(verifyRaw):null;}catch(e){}
-      if(!verifyResponse.ok||!Array.isArray(verifyData))throw new Error('تأیید نهایی ثبت حضور و غیاب از سرور ناموفق بود: HTTP '+verifyResponse.status+' '+(verifyRaw||'پاسخ نامعتبر'));
-      var byStudent={};
-      verifyData.forEach(function(r){if(r&&r.student_id!=null)byStudent[String(r.student_id)]=r;});
-      var missing=rows.filter(function(r){
-        var found=byStudent[String(r.student_id)];
-        return !found||String(found.tenant_id)!==String(tenantId)||String(found.id)!==String(r.id)||
-          String(found.status)!==String(r.status)||String(found.class_id)!==String(item.class_id)||String(found.date)!==String(item.date);
+      var headers=await schoolRestHeaders({'Content-Type':'application/json','Prefer':'return=representation'});
+      var deleteExpected=Array.isArray(item.deleteExpected)?item.deleteExpected:[];
+      var deleteOps=deleteIds.map(function(studentId){
+        var expected=deleteExpected.find(function(row){return row&&String(row.student_id)===String(studentId);});
+        var revision=expected&&Number.isInteger(Number(expected.expected_revision))&&Number(expected.expected_revision)>0?Number(expected.expected_revision):null;
+        return {
+          id:expected&&expected.id!=null?String(expected.id):String(item.class_id)+'_'+String(item.date)+'_'+String(studentId),
+          student_id:String(studentId),class_id:String(item.class_id),date:String(item.date),
+          expected_revision:revision
+        };
       });
-      var undeleted=item.deleteAll
-        ?verifyData.filter(function(r){return !rows.some(function(w){return String(w.student_id)===String(r.student_id);});}).length
-        :deleteIds.filter(function(id){return !!byStudent[String(id)];}).length;
-      if(missing.length||undeleted)throw new Error('تأیید سرور کامل نیست؛ ثبت‌نشده: '+missing.length+'، حذف‌نشده: '+undeleted);
+      var rpcUrl=String(_sbUrl).replace(/\/$/,'')+'/rest/v1/rpc/r18_apply_attendance_batch';
+      var rpcResponse=await attendanceFetchWithTimeout(rpcUrl,{
+        method:'POST',headers:headers,
+        body:JSON.stringify({p_tenant_id:tenantId,p_rows:rows,p_deletes:deleteOps})
+      },25000,'همگام‌سازی امن حضور و غیاب بیش از ۲۵ ثانیه طول کشید.');
+      var rpcRaw=await attendanceAwaitWithTimeout(rpcResponse.text(),10000,'دریافت پاسخ همگام‌سازی امن حضور و غیاب بیش از ۱۰ ثانیه طول کشید.');
+      var rpcPayload=null;try{rpcPayload=rpcRaw?JSON.parse(rpcRaw):null;}catch(e){}
+      if(!rpcResponse.ok||!rpcPayload||typeof rpcPayload!=='object')
+        throw new Error('همگام‌سازی امن حضور و غیاب ناموفق بود: HTTP '+rpcResponse.status+' '+(rpcRaw||'پاسخ نامعتبر'));
+      if(rpcPayload.ok!==true){
+        var conflicts=Array.isArray(rpcPayload.conflicts)?rpcPayload.conflicts:[];
+        r18MergeAttendanceConflictRows(conflicts);
+        r18MarkAttendanceQueueConflict(item.class_id,item.date,conflicts);
+        remain.push(item);
+        toast(r18AttendanceConflictMessage(conflicts));
+        continue;
+      }
 
-      // کش گوشی را با همان ردیف‌های تأییدشده سرور هم‌تراز کن تا refresh بعدی
-      // نتواند نسخه قدیمی را از snapshot محلی دوباره نمایش دهد.
-      var confirmedRows=rows.map(function(r){return byStudent[String(r.student_id)];}).filter(Boolean);
-      var affectedStudents=new Set(deleteIds.concat(rows.map(function(r){return String(r.student_id);})).map(String));
-      cache.attendance=(cache.attendance||[]).filter(function(r){
-        if(!r||String(r.class_id)!==String(item.class_id)||String(r.date)!==String(item.date))return true;
-        if(item.deleteAll)return false;
-        return !affectedStudents.has(String(r.student_id));
+      // مستقل از پاسخ RPC، فقط محدوده همین کلاس/تاریخ و دانش‌آموزان درگیر read-back می‌شود.
+      var verifyUrl=base+'?select=tenant_id,id,student_id,class_id,date,status,revision,updated_at&tenant_id=eq.'+encodeURIComponent(tenantId)+'&class_id=eq.'+encodeURIComponent(String(item.class_id))+'&date=eq.'+encodeURIComponent(String(item.date));
+      var verifyIds=Array.from(new Set(deleteIds.concat(rows.map(function(row){return row&&row.student_id!=null?String(row.student_id):'';})).filter(Boolean).map(String)));
+      if(verifyIds.length){
+        var verifyList=verifyIds.map(function(id){return '"'+String(id).replace(/\\/g,'\\\\').replace(/"/g,'\\\"')+'"';}).join(',');
+        verifyUrl+='&student_id='+encodeURIComponent('in.('+verifyList+')');
+      }
+      var verifyResponse=await attendanceFetchWithTimeout(verifyUrl,{method:'GET',headers:headers},15000,'تأیید نهایی صف حضور و غیاب بیش از ۱۵ ثانیه طول کشید.');
+      var verifyRaw=await attendanceAwaitWithTimeout(verifyResponse.text(),10000,'دریافت تأیید صف حضور و غیاب بیش از ۱۰ ثانیه طول کشید.');
+      var verifyData=null;try{verifyData=verifyRaw?JSON.parse(verifyRaw):null;}catch(e){}
+      if(!verifyResponse.ok||!Array.isArray(verifyData))
+        throw new Error('تأیید نهایی ثبت حضور و غیاب از سرور ناموفق بود: HTTP '+verifyResponse.status+' '+(verifyRaw||'پاسخ نامعتبر'));
+      var byStudent={};
+      verifyData.forEach(function(row){if(row&&row.student_id!=null)byStudent[String(row.student_id)]=row;});
+      var missing=rows.filter(function(row){
+        var found=byStudent[String(row.student_id)];
+        return !found||String(found.tenant_id)!==String(tenantId)||String(found.id)!==String(row.id)||
+          String(found.status)!==String(row.status)||String(found.class_id)!==String(item.class_id)||
+          String(found.date)!==String(item.date)||!(Number(found.revision)>=1);
+      });
+      var undeleted=deleteIds.filter(function(id){return !!byStudent[String(id)];}).length;
+      if(missing.length||undeleted)
+        throw new Error('تأیید سرور کامل نیست؛ ثبت‌نشده: '+missing.length+'، حذف‌نشده: '+undeleted);
+
+      var confirmedRows=rows.map(function(row){return byStudent[String(row.student_id)];}).filter(Boolean);
+      var affectedStudents=new Set(deleteIds.concat(rows.map(function(row){return String(row.student_id);})).map(String));
+      cache.attendance=(cache.attendance||[]).filter(function(row){
+        if(!row||String(row.class_id)!==String(item.class_id)||String(row.date)!==String(item.date))return true;
+        return !affectedStudents.has(String(row.student_id));
       }).concat(confirmedRows);
-      sent+=rows.length;
+      sent+=rows.length+deleteIds.length;
       processedSnapshots.push(JSON.stringify(item));
     }catch(e){
       remain.push(item);console.warn('flush attendance failed; local queue retained',e);
