@@ -26,7 +26,7 @@ const admin = SUPABASE_URL && SERVICE_ROLE_KEY
     })
   : null;
 
-type PhotoToken = { tenant_id: string; username: string; role: string; class_ids: string[]; expires_at: string };
+type PhotoToken = { tenant_id: string; username: string; role: string; class_ids: string[]; expires_at: string; last_used_at?: string | null };
 type Student = { id: string; class_id: string | null; photo_path: string | null };
 
 function json(status: number, body: Record<string, unknown>) {
@@ -43,7 +43,7 @@ function expectedPath(tenantId: string, classId: string, studentId: string): str
 async function authorizeToken(token: unknown): Promise<PhotoToken | null> {
   if (!admin || typeof token !== "string" || token.length < 48 || token.length > 256) return null;
   const result = await admin.from("sa_student_photo_tokens")
-    .select("tenant_id,username,role,class_ids,expires_at")
+    .select("tenant_id,username,role,class_ids,expires_at,last_used_at")
     .eq("token", token).gt("expires_at", new Date().toISOString()).maybeSingle();
   if (result.error || !result.data) return null;
   const row = result.data as PhotoToken;
@@ -52,7 +52,7 @@ async function authorizeToken(token: unknown): Promise<PhotoToken | null> {
       !["admin", "teacher"].includes(role)) return null;
   row.role = role;
   row.class_ids = Array.isArray(row.class_ids) ? row.class_ids.map(String) : [];
-  await admin.from("sa_student_photo_tokens").update({ last_used_at: new Date().toISOString() }).eq("token", token);
+  const lastUsed = row.last_used_at ? Date.parse(row.last_used_at) : 0;\n  if (!lastUsed || Date.now() - lastUsed >= 5 * 60 * 1000) {\n    await admin.from("sa_student_photo_tokens").update({ last_used_at: new Date().toISOString() }).eq("token", token);\n  }
   return row;
 }
 function studentAllowed(token: PhotoToken, student: Student): boolean {
@@ -88,7 +88,7 @@ async function listPhotos(token: PhotoToken, requestedIds: unknown): Promise<Res
   if (rows.error) return json(500, { ok: false, error: "photo_list_failed" });
   const valid = (rows.data || []).filter((row: Student) =>
     studentAllowed(token, row) &&
-    row.photo_path === expectedPath(token.tenant_id, String(row.class_id), String(row.id))
+    validPhotoPath(token, row)
   );
   const photos: Array<{ student_id: string; signed_url: string; photo_path: string }> = [];
   for (let offset = 0; offset < valid.length; offset += 100) {
