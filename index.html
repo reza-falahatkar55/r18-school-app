@@ -22134,6 +22134,7 @@ window.__r18PersistLocalFirstCache=async function(classIds){
  }
  return await persistR18SnapshotBeforeCursor(cache);
 };
+window.__r18SyncManagerDelta=async function(){return await syncDelta();};
 
 var r18OriginalTeacherBelongs=r18TeacherDeltaRowBelongsToClass;
 r18TeacherDeltaRowBelongsToClass=function(table,row,classId){
