@@ -6326,7 +6326,8 @@ async function refreshDashboardDocumentCache(){
   if(Date.now()-__dastyarDashboardDocsRefreshAt<300000)return 0;
   __dastyarDashboardDocsRefreshAt=Date.now();
   __dastyarDashboardDocsRefreshPromise=(async function(){
-    const res=user&&user.role==='teacher'?{data:(cache.documents||[]).slice(),error:null,local:true}:await window.__r18FetchAllTableRows('sa_documents','*',null,null,function(){return !!user&&String(currentSchoolTenantId()||'')===String(window.__r18CurrentTenantId||currentSchoolTenantId()||'');},'uploaded_at',true);
+    var docsTenantId=String(currentSchoolTenantId()||''),docsUserId=String(user&&(user.id||user.username)||'');
+    const res=user&&user.role==='teacher'?{data:(cache.documents||[]).slice(),error:null,local:true}:await window.__r18FetchAllTableRows('sa_documents','*',null,null,function(){return !!user&&String(currentSchoolTenantId()||'')===docsTenantId&&String(user&&(user.id||user.username)||'')===docsUserId;},'uploaded_at',true);
     if(!res||res.error||!Array.isArray(res.data))throw new Error((res&&res.error&&res.error.message)||'دریافت فایل‌های داشبورد از سرور ناموفق بود');
     try{localStorage.setItem('dastyar_delta_docs_hydrated_v1','1');localStorage.setItem('dastyar_documents_server_cache_at_v1',String(Date.now()));localStorage.setItem('dastyar_documents_server_cache_scope_v1',String(currentSchoolTenantId()||'')+'|'+String(user&&user.role||'')+'|'+String(user&&(user.username||user.full_name)||''));}catch(e){}
     const previous=new Map((cache.documents||[]).filter(function(d){return d&&d.id;}).map(function(d){return [String(d.id),d];}));
