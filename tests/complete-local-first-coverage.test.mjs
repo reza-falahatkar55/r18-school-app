@@ -4,9 +4,10 @@ import fs from 'node:fs';
 
 const html = fs.readFileSync('index.html', 'utf8');
 const migration = fs.readFileSync('supabase/migrations/20261227190000_r18_complete_local_first_delta_coverage.sql', 'utf8');
+const messageMigration = fs.readFileSync('supabase/migrations/20261227200000_r18_teacher_message_local_first_rpc.sql', 'utf8');
 
 const scopedTables = [
-  'sa_scores','sa_competencies','sa_finance','sa_student_guidance',
+  'sa_scores','sa_competencies','sa_finance','sa_student_guidance','sa_documents',
   'sa_achievements','sa_weekly_schedules','sa_homework_tasks',
   'sa_homework_feedback','sa_class_homework','sa_class_homework_feedback',
   'sa_messages','sa_teacher_parent_link_permission'
@@ -96,6 +97,17 @@ test('table baseline is paginated and cursor is saved only after IndexedDB read-
   assert.ok(body.indexOf('state.hydrated.push(table)') < body.indexOf('saveR18TableSyncState(state,context)'));
 });
 
+test('teacher messages use a secure recipient-scoped baseline and Delta RPC, never manager-only REST reads', () => {
+  assert.match(messageMigration, /CREATE OR REPLACE FUNCTION public\.get_sa_teacher_messages\(p_token text\)/);
+  assert.match(messageMigration, /CREATE OR REPLACE FUNCTION public\.get_sa_sync_message_rows\(p_token text,p_ids text\[\]\)/);
+  assert.match(messageMigration, /m\.to_user=v_username/);
+  assert.match(messageMigration, /m\.recipient_usernames \? v_username/);
+  assert.match(messageMigration, /a\.table_name NOT IN \('sa_users','sa_teacher_parent_link_permission'\)/);
+  assert.match(html, /r18TableSyncRpc\('get_sa_teacher_messages'/);
+  assert.match(html, /r18TableSyncRpc\('get_sa_sync_message_rows'/);
+  assert.match(html, /await ensureR18TableHydrated\('sa_messages',true\)/);
+  assert.match(html, /__r18IsLocalFirstTableReady\('sa_messages'\)/);
+});
 test('database change journal covers class-scoped and manager-only data tables', () => {
   for (const table of [
     'sa_achievements','sa_weekly_schedules','sa_homework_tasks','sa_homework_feedback',
