@@ -244,12 +244,12 @@
 - RLS جدول حضور و غیاب فعال و اجباری است؛ اجرای RPC برای authenticated مجاز و برای anon غیرمجاز است. تابع r18_apply_attendance_batch از نوع SECURITY INVOKER است.
 - منطق ورود/خروج، تعویض کلاس معلم، baseline و Delta کلاس‌ها در PR تعارض تغییر نکرده‌اند.
 
-### سخت‌سازی تکمیلی در حال بررسی
-- شاخه feature/attendance-natural-key-guard-20261227 از نسخه 104.47 ساخته شده است.
+### سخت‌سازی تکمیلی تکمیل و منتشرشده
+- شاخه feature/attendance-natural-key-guard-20261227 از نسخه 104.47 ساخته شد و Pull Request شماره 120 با commit  bbe90aebf5e626bc8485e0f511330e3b5f975e47 در main ادغام شد.
 - migration افزایشی و function-only با نام 20261227200000_r18_attendance_natural_key_guard.sql فقط روی Data-Test اعمال شده است؛ این migration داده یا جدول را تغییر نمی‌دهد.
 - این سخت‌سازی اگر شناسه رکورد با student_id/class_id/date ارسالی هم‌خوان نباشد، عملیات را تعارض اعلام می‌کند؛ همچنین عملیات تکراری روی یک کلید منطقی را پیش از هر نوشتن رد می‌کند.
 - smoke test تراکنشی با هویت احراز‌شده مدیر و ROLLBACK اجرا شد: شناسه معتبر همراه student_id اشتباه، پاسخ ok=false، صفر ردیف اعمال‌شده و یک تعارض برگرداند. داده اصلی دست‌نخورده ماند.
-- نسخه پیشنهادی این شاخه 104.48 است؛ تا سبز شدن CI و بررسی PR نباید merge یا منتشر شود.
+- نسخه 104.48 با build برابر 20261227-attendance-natural-key-guard و PWA cache برابر v132 روی main منتشر شد. GitHub Actions برای merge commit موفق بود: 167 آزمون از 167، صفر شکست؛ بررسی syntax/PWA و استقرار GitHub Pages نیز موفق شدند.
 - backup branch پیش از این سخت‌سازی: backup/pre-attendance-natural-key-guard-20261227-v10447.
 
 ### تفکیک پروژه‌های Supabase
