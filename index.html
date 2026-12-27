@@ -20383,30 +20383,30 @@ window.sendAdminUrgentMessage=async function(){
  finally{if(btn){btn.disabled=false;btn.textContent='ارسال پیام'}}
 };
 window.renderAdminUrgentList=async function(){
- var el=document.getElementById('adm-urg-list'),u=usr(),s=db();
+ var el=document.getElementById('adm-urg-list'),u=usr();
  if(!el||!u||u.role!=='admin')return;
- if(!s||window.isOffline||(window.DastyarOffline&&typeof DastyarOffline.isLocalOnly==='function'&&DastyarOffline.isLocalOnly())){el.textContent='در حالت ذخیره محلی؛ دریافت پیام‌های سرور موقتاً متوقف است.';return}
- el.innerHTML='<div class="meta">در حال دریافت پیام‌های ارسال‌شده...</div>';
- var res=await s.from('sa_messages').select('id,message_text,audio_url,recipient_usernames,class_labels,share_enabled,read_by,created_at').eq('kind','admin_urgent').order('created_at',{ascending:false}).limit(100);
- if(res.error){el.textContent='دریافت پیام‌ها ناموفق بود: '+res.error.message;return}
- var items=await refreshSchoolAudioUrls(list(res.data));
- if(!items.length){el.innerHTML='<div class="meta">هنوز پیام ضروری ارسال نشده است.</div>';return}
+ if(!window.__r18IsLocalFirstTableReady||!window.__r18IsLocalFirstTableReady('sa_messages')){el.textContent='نسخه محلی پیام‌ها هنوز آماده نیست.';return;}
+ var items=(Array.isArray(cache.messages)?cache.messages:[]).filter(function(m){return m&&m.kind==='admin_urgent';}).sort(function(a,b){return String(b.created_at||'').localeCompare(String(a.created_at||''));});
+ items=await refreshSchoolAudioUrls(items);
+ if(!items.length){el.innerHTML='<div class="meta">هنوز پیام ضروری ارسال نشده است.</div>';return;}
  el.innerHTML=items.map(function(m){
   var audio=m.audio_url?'<div style="margin:6px 0"><audio controls src="'+esc(m.audio_url)+'" style="max-width:100%"></audio></div>':'';
-  return '<article style="background:#fff;border:1px solid #ddd6fe;border-radius:10px;padding:10px;margin:8px 0"><div style="font-weight:700">'+esc(m.message_text||'(پیام صوتی)')+'</div><div class="meta">کلاس‌ها: '+esc(list(m.class_labels).join('، ')||'—')+'</div><div class="meta">تعداد معلمان گیرنده: '+list(m.recipient_usernames).length+'</div><div class="meta">'+(m.share_enabled?'✓ اشتراک‌گذاری مجاز است':'اشتراک‌گذاری غیرفعال است')+'</div><div class="meta">'+(list(m.read_by).length?'مشاهده‌شده توسط: '+esc(list(m.read_by).join('، ')):'هنوز مشاهده نشده')+'</div>'+audio+'<button type="button" class="btn btn-o btn-sm" data-urgent-delete="'+esc(m.id)+'" style="margin-top:6px;color:#b91c1c">حذف پیام</button></article>';
+  return '<article style="background:#fff;border:1px solid #ddd6fe;border-radius:10px;padding:10px;margin:8px 0"><div style="font-weight:700">'+esc(m.message_text||'(پیام صوتی)')+'</div><div class="meta">کلاس‌ها: '+esc(list(m.class_labels).join('، ')||'—')+'</div><div class="meta">تعداد معلمان گیرنده: '+list(m.recipient_usernames).length+'</div><div class="meta">'+(m.share_enabled?'✓ اشتراک‌گذاری فعال است':'اشتراک‌گذاری غیرفعال است')+'</div><div class="meta">'+(list(m.read_by).length?'مشاهده‌شده توسط: '+esc(list(m.read_by).join('، ')):'هنوز مشاهده نشده')+'</div>'+audio+'<button type="button" class="btn btn-o btn-sm" data-urgent-delete="'+esc(m.id)+'" style="margin-top:6px;color:#b91c1c">حذف پیام</button></article>';
  }).join('');
- el.querySelectorAll('[data-urgent-delete]').forEach(function(b){b.addEventListener('click',function(){window.deleteAdminUrgentMessage(b.getAttribute('data-urgent-delete'))})});
+ el.querySelectorAll('[data-urgent-delete]').forEach(function(b){b.addEventListener('click',function(){window.deleteAdminUrgentMessage(b.getAttribute('data-urgent-delete'));});});
 };
 window.deleteAdminUrgentMessage=async function(id){
  var u=usr(),s=db();if(!u||u.role!=='admin'||!s)return;
  if(!confirm('این پیام ضروری از سرور و پنل معلمان حذف شود؟'))return;
- var old=await s.from('sa_messages').select('audio_url').eq('id',String(id)).eq('kind','admin_urgent').maybeSingle();
+ var old=(Array.isArray(cache.messages)?cache.messages:[]).find(function(row){return row&&String(row.id)===String(id)&&row.kind==='admin_urgent';});
  var del=await s.from('sa_messages').delete().eq('id',String(id)).eq('kind','admin_urgent');
  if(del.error){if(typeof toast==='function')toast('حذف پیام انجام نشد: '+del.error.message);return}
  try{
-  var path=schoolStorageObjectPathFromUrl(old.data&&old.data.audio_url||'');
+  var path=schoolStorageObjectPathFromUrl(old&&old.audio_url||'');
   if(path){await s.storage.from('teacher-documents').remove([path]);clearSchoolStorageSignedUrlCache('teacher-documents',path)}
  }catch(e){}
+ cache.messages=(Array.isArray(cache.messages)?cache.messages:[]).filter(function(row){return String(row.id)!==String(id);});
+ if(window.__r18ReplaceLocalFirstRows)await window.__r18ReplaceLocalFirstRows('sa_messages',cache.messages);
  noticeCache().at=0;await window.renderAdminUrgentList();
  if(typeof toast==='function')toast('پیام از سرور و پنل معلمان حذف شد');
 };
