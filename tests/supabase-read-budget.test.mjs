@@ -449,8 +449,9 @@ test('attendance class switch does not recursively render or rebuild dashboard',
   const teacherEnd=load.indexOf("if(!skipServerReload){",teacherStart);
   assert.ok(teacherStart>=0&&teacherEnd>teacherStart);
   const teacherPath=load.slice(teacherStart,teacherEnd);
-  assert.match(teacherPath,/refreshManagerAttendanceFromServer\(date,classId,true,true\)/);
-  assert.match(teacherPath,/Promise\.resolve\(teacherRefresh\)/);
+  assert.match(teacherPath,/r18EnsureTeacherClassHydrated\(classId\)/);
+  assert.match(teacherPath,/Promise\.resolve\(teacherClassSync\)/);
+  assert.doesNotMatch(teacherPath,/refreshManagerAttendanceFromServer/);
   assert.doesNotMatch(teacherPath,/await refreshManagerAttendanceFromServer/);
 });
 
