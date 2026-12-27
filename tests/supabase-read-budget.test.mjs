@@ -281,7 +281,7 @@ test('new per-table state always starts from a fresh watermark, never an old glo
 });
 
 test('deferred baseline preserves pending local edits without merging every stale snapshot row', () => {
-  const start = html.indexOf('async function ensureR18TableHydrated(table)');
+  const start = html.indexOf('async function ensureR18TableHydrated(table,allowDuringBaseline)');
   const end = html.indexOf('var r18LegacySyncDelta=syncDelta;', start);
   const section = html.slice(start, end);
   assert.match(section, /pendingLocalRows=previousRows\.filter/);
