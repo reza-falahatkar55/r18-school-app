@@ -103,3 +103,10 @@ test('legacy bulk-delete queue entries are retained instead of deleting newer se
   assert.match(flush, /صف حذف گروهی قدیمی تا تعیین نسخه پایه اجرا نشد/);
   assert.doesNotMatch(flush, /if\(item\.deleteAll\)\{\s*var du=base/);
 });
+
+test('a persisted attendance conflict is announced again when its class/date is reopened', () => {
+  const ui = section('function loadAttendanceUI(){', 'function attendanceAwaitWithTimeout(');
+  assert.match(ui, /item\.conflict===true/);
+  assert.match(ui, /window\.__r18AttendanceConflictNoticeKeys/);
+  assert.match(ui, /toast\(r18AttendanceConflictMessage\(pending\.conflictDetails\|\|\[\]\)\)/);
+});
