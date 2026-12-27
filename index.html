@@ -9042,13 +9042,16 @@ async function saveAttendance(){
     const recorder=(user.full_name||user.username||'کاربر');
     const tenantId=currentSchoolTenantId();
     // وضعیت خالی یعنی بدون تغییر؛ حذف فقط از مسیر صریح حذف سوابق انجام می‌شود.
-    const rows=[],deleteStudentIds=[];
+    let rows=[];const deleteStudentIds=[];
     students.forEach(function(student){
       const sid=String(student.id),picked=String(attState[sid]||'').trim();
       if(!picked){return;}
       if(!allowed.includes(picked))return;
       const status=picked==='absent'?'unexcused':picked;
-      rows.push({tenant_id:tenantId,id:classId+'_'+date+'_'+sid,student_id:sid,class_id:classId,date:date,status:status,recorded_by:recorder+' | '+weekday+' '+date});
+      const attendanceId=classId+'_'+date+'_'+sid;
+      const existingAttendance=(cache.attendance||[]).find(function(row){return row&&String(row.id)===attendanceId&&String(row.class_id)===classId&&String(row.date)===date&&String(row.student_id)===sid;});
+      const existingRevision=existingAttendance&&Number.isInteger(Number(existingAttendance.revision))&&Number(existingAttendance.revision)>0?Number(existingAttendance.revision):null;
+      rows.push({tenant_id:tenantId,id:attendanceId,student_id:sid,class_id:classId,date:date,status:status,recorded_by:recorder+' | '+weekday+' '+date,expected_revision:existingRevision});
     });
     const invalid=students.filter(function(student){
       const picked=String(attState[String(student.id)]||'').trim();
@@ -9056,6 +9059,7 @@ async function saveAttendance(){
     });
     if(invalid.length){toast('وضعیت انتخاب‌شده برای '+invalid.length+' دانش‌آموز معتبر نیست؛ دوباره انتخاب کنید.');return;}
     if(!rows.length){toast('هیچ وضعیت جدیدی انتخاب نشده است؛ اطلاعات قبلی حذف نشد.');return;}
+    if(navigator.onLine&&!window.isOffline)rows=await r18HydrateAttendanceRevisions(rows,classId,date,tenantId);
     // اگر حذف کامل آفلاین هنوز در صف است، ابتدا همان عملیات را تأیید کن تا ثبت تازه بعداً حذف نشود.
     if(navigator.onLine&&!window.isOffline){
       var pendingAttendanceQueue=[];try{pendingAttendanceQueue=JSON.parse(localStorage.getItem('dastyar_pending_attendance_v1')||'[]')||[];}catch(e){}
