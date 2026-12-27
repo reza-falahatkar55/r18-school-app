@@ -8980,10 +8980,21 @@ function markAllPresent(){
 }
 function loadAttendanceUI(){
   const classId=String(document.getElementById('at-class')?.value||'');
+  const date=String(document.getElementById('at-date')?.value||today());
   const students=sortStudentsByLastName((cache.students||[]).filter(s=>String(s.class_id)===classId));
   try{if(typeof applyStudentPhotosFromLocal==='function')applyStudentPhotosFromLocal(classId,students);}catch(e){}
   const box=document.getElementById('alist');
   if(box)box.innerHTML=students.map(s=>attendanceStudentCard(s,attState[String(s.id)]||'')).join('');
+  try{
+    var queue=JSON.parse(localStorage.getItem('dastyar_pending_attendance_v1')||'[]')||[];
+    var pending=Array.isArray(queue)?queue.find(function(item){return item&&String(item.class_id)===classId&&String(item.date)===date&&item.conflict===true;}):null;
+    var noticeKey=classId+'|'+date;
+    window.__r18AttendanceConflictNoticeKeys=window.__r18AttendanceConflictNoticeKeys||{};
+    if(pending&&!window.__r18AttendanceConflictNoticeKeys[noticeKey]){
+      window.__r18AttendanceConflictNoticeKeys[noticeKey]=true;
+      toast(r18AttendanceConflictMessage(pending.conflictDetails||[]));
+    }else if(!pending)delete window.__r18AttendanceConflictNoticeKeys[noticeKey];
+  }catch(e){}
 }
 function attendanceAwaitWithTimeout(promise,ms,label){
   var timer=null;
