@@ -5089,11 +5089,17 @@ async function loadTeacherCreateClassOptions(){
   if(!list||!user||user.role!=='admin')return;
   const setStatus=function(message,isError){if(status){status.textContent=message;status.style.color=isError?'#b91c1c':'#64748b';}};
   refreshTeacherCreateClassOptions();
-  if(!sb||!navigator.onLine||window.isOffline){
-    setStatus('نمایش کلاس‌های ذخیره‌شده روی همین دستگاه؛ برای دریافت فهرست تازه به اینترنت متصل شوید.',false);
+  if(window.__dastyarDeltaSyncReady&&Array.isArray(cache.classes)){
+    setStatus('فهرست کلاس‌ها از حافظه محلی و تغییرات همگام‌شده نمایش داده می‌شود.',false);
     return;
   }
-  setStatus('در حال دریافت فهرست کلاس‌های همین مدرسه از سرور…',false);
+  if(!sb||!navigator.onLine||window.isOffline){
+    setStatus('نمایش کلاس‌های ذخیره‌شده روی همین دستگاه؛ برای دریافت تغییرات جدید اتصال اینترنت لازم است.',false);
+    return;
+  }
+  setStatus('نسخه محلی فهرست کلاس‌ها هنوز آماده نیست؛ از بازخوانی کامل جلوگیری شد.',true);
+  return;
+  /* legacy full-table fallback intentionally disabled */
   try{
     const result=await sb.from('sa_classes').select('*').order('grade');
     if(result&&result.error)throw result.error;
@@ -22841,7 +22847,8 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
    // Reuse the just-completed same-school full baseline instead of immediately reading sa_classes again.
    managerRows=cache.classes.slice();managerCacheTenantId=tenantId;managerCacheAt=Number(window.__dastyarLastFullReloadAt||Date.now());render();return true;
   }
-  if(!force&&window.__dastyarDeltaSyncReady&&!(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen())&&Array.isArray(cache.classes)){
+  if(window.__dastyarDeltaSyncReady&&Array.isArray(cache.classes)){
+   if(force&&typeof window.__dastyarDeltaSyncNow==='function'){try{await window.__dastyarDeltaSyncNow();}catch(e){console.warn('Delta کلاس‌ها کامل نشد؛ cache محلی حفظ شد.',e);}}
    // پس از baseline معتبر، فهرست کلاس‌ها از cache همگام‌شده Delta/Realtime خوانده می‌شود؛ query کامل فقط برای force یا بازیابی باقی می‌ماند.
    managerRows=cache.classes.slice();managerCacheTenantId=tenantId;managerCacheAt=Date.now();render();return true;
   }
@@ -22873,22 +22880,20 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   if(button)button.disabled=true;
   try{
    status('در حال بررسی کلاس‌ها و سوابق همین مدرسه…',false);
-   var latest=await sb.from('sa_classes').select(managerClassColumns).eq('tenant_id',tenantId).order('grade');
-   if(!latest||latest.error||!Array.isArray(latest.data))throw new Error('خواندن فهرست فعلی کلاس‌ها ناموفق بود؛ هیچ تغییری انجام نشد.');
-   var byId=new Map(latest.data.map(function(row){return [String(row.id),row];}));
-   var toDeactivate=latest.data.filter(function(row){return row.is_active!==false&&!selected.has(String(row.id));}).map(function(row){return String(row.id);});
+   if(typeof window.__dastyarDeltaSyncNow==='function')await window.__dastyarDeltaSyncNow();
+   var latest=Array.isArray(cache.classes)?cache.classes.filter(function(row){return String(row.tenant_id||'')===tenantId;}):[];
+   if(!latest.length)throw new Error('فهرست محلی کلاس‌ها آماده نیست؛ هیچ تغییری انجام نشد.');
+   var byId=new Map(latest.map(function(row){return [String(row.id),row];}));
+   var toDeactivate=latest.filter(function(row){return row.is_active!==false&&!selected.has(String(row.id));}).map(function(row){return String(row.id);});
    if(toDeactivate.length){
-    var assigned=latest.data.filter(function(row){return toDeactivate.includes(String(row.id))&&(String(row.teacher_user||'').trim()||String(row.teacher_name||'').trim());});
+    var assigned=latest.filter(function(row){return toDeactivate.includes(String(row.id))&&(String(row.teacher_user||'').trim()||String(row.teacher_name||'').trim());});
     if(assigned.length)throw new Error('حداقل یک کلاس انتخاب‌نشده به معلم تخصیص دارد. ابتدا تخصیص معلم را از آن کلاس بردارید؛ هیچ تغییری ثبت نشد.');
-    var protectedTables=['sa_students','sa_attendance','sa_activities','sa_evaluations','sa_discipline','sa_finance','sa_documents','sa_student_guidance','sa_class_homework','sa_homework_feedback','sa_achievements'];
-    var checks=await Promise.all(protectedTables.map(function(table){return sb.from(table).select('class_id').in('class_id',toDeactivate);}));
-    for(var i=0;i<checks.length;i++){
-     if(!checks[i]||checks[i].error)throw new Error('بررسی سوابق یکی از بخش‌های مدرسه کامل نشد. برای جلوگیری از پنهان‌شدن اطلاعات، ثبت متوقف شد.');
-     if(Array.isArray(checks[i].data)&&checks[i].data.length)throw new Error('در یکی از کلاس‌های انتخاب‌نشده سابقه آموزشی یا اداری وجود دارد. برای حفظ سوابق، کلاس را فعال نگه دارید؛ هیچ تغییری ثبت نشد.');
-    }
+    var protectedTables=['sa_students','sa_attendance','sa_activities','sa_evaluations','sa_discipline','sa_finance','sa_documents','sa_student_guidance','sa_scores','sa_competencies','sa_class_homework','sa_class_homework_feedback','sa_homework_tasks','sa_homework_feedback','sa_achievements','sa_weekly_schedules'];
+    var hasHistory=protectedTables.some(function(table){var cfg=TABLES[table],rows=cfg&&Array.isArray(cache[cfg.key])?cache[cfg.key]:[];return rows.some(function(row){if(!row)return false;var cid=row.class_id;if(cid==null&&row.student_id!=null){var student=(cache.students||[]).find(function(st){return String(st.id)===String(row.student_id);});cid=student&&student.class_id;}return cid!=null&&toDeactivate.indexOf(String(cid))>=0;});});
+    if(hasHistory)throw new Error('در یکی از کلاس‌های انتخاب‌نشده سابقه آموزشی یا اداری وجود دارد. برای حفظ سوابق، کلاس را فعال نگه دارید؛ هیچ تغییری ثبت نشد.');
    }
    var payload=[];
-   latest.data.forEach(function(row){
+   latest.forEach(function(row){
     payload.push({
      tenant_id:row.tenant_id,
      id:row.id,
@@ -22904,14 +22909,14 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
     if(selected.has(p.id)&&!byId.has(p.id))payload.push({tenant_id:tenantId,id:p.id,label:p.label,grade:p.grade,section:p.section,teacher_name:'',teacher_user:'',is_active:true});
    });
    if(!payload.length)throw new Error('برای ثبت کلاس‌ها موردی پیدا نشد.');
-   var saved=await sb.from('sa_classes').upsert(payload,{onConflict:'tenant_id,id'});
+   var saved=await sb.from('sa_classes').upsert(payload,{onConflict:'tenant_id,id'}).select(managerClassColumns);
    if(saved&&saved.error)throw new Error('ثبت کلاس‌ها ناموفق بود: '+saved.error.message);
-   var verified=await sb.from('sa_classes').select(managerClassColumns).eq('tenant_id',tenantId).order('grade');
-   if(!verified||verified.error||!Array.isArray(verified.data))throw new Error('ثبت ارسال شد، اما بررسی نهایی از سرور انجام نشد؛ وضعیت را هنوز تأیید نمی‌کنم.');
+   if(!saved||!Array.isArray(saved.data))throw new Error('پاسخ ثبت کلاس‌ها برای تأیید محلی معتبر نیست.');
+   var verifiedRows=saved.data;
    var expected=new Map(payload.map(function(row){return [String(row.id),!!row.is_active];}));
-   var mismatch=verified.data.filter(function(row){return expected.has(String(row.id))&&!!row.is_active!==expected.get(String(row.id));});
+   var mismatch=verifiedRows.filter(function(row){return expected.has(String(row.id))&&!!row.is_active!==expected.get(String(row.id));});
    if(mismatch.length)throw new Error('سرور انتخاب بعضی کلاس‌ها را تأیید نکرد. هیچ کلاس یا سابقه‌ای حذف نشده است؛ فهرست را دوباره بارگذاری کنید.');
-   managerRows=verified.data.slice();managerCacheTenantId=tenantId;managerCacheAt=Date.now();
+   managerRows=dedupeClasses((cache.classes||[]).filter(function(row){return !expected.has(String(row.id));}).concat(verifiedRows));cache.classes=managerRows.slice();managerCacheTenantId=tenantId;managerCacheAt=Date.now();
    await reloadDastyarTables(['sa_classes']);
    if(typeof fillSelects==='function')fillSelects();
    if(typeof refreshDash==='function')refreshDash();
@@ -22931,16 +22936,16 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tenantId)){status('شناسه امن مدرسه معتبر نیست؛ کلاس جدید ثبت نشد.',true);return;}
   try{
    status('در حال بررسی نام و ثبت کلاس دلخواه…',false);
-   var latest=await sb.from('sa_classes').select(managerClassColumns).eq('tenant_id',tenantId);
-   if(!latest||latest.error||!Array.isArray(latest.data))throw new Error('بررسی نام کلاس در سرور انجام نشد.');
+   if(typeof window.__dastyarDeltaSyncNow==='function')await window.__dastyarDeltaSyncNow();
+   var latest=Array.isArray(cache.classes)?cache.classes.filter(function(row){return String(row.tenant_id||'')===tenantId;}):[];
+   if(!latest.length)throw new Error('فهرست محلی کلاس‌ها آماده نیست؛ هیچ تغییری انجام نشد.');
    var norm=function(value){return String(value||'').trim().replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/\s+/g,' ').toLowerCase();};
-   if(latest.data.some(function(row){return norm(row.label)===norm(label);})||presets.some(function(p){return norm(p.label)===norm(label);}))throw new Error('کلاسی با این نام از قبل در همین مدرسه وجود دارد.');
+   if(latest.some(function(row){return norm(row.label)===norm(label);})||presets.some(function(p){return norm(p.label)===norm(label);}))throw new Error('کلاسی با این نام از قبل در همین مدرسه وجود دارد.');
    var id='custom_'+uid();
-   var result=await sb.from('sa_classes').insert([{tenant_id:tenantId,id:id,label:label,grade:'سفارشی',section:'',teacher_name:'',teacher_user:'',is_active:true}]);
+   var result=await sb.from('sa_classes').insert([{tenant_id:tenantId,id:id,label:label,grade:'سفارشی',section:'',teacher_name:'',teacher_user:'',is_active:true}]).select(managerClassColumns).single();
    if(result&&result.error)throw result.error;
-   var verified=await sb.from('sa_classes').select(managerClassColumns).eq('tenant_id',tenantId);
-   if(!verified||verified.error||!Array.isArray(verified.data)||!verified.data.some(function(row){return String(row.id)===id&&row.is_active!==false;}))throw new Error('درخواست افزودن ارسال شد، اما ثبت کلاس در بررسی نهایی تأیید نشد.');
-   managerRows=verified.data.slice();managerCacheTenantId=tenantId;managerCacheAt=Date.now();
+   if(!result||!result.data||String(result.data.id)!==id||result.data.is_active===false)throw new Error('ثبت کلاس در پاسخ سرور تأیید نشد.');
+   managerRows=dedupeClasses((cache.classes||[]).concat([result.data]));cache.classes=managerRows.slice();managerCacheTenantId=tenantId;managerCacheAt=Date.now();
    if(input)input.value='';
    await reloadDastyarTables(['sa_classes']);
    if(typeof fillSelects==='function')fillSelects();
