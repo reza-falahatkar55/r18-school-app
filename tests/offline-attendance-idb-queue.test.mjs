@@ -344,3 +344,36 @@ test('attendance queue resolution removes only the matching student conflict det
   assert.match(html, /remainingDetails=\(Array\.isArray\(item\.conflictDetails\)\?item\.conflictDetails:\[\]\)\.filter\(function\(detail\)\{return !detail\|\|String\(detail\.student_id\)!==sid;\}\)/);
   assert.match(html, /incomingIds=new Set\(incomingDetails\.map/);
 });
+
+test('confirmed removal of the last observed student does not erase another tab new student row', () => {
+  const merge = loadMergeHelper();
+  const base = [{ class_id: 'class-a', date: 'day', savedAt: 10, rows: [{ student_id: 's1', status: 'present' }], deleteStudentIds: [] }];
+  const otherTab = [{ ...base[0], savedAt: 11, rows: [{ student_id: 's1', status: 'present' }, { student_id: 's2', status: 'late' }] }];
+  const current = merge(base, otherTab, base);
+  const confirmedRemoval = [{
+    class_id: 'class-a', date: 'day', savedAt: 12, rows: [], deleteStudentIds: [],
+    resolvedStudentIds: ['s1']
+  }];
+  const result = merge(current, confirmedRemoval, base);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(result[0].rows.map(row => [row.student_id, row.status]))),
+    [['s2', 'late']],
+    'the confirmed s1 removal should be applied without erasing the concurrent s2 addition'
+  );
+  assert.equal(!!result[0].conflict, false);
+});
+
+test('confirmed removal racing with a newer same-student edit becomes a conflict', () => {
+  const merge = loadMergeHelper();
+  const base = [{ class_id: 'class-a', date: 'day', savedAt: 10, rows: [{ student_id: 's1', status: 'present' }], deleteStudentIds: [] }];
+  const newer = [{ ...base[0], savedAt: 11, rows: [{ student_id: 's1', status: 'late' }] }];
+  const current = merge(base, newer, base);
+  const confirmedRemoval = [{
+    class_id: 'class-a', date: 'day', savedAt: 12, rows: [], deleteStudentIds: [],
+    resolvedStudentIds: ['s1']
+  }];
+  const result = merge(current, confirmedRemoval, base);
+  assert.equal(result[0].rows[0].status, 'late');
+  assert.equal(result[0].conflict, true);
+  assert.equal(result[0].conflictDetails[0].student_id, 's1');
+});
