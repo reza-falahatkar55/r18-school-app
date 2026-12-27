@@ -9133,7 +9133,7 @@ async function saveAttendance(){
     const recorder=(user.full_name||user.username||'کاربر');
     const tenantId=currentSchoolTenantId();
     // وضعیت خالی یعنی بدون تغییر؛ حذف فقط از مسیر صریح حذف سوابق انجام می‌شود.
-    let rows=[];const deleteStudentIds=[];
+    let rows=[];
     students.forEach(function(student){
       const sid=String(student.id),picked=String(attState[sid]||'').trim();
       if(!picked){return;}
@@ -9163,8 +9163,6 @@ async function saveAttendance(){
     }
     let saved=[];
     if(navigator.onLine&&!window.isOffline){
-      const base=String(SB_URL).replace(/\/$/,'')+'/rest/v1/sa_attendance';
-      const headers=await attendanceAwaitWithTimeout(schoolRestHeaders({'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=representation'}),15000,'آماده‌سازی نشست ذخیره حضور و غیاب بیش از ۱۵ ثانیه طول کشید.');
       var attendanceQueuedAfterNetworkFailure=false;
       if(rows.length){
         var onlineWriteError=null,rpcPayload=null;
@@ -9229,14 +9227,6 @@ async function saveAttendance(){
           throw new Error('پروتکل سرور همه وضعیت‌ها را تأیید نکرد؛ هیچ پیام موفقیتی نمایش داده نشد. پاسخ تأییدشده: '+saved.length+' از '+rows.length+' ردیف.');
         }
       }
-      if(deleteStudentIds.length){
-        const filter='in.('+deleteStudentIds.map(function(id){return '"'+String(id).replace(/"/g,'\\"')+'"';}).join(',')+')';
-        const delUrl=base+'?tenant_id=eq.'+encodeURIComponent(tenantId)+'&class_id=eq.'+encodeURIComponent(classId)+'&date=eq.'+encodeURIComponent(date)+'&student_id='+encodeURIComponent(filter);
-        const delHeaders=await attendanceAwaitWithTimeout(schoolRestHeaders({'Prefer':'return=minimal'}),15000,'آماده‌سازی حذف سوابق بیش از ۱۵ ثانیه طول کشید.');
-        const delResponse=await attendanceFetchWithTimeout(delUrl,{method:'DELETE',headers:delHeaders},20000,'حذف سوابق حضور و غیاب بیش از ۲۰ ثانیه طول کشید؛ نتیجه تأیید نشد.');
-        const delRaw=await attendanceAwaitWithTimeout(delResponse.text(),10000,'دریافت پاسخ حذف سوابق بیش از ۱۰ ثانیه طول کشید.');
-        if(!delResponse.ok)throw new Error(delRaw||('حذف وضعیت‌های خالی از سرور ناموفق بود؛ HTTP '+delResponse.status));
-      }
       if(!attendanceQueuedAfterNetworkFailure)rows.forEach(function(r){removePendingAttendanceRows(classId,date,String(r.student_id),true);});
     }else{
       // در حالت آفلاین، ثبت‌ها و حذف‌ها هر دو برای همگام‌سازی بعدی نگهداری می‌شوند.
@@ -9248,7 +9238,7 @@ async function saveAttendance(){
         var previousQueueItem=q.find(function(x){return x&&String(x.class_id)===classId&&String(x.date)===date;});
         var submittedIds=new Set(rows.map(function(r){return String(r.student_id);}));
         var mergedRows=(previousQueueItem&&Array.isArray(previousQueueItem.rows)?previousQueueItem.rows:[]).filter(function(r){return !submittedIds.has(String(r&&r.student_id));}).concat(rows);
-        var mergedDeletes=(previousQueueItem&&Array.isArray(previousQueueItem.deleteStudentIds)?previousQueueItem.deleteStudentIds:[]).map(String).filter(function(id){return !submittedIds.has(id);}).concat(deleteStudentIds);
+        var mergedDeletes=(previousQueueItem&&Array.isArray(previousQueueItem.deleteStudentIds)?previousQueueItem.deleteStudentIds:[]).map(String).filter(function(id){return !submittedIds.has(id);});
         var mergedDeleteExpected=(previousQueueItem&&Array.isArray(previousQueueItem.deleteExpected)?previousQueueItem.deleteExpected:[]).filter(function(item){return item&&!submittedIds.has(String(item.student_id));});
         q=q.filter(function(x){return !(x&&String(x.class_id)===classId&&String(x.date)===date);});
         var nextQueueItem={class_id:classId,date:date,rows:mergedRows,deleteStudentIds:Array.from(new Set(mergedDeletes)),deleteExpected:mergedDeleteExpected,savedAt:Date.now(),conflict:false};
