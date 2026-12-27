@@ -20540,7 +20540,16 @@ async function load(force){
  var box=document.getElementById('classwide-homework-panel');if(!box||state.loading)return;
  var classId=box.querySelector('#ch-class').value;if(!classId)return;
  if(!force&&!window.__dastyarClasswideHomeworkRefreshPending&&state.classId===String(classId)&&state.loadedAt&&Date.now()-state.loadedAt<20000){render();return}
- var client=dbNow(),root=box.querySelector('#ch-list');if(!client||!navigator.onLine||window.isOffline){root.innerHTML='<div class="empty">برای دریافت و ثبت سوابق تکالیف گروهی، اتصال اینترنت لازم است.</div>';return}
+ var root=box.querySelector('#ch-list'),u=userNow(),client=dbNow();
+ if(u&&u.role==='teacher'&&typeof window.__r18EnsureTeacherClassesHydrated==='function')await window.__r18EnsureTeacherClassesHydrated([String(classId)]);
+ var localReady=!!(u&&u.role==='teacher')||(typeof window.__r18IsTableHydrated==='function'&&window.__r18IsTableHydrated('sa_class_homework')&&window.__r18IsTableHydrated('sa_class_homework_feedback'));
+ if(localReady){
+  var c=window.cache||cache||{};
+  state.tasks=(Array.isArray(c.class_homework)?c.class_homework:[]).filter(function(row){return row&&String(row.class_id)===String(classId);});
+  state.feedback=(Array.isArray(c.class_homework_feedback)?c.class_homework_feedback:[]).filter(function(row){return row&&String(row.class_id)===String(classId);});
+  state.classId=String(classId);state.loadedAt=Date.now();window.__dastyarClasswideHomeworkRefreshPending=false;render();return;
+ }
+ if(!client||!navigator.onLine||window.isOffline){root.innerHTML='<div class="empty">برای اولین دریافت سوابق تکالیف گروهی، اتصال اینترنت لازم است.</div>';return}
  state.loading=true;root.innerHTML='<div class="empty">در حال دریافت سوابق کلاس…</div>';
  try{
   var results=await Promise.all([
@@ -20549,10 +20558,14 @@ async function load(force){
   ]);
   if(results[0].error)throw results[0].error;if(results[1].error)throw results[1].error;
   state.tasks=Array.isArray(results[0].data)?results[0].data:[];state.feedback=Array.isArray(results[1].data)?results[1].data:[];
-  state.classId=String(classId);state.loadedAt=Date.now();window.__dastyarClasswideHomeworkRefreshPending=false;render();
+  cache.class_homework=mergeById(cache.class_homework||[],state.tasks);cache.class_homework_feedback=mergeById(cache.class_homework_feedback||[],state.feedback);
+  state.classId=String(classId);state.loadedAt=Date.now();window.__dastyarClasswideHomeworkRefreshPending=false;
+  try{if(typeof persistLocalSchoolCache==='function')await persistLocalSchoolCache();}catch(e){}
+  render();
  }catch(e){root.innerHTML='<div class="card" style="background:#fff7ed;color:#9a3412">دریافت سوابق ناموفق بود: '+esc(e.message||e)+'</div>'}
  finally{state.loading=false}
 }
+
 async function saveTask(){
  var box=document.getElementById('classwide-homework-panel'),client=dbNow(),u=userNow();if(!box||!client||!u)return;
  var classId=box.querySelector('#ch-class').value,cls=classwideAllowedClasses().find(function(c){return String(c.id)===String(classId)}),items=box.querySelector('#ch-items').value.split(/\r?\n/).map(function(x){return x.trim()}).filter(Boolean),due=toIso(box.querySelector('#ch-due').value);
@@ -20564,7 +20577,7 @@ async function saveTask(){
   var result=await client.from('sa_class_homework').insert(row).select('*');
   if(result.error)throw result.error;
   var saved=Array.isArray(result.data)?result.data[0]:null;if(!saved)throw new Error('ثبت انجام شد اما رکورد بازگشتی دریافت نشد.');
-  state.tasks.unshift(saved);state.classId=String(classId);state.loadedAt=Date.now();var roster=studentsFor(classId);if(roster.length){var dossierRows=roster.map(function(st){return {guidance_id:'classwide-'+String(saved.id)+'-'+String(st.id),student_id:String(st.id),class_id:String(classId),source_type:'classwide',source_id:String(saved.id),subject:row.title,homework:items.join('\n'),guidance:'',duration:'',assigned_by:row.assigned_by,assigned_role:u.role||'teacher',assigned_at:now,due_date:due,active:true,updated_at:now}});var dossierResult=await client.from('sa_homework_tasks').upsert(dossierRows,{onConflict:'guidance_id'});if(dossierResult.error)throw new Error('تکلیف ثبت شد اما اتصال به پرونده دانش‌آموزان کامل نشد: '+dossierResult.error.message);}
+  state.tasks.unshift(saved);cache.class_homework=mergeById(cache.class_homework||[],[saved]);state.classId=String(classId);state.loadedAt=Date.now();var roster=studentsFor(classId);if(roster.length){var dossierRows=roster.map(function(st){return {guidance_id:'classwide-'+String(saved.id)+'-'+String(st.id),student_id:String(st.id),class_id:String(classId),source_type:'classwide',source_id:String(saved.id),subject:row.title,homework:items.join('\n'),guidance:'',duration:'',assigned_by:row.assigned_by,assigned_role:u.role||'teacher',assigned_at:now,due_date:due,active:true,updated_at:now}});var dossierResult=await client.from('sa_homework_tasks').upsert(dossierRows,{onConflict:'guidance_id'}).select('*');if(dossierResult.error)throw new Error('تکلیف ثبت شد اما اتصال به پرونده دانش‌آموزان کامل نشد: '+dossierResult.error.message);if(Array.isArray(dossierResult.data))cache.homework_tasks=mergeById(cache.homework_tasks||[],dossierResult.data);}
   box.querySelector('#ch-items').value='';box.querySelector('#ch-preview').textContent='';
   box.querySelector('#ch-status').textContent='تکالیف برای '+(cls&&cls.label||'کلاس')+' ثبت شد؛ اکنون می‌توانید آن را به اشتراک بگذارید.';
   render();await share(saved);
@@ -20638,7 +20651,7 @@ async function saveFeedback(taskId,studentId){
   var result=await client.from('sa_class_homework_feedback').insert(row).select('*').single();
   if(result.error)throw result.error;
   if(!result.data||!result.data.id)throw new Error('ثبت انجام شد اما پاسخ ذخیره‌شده از سرور دریافت نشد؛ فهرست را تازه‌سازی کنید.');
-  state.feedback.unshift(result.data);
+  state.feedback.unshift(result.data);cache.class_homework_feedback=mergeById(cache.class_homework_feedback||[],[result.data]);
   var dossierSyncError=null;
   try{
    var gid='classwide-'+String(task.id)+'-'+String(studentId),dossier=await client.from('sa_homework_tasks').select('id').eq('guidance_id',gid).maybeSingle();
@@ -20648,9 +20661,10 @@ async function saveFeedback(taskId,studentId){
     var made=await client.from('sa_homework_tasks').insert({guidance_id:gid,student_id:String(studentId),class_id:String(task.class_id),source_type:'classwide',source_id:String(task.id),subject:task.title||'تکلیف کلاس',homework:(task.items||[]).join('\n'),guidance:'',duration:'',assigned_by:task.assigned_by||'',assigned_role:u.role||'teacher',assigned_at:task.assigned_at,due_date:task.due_date,active:task.active!==false}).select('id').single();
     if(made.error)throw made.error;dossierId=made.data.id;
    }
-   var mirror=await client.from('sa_homework_feedback').insert({task_id:dossierId,student_id:String(studentId),class_id:String(task.class_id),status:status,comment:comment.trim(),next_step:'',teacher_username:u.username||'',teacher_name:u.full_name||u.username||'معلم'});
-   if(mirror.error)throw mirror.error;
+   var mirror=await client.from('sa_homework_feedback').insert({task_id:dossierId,student_id:String(studentId),class_id:String(task.class_id),status:status,comment:comment.trim(),next_step:'',teacher_username:u.username||'',teacher_name:u.full_name||u.username||'معلم'}).select('*').single();
+   if(mirror.error)throw mirror.error;if(mirror.data)cache.homework_feedback=mergeById(cache.homework_feedback||[],[mirror.data]);
   }catch(syncError){dossierSyncError=syncError;console.warn('Classwide homework dossier sync pending',syncError);}
+  try{if(typeof persistLocalSchoolCache==='function')await persistLocalSchoolCache();}catch(e){}
   render();
   notify(dossierSyncError?'بازخورد در تکالیف گروهی ثبت شد؛ اما انتقال آن به پرونده اولیا کامل نشد: '+(dossierSyncError.message||dossierSyncError):'بازخورد دانش‌آموز ثبت و در پرونده الکترونیک او بایگانی شد.');
  }catch(e){notify('ثبت بازخورد ناموفق بود: '+(e&&e.message||e));}
