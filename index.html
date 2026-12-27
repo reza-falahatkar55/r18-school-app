@@ -21676,9 +21676,7 @@ var originalPersist=window.persistLocalSchoolCache;
 if(typeof originalPersist==='function')window.persistLocalSchoolCache=function(){
  var result=originalPersist.apply(this,arguments);
  try{
-  var snap=readJson(window.__r18LocalSnapshotStorageKey())||{};
-  snap.student_guidance=Array.isArray(cache.student_guidance)?cache.student_guidance:[];
-  localStorage.setItem(window.__r18LocalSnapshotStorageKey(),JSON.stringify(snap));
+  localStorage.setItem(window.__r18LocalSnapshotStorageKey(),JSON.stringify(cache));
  }catch(e){}
  try{if(window.DastyarOffline&&typeof DastyarOffline.saveSnapshot==='function')DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache)))}catch(e){}
  return result;
