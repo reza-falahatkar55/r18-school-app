@@ -21,3 +21,9 @@ jobs:
           node-version: 22
       - name: Run R18 regression tests
         run: node --test tests/*.test.mjs
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check student photo Edge Function
+        run: deno check supabase/functions/student-photos/index.ts

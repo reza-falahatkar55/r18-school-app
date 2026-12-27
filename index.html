@@ -21259,9 +21259,14 @@ async function loadLocalSnapshot(){
  return true;
 }
 function cursorScopeValue(){
- var u=window.user||user||{};
- var classes=Array.isArray(u.class_ids)?u.class_ids.map(String).sort().join(','):'';
- return [String(u.id||u.username||u.full_name||'unknown'),String(u.role||''),classes].join('|');
+ // Use the same canonical identity as captureR18SyncContext; tenant must be
+ // part of the key so a cursor can never be reused across schools.
+ var u=user||window.user||{};
+ var tenant='';try{tenant=String(currentSchoolTenantId()||'')}catch(e){}
+ var account=String(u.account_id||u.id||u.username||'unknown');
+ var role=String(u.role||'');
+ var classes=Array.isArray(u.class_ids)?u.class_ids.map(function(id){return String(id).trim()}).filter(Boolean).sort().join(','):'';
+ return JSON.stringify([tenant,account,role,classes]);
 }
 function cursorScopeMatches(){try{return localStorage.getItem(CURSOR_SCOPE_KEY)===cursorScopeValue()}catch(e){return false}}
 function cursorValue(){if(!cursorScopeMatches())return 0;var n=Number(localStorage.getItem(CURSOR_KEY));return Number.isFinite(n)&&n>=0?n:0}
