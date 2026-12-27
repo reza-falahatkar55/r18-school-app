@@ -3650,7 +3650,7 @@ function r18FilterTeacherCacheToAssignedClasses(){
         var username=String(activeUser.username||'');
         var recipients=Array.isArray(row.recipient_usernames)?row.recipient_usernames.map(String):[];
         var classes=Array.isArray(row.class_ids)?row.class_ids.map(String):[];
-        return String(row.from_user||'')===username||String(row.sender_username||'')===username||recipients.indexOf(username)>=0||(row.kind==='chat'&&classes.some(function(id){return allowed.has(id);}));
+        return String(row.from_user||'')===username||String(row.to_user||'')===username||String(row.sender_username||'')===username||recipients.indexOf(username)>=0||(row.kind==='chat'&&classes.some(function(id){return allowed.has(id);}));
       }
       if(row.class_id!=null&&!allowed.has(String(row.class_id).trim()))return false;
       if(row.student_id!=null&&!studentIds.has(String(row.student_id)))return false;
@@ -12082,7 +12082,7 @@ function schoolMessagesCacheKey(){
     if(user.role!=='teacher')return true;
     var recipients=Array.isArray(row.recipient_usernames)?row.recipient_usernames.map(String):[];
     var classes=Array.isArray(row.class_ids)?row.class_ids.map(String):[];
-    return String(row.from_user||'')===username||String(row.sender_username||'')===username||recipients.indexOf(username)>=0||classes.some(function(id){return teacherClasses&&teacherClasses.has(id);});
+    return String(row.from_user||'')===username||String(row.to_user||'')===username||String(row.sender_username||'')===username||recipients.indexOf(username)>=0||classes.some(function(id){return teacherClasses&&teacherClasses.has(id);});
    }).sort(function(a,b){return String(a.created_at||'').localeCompare(String(b.created_at||''));});
    try{await refreshSchoolAudioUrls(localMessages);}catch(e){}
    try{localStorage.setItem(key,JSON.stringify({at:Date.now(),rows:localMessages}));}catch(e){}
@@ -12119,12 +12119,15 @@ async function deleteSchoolMessage(id){
  if(user.role!=='admin')q=q.eq('sender_username',user.username);
  const {error}=await q;
  if(error){toast('حذف انجام نشد؛ مجوز حذف جدول پیام‌ها را بررسی کنید: '+error.message);return;}
+ cache.messages=(Array.isArray(cache.messages)?cache.messages:[]).filter(function(row){return String(row.id)!==String(id);});
+ if(window.__r18ReplaceLocalFirstRows)await window.__r18ReplaceLocalFirstRows('sa_messages',cache.messages);
  toast('پیام حذف شد');await loadSchoolMessages('mutation');
 }
 async function sendSchoolMessage(audioUrl=null){
  if(!user||!sb){toast('ابتدا وارد شوید');return;}const txt=document.getElementById('chat-text').value.trim();if(!txt&&!audioUrl){toast('متن یا پیام صوتی لازم است');return;}
- const row={id:uid(),sender_name:user.full_name||user.username,sender_username:user.username,sender_role:user.role,message_text:txt,audio_url:audioUrl};
+ const row={id:uid(),kind:'chat',sender_name:user.full_name||user.username,sender_username:user.username,sender_role:user.role,message_text:txt,audio_url:audioUrl};
  const {error}=await sb.from('sa_messages').insert(row);if(error){toast('خطا در ارسال پیام: '+error.message);return;}
+ if(window.__r18UpsertLocalFirstRows)await window.__r18UpsertLocalFirstRows('sa_messages',[row]);
  document.getElementById('chat-text').value='';toast('پیام ارسال شد');loadSchoolMessages('mutation');
 }
 async function startVoiceMessage(){
