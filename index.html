@@ -3737,25 +3737,10 @@ async function fetchAllAttendanceRows(classIds){
 
 
 function persistLocalSchoolCache(){
-  try{
-    var payload={
-      users:cache.users,classes:cache.classes,students:cache.students,attendance:cache.attendance,
-      scores:cache.scores,competencies:cache.competencies,activities:cache.activities,
-      evaluations:cache.evaluations,discipline:cache.discipline,finance:cache.finance,
-      documents:cache.documents||[], parent_contacts:cache.parent_contacts||[], savedAt:Date.now()
-    };
-    localStorage.setItem(window.__r18LocalSnapshotStorageKey(), JSON.stringify(payload));
-  }catch(e){ console.warn('persistLocalSchoolCache',e); }
-  try{
-    if(window.DastyarOffline&&typeof DastyarOffline.saveSnapshot==='function'){
-      DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify({
-        users:cache.users,classes:cache.classes,students:cache.students,attendance:cache.attendance,
-        scores:cache.scores,competencies:cache.competencies,activities:cache.activities,
-        evaluations:cache.evaluations,discipline:cache.discipline,finance:cache.finance,
-        documents:cache.documents||[], parent_contacts:cache.parent_contacts||[]
-      })));
-    }
-  }catch(e){}
+ var payload;try{payload=JSON.parse(JSON.stringify(cache||{}));payload.savedAt=Date.now();}catch(e){return Promise.resolve(false);}
+ try{localStorage.setItem(window.__r18LocalSnapshotStorageKey(),JSON.stringify(payload));}catch(e){console.warn('persistLocalSchoolCache',e);}
+ try{if(window.DastyarOffline&&typeof DastyarOffline.saveSnapshot==='function')return Promise.resolve(DastyarOffline.saveSnapshot(payload)).then(function(){return true;}).catch(function(e){console.warn('ذخیره IndexedDB ناموفق بود',e);return false;});}catch(e){console.warn('persistLocalSchoolCache IndexedDB',e);}
+ return Promise.resolve(true);
 }
 function mergeLocalSchoolCacheIntoMemory(){
   try{
