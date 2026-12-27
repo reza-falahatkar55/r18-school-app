@@ -105,7 +105,7 @@ const flushAt = html.indexOf('async function flushPendingAttendanceToServer(){')
 const flushEnd = html.indexOf('var __dastyarAttendanceFlushPromise', flushAt);
 assert.ok(flushAt >= 0 && flushEnd > flushAt, 'Attendance flush implementation must exist');
 const flushSource = html.slice(flushAt, flushEnd);
-assert.ok(flushSource.includes("var verifyResponse=await fetch(verifyUrl,{method:'GET',headers:headers});"),
+assert.ok(flushSource.includes("var verifyResponse=await attendanceFetchWithTimeout(verifyUrl,{method:'GET',headers:headers}"),
   'Every attendance flush must independently read the server rows back');
 assert.ok(flushSource.includes('processedSnapshots.push(JSON.stringify(item));'),
   'Only server-confirmed queue snapshots may be marked processed');
@@ -143,20 +143,22 @@ const baseAttendanceRow = {
   student_id: 'student-a',
   class_id: 'class-a',
   date: '1405/09/26',
-  status: 'present'
+  status: 'present',
+  revision: 2,
+  updated_at: '2026-12-27T15:00:00.000Z'
 };
 function makeFlushHarness(serverRow, mutateQueueDuringReadback) {
   const initialItem = {
     class_id: 'class-a', date: '1405/09/26',
     rows: [{ id: baseAttendanceRow.id, student_id: 'student-a', class_id: 'class-a',
-      date: '1405/09/26', status: 'present' }],
-    deleteStudentIds: [], savedAt: 1
+      date: '1405/09/26', status: 'present', expected_revision: 1 }],
+    deleteStudentIds: [], deleteExpected: [], savedAt: 1
   };
   const storage = new Map([['dastyar_pending_attendance_v1', JSON.stringify([initialItem])]]);
   const local = {
     getItem(key) { return storage.has(key) ? storage.get(key) : null; },
     setItem(key, value) { storage.set(String(key), String(value)); },
-    removeItem(key) { storage.delete(String(key)); }
+    removeItem(key) { storage.delete(key); }
   };
   const cache = { attendance: [{
     ...baseAttendanceRow, status: 'unexcused', _offline: true, _savedAt: 1
@@ -175,17 +177,55 @@ function makeFlushHarness(serverRow, mutateQueueDuringReadback) {
     SB_URL: 'https://example.supabase.co',
     currentSchoolTenantId() { return tenantIdForTest; },
     schoolRestHeaders: async extra => Object.assign({ Authorization: 'Bearer test' }, extra || {}),
+    attendanceFetchWithTimeout: async (url, options) => context.fetch(url, options),
+    attendanceAwaitWithTimeout: async promise => promise,
+    r18MergeAttendanceConflictRows(conflicts) {
+      const currentRows = conflicts.map(item => item && item.current).filter(Boolean);
+      cache.attendance = currentRows;
+    },
+    r18MarkAttendanceQueueConflict(classId, date, conflicts) {
+      const queue = JSON.parse(local.getItem('dastyar_pending_attendance_v1') || '[]');
+      queue.forEach(item => {
+        if (item.class_id === classId && item.date === date) {
+          item.conflict = true;
+          item.conflictDetails = conflicts;
+        }
+      });
+      local.setItem('dastyar_pending_attendance_v1', JSON.stringify(queue));
+    },
+    r18AttendanceConflictMessage: () => 'conflict',
+    toast() {},
     isAppOfflineNow: () => false,
     console,
     async fetch(url, options) {
       requests.push({ url: String(url), method: options.method, body: options.body || null, headers: options.headers || {} });
-      if (options.method === 'POST') return { ok: true, status: 201, async text() { return ''; } };
+      if (options.method === 'POST') {
+        const payload = JSON.parse(options.body);
+        const requested = payload.p_rows[0];
+        if (serverRow.status !== requested.status) {
+          return {
+            ok: true, status: 200,
+            async text() { return JSON.stringify({
+              ok: false, requested: 1, inserted: 0, applied: [], deleted: [],
+              conflicts: [{ operation: 'upsert', id: requested.id, student_id: requested.student_id,
+                class_id: requested.class_id, date: requested.date,
+                expected_revision: requested.expected_revision, current: serverRow }]
+            }); }
+          };
+        }
+        return {
+          ok: true, status: 200,
+          async text() { return JSON.stringify({
+            ok: true, requested: 1, inserted: 0, applied: [serverRow], deleted: [], conflicts: []
+          }); }
+        };
+      }
       if (options.method === 'GET') {
         if (mutateQueueDuringReadback) local.setItem('dastyar_pending_attendance_v1', JSON.stringify([{
           class_id: 'class-a', date: '1405/09/26',
           rows: [{ id: baseAttendanceRow.id, student_id: 'student-a', class_id: 'class-a',
-            date: '1405/09/26', status: 'late' }],
-          deleteStudentIds: [], savedAt: 2
+            date: '1405/09/26', status: 'late', expected_revision: 2 }],
+          deleteStudentIds: [], deleteExpected: [], savedAt: 2
         }]));
         return { ok: true, status: 200, async text() { return JSON.stringify([serverRow]); } };
       }
@@ -211,12 +251,12 @@ const writeIndex = successfulFlush.requests.findIndex(item => item.method === 'P
 const readbackIndex = successfulFlush.requests.findIndex(item => item.method === 'GET');
 assert.ok(writeIndex >= 0, 'Offline queue flush must POST queued attendance rows before read-back');
 assert.ok(writeIndex < readbackIndex, 'Attendance POST must complete before the independent GET read-back');
-assert.ok(successfulFlush.requests[writeIndex].url.includes('on_conflict=tenant_id,id'),
-  'Offline attendance upsert must use the same tenant-scoped conflict target as online save');
-assert.deepEqual(JSON.parse(successfulFlush.requests[writeIndex].body), [baseAttendanceRow],
-  'Offline POST must send the queued attendance row with the active tenant id');
-assert.equal(successfulFlush.requests[writeIndex].headers.Prefer, 'resolution=merge-duplicates,return=minimal',
-  'Offline POST must use idempotent merge-duplicates semantics');
+assert.ok(successfulFlush.requests[writeIndex].url.endsWith('/rest/v1/rpc/r18_apply_attendance_batch'),
+  'Offline attendance writes must use the atomic revision-checked RPC');
+const rpcBody = JSON.parse(successfulFlush.requests[writeIndex].body);
+assert.equal(rpcBody.p_tenant_id, tenantIdForTest, 'RPC must be scoped to the active tenant');
+assert.equal(rpcBody.p_rows[0].expected_revision, 1, 'RPC must include the base revision captured by the offline device');
+assert.deepEqual(rpcBody.p_deletes, [], 'Row-only queue flush must not invent delete operations');
 
 
 const staleServerRow = { ...baseAttendanceRow, status: 'unexcused' };
@@ -252,17 +292,21 @@ assert.equal(concurrentFlush.cache.attendance[0].status, 'late',
   assert.ok(saveAt >= 0 && saveEnd > saveAt, 'Online attendance save function must exist');
   const saveSource = html.slice(saveAt, saveEnd);
   for (const token of [
-    'attendanceAwaitWithTimeout(schoolRestHeaders(',
-    'attendanceFetchWithTimeout(base+',
-    'attendanceAwaitWithTimeout(response.text()',
-    'attendanceAwaitWithTimeout(sb.from(\'sa_attendance\')',
+    "sb.rpc('r18_apply_attendance_batch'",
+    'attendanceAwaitWithTimeout(',
+    'r18HydrateAttendanceRevisions(rows,classId,date,tenantId)',
     'finally{window.__dastyarSavingAttendance=false;}'
   ]) assert.ok(saveSource.includes(token), 'Attendance save must bound and release: ' + token);
-  assert.ok(saveSource.includes('if(!response.ok)throw new Error'), 'HTTP write errors must still be surfaced');
-  assert.ok(saveSource.includes('if(!attendanceQueuedAfterNetworkFailure&&!attendanceRowsConfirmed(saved))'), 'No success may be shown before server confirmation');
-  assert.ok(saveSource.includes('if(!attendanceQueuedAfterNetworkFailure)rows.forEach(function(r){removePendingAttendanceRows'), 'Failed online writes must not be removed from the retry queue');
-  assert.ok(saveSource.includes("sb.from('sa_attendance').upsert(rows,{onConflict:'tenant_id,id'})"), 'Online save must first use the authenticated Supabase SDK upsert path');
-  assert.ok(saveSource.includes('attendanceQueuedAfterNetworkFailure=true'), 'A failed online transport must retain intended rows in the retry queue');
-  assert.ok(saveSource.includes('localStorage.setItem(queueKey,JSON.stringify(pendingQueue))'), 'A failed online write must persist pending attendance locally');
-  assert.ok(saveSource.includes('if(!attendanceQueuedAfterNetworkFailure&&!attendanceRowsConfirmed(saved))'), 'Locally queued rows must never be reported as server-confirmed');
+  assert.ok(saveSource.includes('if(rpcResult&&rpcResult.error)throw rpcResult.error'),
+    'RPC errors must be surfaced rather than bypassed with a direct upsert');
+  assert.ok(saveSource.includes('if(!attendanceQueuedAfterNetworkFailure&&!attendanceRowsConfirmed(saved))'),
+    'No success may be shown before the RPC returns the confirmed server rows');
+  assert.ok(saveSource.includes('attendanceQueuedAfterNetworkFailure=true'),
+    'A failed online transport must retain intended rows in the retry queue');
+  assert.ok(saveSource.includes('localStorage.setItem(queueKey,JSON.stringify(pendingQueue))'),
+    'A failed online write must persist pending attendance locally');
+  assert.doesNotMatch(saveSource, /\.from\(['"]sa_attendance['"]\)\.upsert\(/,
+    'Online save must never fall back to an unguarded upsert');
+  assert.ok(saveSource.includes('r18QueueAttendanceConflictIntent(classId,date,rows)'),
+    'A conflict must preserve the intended local status for explicit resolution');
 }
