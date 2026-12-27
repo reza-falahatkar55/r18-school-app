@@ -206,9 +206,10 @@
       merged.deleteStudentIds=Array.isArray(merged.deleteStudentIds)?merged.deleteStudentIds.map(String):[];
       merged.deleteExpected=Array.isArray(merged.deleteExpected)?merged.deleteExpected:[];
       merged.conflictDetails=details;
-      var priorConflict=!!(old&&old.conflict),incomingConflict=!!candidate.conflict;
+      var incomingConflict=!!candidate.conflict;
       var conflictFlagChanged=!!(old&&old.conflict)!==incomingConflict;
-      merged.conflict=details.length>0||(!resolved[Object.keys(resolved)[0]]&&!!(existing&&existing.conflict))||
+      var resolvedAny=Object.keys(resolved).length>0;
+      merged.conflict=details.length>0||!!(existing&&existing.conflict&&!resolvedAny)||
         (!old&&incomingConflict)||(conflictFlagChanged&&incomingConflict);
       if(!merged.conflict)delete merged.conflictDetails;
       if(candidate.deleteAll!==undefined&&(!old||!!candidate.deleteAll!==!!old.deleteAll))merged.deleteAll=!!candidate.deleteAll;
