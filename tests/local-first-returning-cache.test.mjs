@@ -35,17 +35,18 @@ test('returning login with a valid local snapshot and cursor uses Delta, not a f
 });
 
 test('first baseline hydrates every scoped table once and persists it before it is marked hydrated', () => {
-  assert.match(html, /var R18_TABLE_SCOPED_NAMES=\['sa_scores','sa_competencies','sa_finance','sa_student_guidance'\]/);
-  const helperStart = html.indexOf('async function hydrateR18InitialTables(context){');
+  assert.match(html, /var R18_TABLE_SCOPED_NAMES=\['sa_scores','sa_competencies','sa_finance','sa_student_guidance','sa_achievements','sa_weekly_schedules','sa_homework_tasks','sa_homework_feedback','sa_class_homework','sa_class_homework_feedback','sa_messages','sa_teacher_parent_link_permission'\]/);
+  const helperStart = html.indexOf('async function hydrateR18InitialTables(context,allowDuringBaseline){');
   const helperEnd = html.indexOf('window.__r18HydrateInitialTables=hydrateR18InitialTables;', helperStart);
   assert.ok(helperStart >= 0 && helperEnd > helperStart);
   const helper = html.slice(helperStart, helperEnd);
-  assert.match(helper, /for\(var i=0;i<R18_TABLE_SCOPED_NAMES\.length;i\+\+\)/);
-  assert.match(helper, /await ensureR18TableHydrated\(R18_TABLE_SCOPED_NAMES\[i\]\)/);
+  assert.match(helper, /var roleTables=r18TablesForCurrentRole\(\)/);
+  assert.match(helper, /for\(var i=0;i<roleTables\.length;i\+\+\)/);
+  assert.match(helper, /await ensureR18TableHydrated\(roleTables\[i\],!!allowDuringBaseline\)/);
   assert.match(helper, /isCurrentR18SyncContext\(context\)/);
-  assert.match(html, /window\.__dastyarDeltaBaselinePending=false;\s*try\{await hydrateR18InitialTables\(captureR18SyncContext\(\)\);\}/);
-  const hydrateStart = html.indexOf('async function ensureR18TableHydrated(table){');
-  const hydrateEnd = html.indexOf('async function hydrateR18InitialTables(context){', hydrateStart);
+  assert.match(html, /try\{await hydrateR18InitialTables\(captureR18SyncContext\(\),true\);\}[\s\S]{0,300}window\.__dastyarDeltaBaselinePending=false;/);
+  const hydrateStart = html.indexOf('async function ensureR18TableHydrated(table,allowDuringBaseline){');
+  const hydrateEnd = html.indexOf('async function hydrateR18InitialTables(context,allowDuringBaseline){', hydrateStart);
   const hydrate = html.slice(hydrateStart, hydrateEnd);
   assert.match(hydrate, /await persistR18SnapshotBeforeCursor\(cache/);
   assert.match(hydrate, /state\.hydrated\.push\(table\)/);
