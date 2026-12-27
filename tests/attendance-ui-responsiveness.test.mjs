@@ -35,8 +35,12 @@ test('manager attendance refresh never waits for global Delta before the scoped 
   const loadEnd = html.indexOf('function setAtt(', loadStart);
   const load = html.slice(loadStart, loadEnd);
   assert.match(load, /loadUserRole==='teacher'/);
-  assert.match(load, /refreshManagerAttendanceFromServer\(date,classId,true,true\)/);
-  assert.match(load, /Promise\.resolve\(teacherRefresh\)/);
+  assert.match(load, /r18EnsureTeacherClassHydrated\(classId\)/);
+  assert.match(load, /Promise\.resolve\(teacherClassSync\)/);
+  const teacherStart = load.indexOf("if(!skipServerReload&&loadUserRole==='teacher'");
+  const teacherEnd = load.indexOf("if(!skipServerReload){", teacherStart);
+  assert.ok(teacherStart >= 0 && teacherEnd > teacherStart);
+  assert.doesNotMatch(load.slice(teacherStart, teacherEnd), /refreshManagerAttendanceFromServer/);
 });
 
 test('one attendance status tap replaces only the selected student row', () => {
