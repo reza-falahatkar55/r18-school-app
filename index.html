@@ -4124,7 +4124,7 @@ async function flushPendingAttendanceToServer(){
         var deletedIds=new Set(pendingItem.deleteStudentIds.map(String));
         cache.attendance=cache.attendance.filter(function(r){return !r||String(r.class_id)!==String(pendingItem.class_id)||String(r.date)!==String(pendingItem.date)||!deletedIds.has(String(r.student_id));});
       }
-      (pendingItem.rows||[]).forEach(function(localRow){
+      if(pendingItem.conflict!==true)(pendingItem.rows||[]).forEach(function(localRow){
         if(!localRow||localRow.id==null)return;
         var local=Object.assign({},localRow,{_offline:true});
         var ix=cache.attendance.findIndex(function(old){return old&&String(old.id)===String(local.id);});
@@ -9068,7 +9068,7 @@ function r18MergeAttendanceConflictRows(conflicts){
 }
 function r18AttendanceConflictMessage(conflicts){
  const count=Array.isArray(conflicts)?conflicts.length:0;
- return 'تعارض همگام‌سازی: '+count+' ثبت در دستگاه دیگری تغییر کرده یا حذف شده است. نسخه سرور روی این دستگاه به‌روز شد؛ وضعیت انتخابی شما هنوز ارسال نشده. پس از بررسی، برای اعمال انتخاب خود دوباره «ذخیره» را بزنید.';
+ return 'تعارض همگام‌سازی: '+count+' ثبت در دستگاه دیگری تغییر کرده یا حذف شده است. انتخاب محلی شما در صف محفوظ است و نسخه سرور نمایش داده می‌شود. برای اعمال انتخاب محلی، وضعیت را دوباره انتخاب و «ذخیره» را بزنید.';
 }
 function r18MarkAttendanceQueueConflict(classId,date,conflicts){
  try{
@@ -9078,9 +9078,10 @@ function r18MarkAttendanceQueueConflict(classId,date,conflicts){
      if(!item||String(item.class_id)!==String(classId)||String(item.date)!==String(date))return item;
      return Object.assign({},item,{conflict:true,conflictAt:Date.now(),conflictDetails:(Array.isArray(conflicts)?conflicts:[]).map(function(conflict){
        var current=conflict&&conflict.current;
+       var localRow=(item.rows||[]).find(function(row){return row&&String(row.student_id)===String(conflict&&conflict.student_id);});
        return {id:conflict&&conflict.id,student_id:conflict&&conflict.student_id,operation:conflict&&conflict.operation,
          expected_revision:conflict&&conflict.expected_revision,current_revision:current&&current.revision,
-         current_status:current&&current.status};
+         current_status:current&&current.status,local_status:localRow&&localRow.status};
      })});
    });
    localStorage.setItem(key,JSON.stringify(queue));
