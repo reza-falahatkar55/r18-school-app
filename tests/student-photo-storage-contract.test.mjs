@@ -14,7 +14,7 @@ test('student photo endpoint validates the existing short-lived tenant token', (
 
 test('photo paths are server-derived from tenant, class and student IDs', () => {
   assert.match(edge, /expectedPath\(token\.tenant_id, String\(student\.class_id\), String\(student\.id\)\)/);
-  assert.match(edge, /photo_path === expectedPath/);
+  assert.match(edge, /validPhotoPath\(token, row\)/);\n  assert.match(edge, /crypto\.randomUUID\(\)/);\n  assert.match(edge, /versionedPrefix/);
   assert.doesNotMatch(edge, /body\.photo_path|form\.get\("photo_path"\)/);
 });
 
@@ -25,7 +25,7 @@ test('photo uploads are private JPEG files with a strict size cap', () => {
   assert.match(migration, /VALUES \('student-photos', 'student-photos', false, 262144/);
 });
 
-test('photo endpoint never returns a public storage URL', () => {
+test('photo token last-used writes are throttled to five-minute intervals', () => {\n  assert.match(edge, /Date\.now\(\) - lastUsed >= 5 \* 60 \* 1000/);\n});\n\ntest('photo endpoint never returns a public storage URL', () => {
   assert.match(edge, /createSignedUrls\(/);
   assert.match(edge, /createSignedUrl\(/);
   assert.doesNotMatch(edge, /getPublicUrl\(/);
