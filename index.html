@@ -3987,7 +3987,9 @@ function removePendingAttendanceRows(classId,date,studentId,cancelDelete){
       var deleted=(item.deleteStudentIds||[]).map(String);
       if(cancelDelete)deleted=deleted.filter(function(id){return id!==sid;});
       var deleteExpected=Array.isArray(item.deleteExpected)?item.deleteExpected.filter(function(row){return !cancelDelete||String(row&&row.student_id)!==sid;}):[];
-      return Object.assign({},item,{rows:rows,deleteStudentIds:deleted,deleteExpected:deleteExpected,savedAt:Date.now()});
+      var updated=Object.assign({},item,{rows:rows,deleteStudentIds:deleted,deleteExpected:deleteExpected,savedAt:Date.now()});
+      if(cancelDelete){updated.conflict=false;delete updated.conflictDetails;}
+      return updated;
     }).filter(function(item){return item&&((Array.isArray(item.rows)&&item.rows.length)||(Array.isArray(item.deleteStudentIds)&&item.deleteStudentIds.length)||item.deleteAll);});
     localStorage.setItem('dastyar_pending_attendance_v1',JSON.stringify(q));
   }catch(e){console.warn('پاک‌سازی صف محلی حضور و غیاب ناموفق بود',e);}
@@ -9054,6 +9056,22 @@ function r18AttendanceConflictMessage(conflicts){
  const count=Array.isArray(conflicts)?conflicts.length:0;
  return 'تعارض همگام‌سازی: '+count+' ثبت در دستگاه دیگری تغییر کرده یا حذف شده است. نسخه سرور روی این دستگاه به‌روز شد؛ وضعیت انتخابی شما هنوز ارسال نشده. پس از بررسی، برای اعمال انتخاب خود دوباره «ذخیره» را بزنید.';
 }
+function r18MarkAttendanceQueueConflict(classId,date,conflicts){
+ try{
+   var key='dastyar_pending_attendance_v1',queue=JSON.parse(localStorage.getItem(key)||'[]')||[];
+   if(!Array.isArray(queue))queue=[];
+   queue=queue.map(function(item){
+     if(!item||String(item.class_id)!==String(classId)||String(item.date)!==String(date))return item;
+     return Object.assign({},item,{conflict:true,conflictAt:Date.now(),conflictDetails:(Array.isArray(conflicts)?conflicts:[]).map(function(conflict){
+       var current=conflict&&conflict.current;
+       return {id:conflict&&conflict.id,student_id:conflict&&conflict.student_id,operation:conflict&&conflict.operation,
+         expected_revision:conflict&&conflict.expected_revision,current_revision:current&&current.revision,
+         current_status:current&&current.status};
+     })});
+   });
+   localStorage.setItem(key,JSON.stringify(queue));
+ }catch(error){console.warn('ثبت وضعیت تعارض صف حضور و غیاب ناموفق بود؛ صف اصلی حفظ شد.',error);}
+}
 async function saveAttendance(){
   if(window.__dastyarSavingAttendance){toast('ذخیره حضور و غیاب در حال انجام است؛ کمی صبر کنید');return;}
   window.__dastyarSavingAttendance=true;
@@ -9186,8 +9204,9 @@ async function saveAttendance(){
         var submittedIds=new Set(rows.map(function(r){return String(r.student_id);}));
         var mergedRows=(previousQueueItem&&Array.isArray(previousQueueItem.rows)?previousQueueItem.rows:[]).filter(function(r){return !submittedIds.has(String(r&&r.student_id));}).concat(rows);
         var mergedDeletes=(previousQueueItem&&Array.isArray(previousQueueItem.deleteStudentIds)?previousQueueItem.deleteStudentIds:[]).map(String).filter(function(id){return !submittedIds.has(id);}).concat(deleteStudentIds);
+        var mergedDeleteExpected=(previousQueueItem&&Array.isArray(previousQueueItem.deleteExpected)?previousQueueItem.deleteExpected:[]).filter(function(item){return item&&!submittedIds.has(String(item.student_id));});
         q=q.filter(function(x){return !(x&&String(x.class_id)===classId&&String(x.date)===date);});
-        var nextQueueItem={class_id:classId,date:date,rows:mergedRows,deleteStudentIds:Array.from(new Set(mergedDeletes)),savedAt:Date.now()};
+        var nextQueueItem={class_id:classId,date:date,rows:mergedRows,deleteStudentIds:Array.from(new Set(mergedDeletes)),deleteExpected:mergedDeleteExpected,savedAt:Date.now(),conflict:false};
         if(previousQueueItem&&previousQueueItem.deleteAll)nextQueueItem.deleteAll=true;
         q.push(nextQueueItem);
         localStorage.setItem(qKey,JSON.stringify(q));
