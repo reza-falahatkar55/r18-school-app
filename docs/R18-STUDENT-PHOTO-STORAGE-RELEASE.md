@@ -11,12 +11,12 @@
 ## Prepared in this branch
 
 - supabase/functions/student-photos/index.ts validates the existing 12-hour token, enforces tenant and teacher class scope, stores JPEG files at a server-derived tenant/class/student path, and returns signed URLs only.
-- supabase/migrations/20261228100000_r18_student_photo_storage_bucket.sql creates the private JPEG bucket only if absent and refuses to proceed unless all four existing storage policies are present.
+- supabase/migrations/20261227170000_r18_student_photo_storage_bucket.sql creates the private JPEG bucket only if absent and refuses to proceed unless all four existing storage policies are present.
 - tests/student-photo-storage-contract.test.mjs checks token validation, tenant/class path derivation, private signed URLs, and upload limits.
 
 ## Release gate
 
-This branch intentionally does not deploy the Edge Function or run the bucket migration against the connected project. Those are live backend changes. Deploy the migration first, then deploy the Edge Function, then verify upload/list/delete using one teacher in an assigned class, one teacher outside that class, and two separate tenants. Keep existing local photo data untouched until server round-trip and local-cache read-back pass.
+This branch intentionally does not deploy the Edge Function or run the bucket migration against the connected project. Those are live backend changes. Apply the migration first, then deploy the Edge Function with verify_jwt=false (the endpoint validates its own 12-hour photo token), then verify upload/list/delete using one teacher in an assigned class, one teacher outside that class, and two separate tenants. Keep existing local photo data untouched until server round-trip and local-cache read-back pass.
 
 ## Still requiring physical-device acceptance
 
