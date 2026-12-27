@@ -4013,15 +4013,15 @@ async function reloadAll(){
     ]);
   }else{
     [u,c,s,a,sc,co,ac,ev,di,fi,sg]=await Promise.all([
-      sb.from('sa_users').select('tenant_id,id,username,full_name,role,class_ids'),
-      sb.from('sa_classes').select('*').order('grade'),
-      sb.from('sa_students').select('*'),
+      window.__r18FetchAllTableRows('sa_users','tenant_id,id,username,full_name,role,class_ids',null,null,fullReloadContextIsCurrent),
+      window.__r18FetchAllTableRows('sa_classes','*',null,null,fullReloadContextIsCurrent,'grade',false),
+      window.__r18FetchAllTableRows('sa_students','*',null,null,fullReloadContextIsCurrent,'last_name',false),
       fetchAllAttendanceRows(),
       Promise.resolve({data:null,error:null,deferred:true}),
       Promise.resolve({data:null,error:null,deferred:true}),
-      sb.from('sa_activities').select('*').order('created_at',{ascending:false}),
-      sb.from('sa_evaluations').select('*').order('created_at',{ascending:false}),
-      sb.from('sa_discipline').select('*').order('created_at',{ascending:false}),
+      window.__r18FetchAllTableRows('sa_activities','*',null,null,fullReloadContextIsCurrent,'created_at',true),
+      window.__r18FetchAllTableRows('sa_evaluations','*',null,null,fullReloadContextIsCurrent,'created_at',true),
+      window.__r18FetchAllTableRows('sa_discipline','*',null,null,fullReloadContextIsCurrent,'created_at',true),
       Promise.resolve({data:null,error:null,deferred:true}),
       Promise.resolve({data:null,error:null,deferred:true})
     ]);
