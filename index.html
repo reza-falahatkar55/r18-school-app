@@ -5464,6 +5464,10 @@ async function refreshDastyarActiveSection(force,requestedTables){
  // هنگام اسکرول، به‌روزرسانی زنده را اجرا نکن تا DOM وسط حرکت صفحه بازچینی نشود.
  if(window.__dastyarLastScrollAt && Date.now()-window.__dastyarLastScrollAt<850)return false;
  if(__dastyarLiveSyncBusy||!user||!sb||!navigator.onLine||window.isOffline||document.visibilityState!=='visible')return false;
+ if((user.role==='admin'||user.role==='manager')&&window.__dastyarDeltaSyncReady&&typeof window.__dastyarDeltaSyncNow==='function'){
+  try{return await window.__dastyarDeltaSyncNow();}
+  catch(e){console.warn('Delta فعال نشد؛ برای جلوگیری از بازخوانی کامل جدول‌ها، cache محلی حفظ شد.',e);return false;}
+ }
  if(!force&&!Array.isArray(requestedTables)&&__dastyarRealtimeSubscribed&&window.__dastyarDeltaSyncReady&&!(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen())){queueDastyarMinimalRealtimeSync();return true;}
  if(!force&&Date.now()-__dastyarLiveSyncAt<5500)return false;
  var page=document.querySelector('.page.on');if(!page)return false;var refreshTenantId=String(currentSchoolTenantId()||'');var refreshAuthGeneration=Number(window.__r18AuthContextGeneration||0);var refreshUser=user;var refreshContextIsCurrent=function(){return String(currentSchoolTenantId()||'')===refreshTenantId&&Number(window.__r18AuthContextGeneration||0)===refreshAuthGeneration&&user===refreshUser;};var pageId=String(page.id||'').replace(/^page-/,'');var tables=[];
@@ -5516,9 +5520,11 @@ async function refreshDastyarActiveSection(force,requestedTables){
 }
 async function reloadDastyarTables(tables){
  if(!Array.isArray(tables)||!tables.length)return await reloadAll();
- if(user&&user.role!=='teacher'&&window.__dastyarDeltaBaselineTablesSuccess&&navigator.onLine&&!window.isOffline&&document.visibilityState==='visible'){
-  try{if(await refreshDastyarActiveSection(true,tables))return true;}catch(e){console.warn('تازه‌سازی محدود داده‌ها ناموفق بود؛ بارگذاری کامل انجام می‌شود.',e);}
+ if(user&&(user.role==='admin'||user.role==='manager')&&window.__dastyarDeltaSyncReady&&typeof window.__dastyarDeltaSyncNow==='function'){
+  try{return await window.__dastyarDeltaSyncNow();}
+  catch(e){console.warn('به‌روزرسانی تغییرات ثبت‌شده ناموفق بود؛ نسخه محلی حفظ شد و از بازخوانی کامل جدول‌ها خودداری شد.',e);return false;}
  }
+ // Teacher reloadAll is the per-class Local-First path; it never falls back to a school-wide table read.
  return await reloadAll();
 }
 function startDastyarLiveSync(){if(user&&user.role==='teacher')return;if(__dastyarLiveSyncTimer)return;__dastyarLiveSyncTimer=setInterval(refreshDastyarActiveSection,300000);document.addEventListener('visibilitychange',function(){if(!document.hidden)refreshDastyarActiveSection();});window.addEventListener('focus',refreshDastyarActiveSection);}
