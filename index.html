@@ -21837,6 +21837,7 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
   var returningContext=captureR18SyncContext();
   try{var returningTablesReady=await hydrateR18InitialTables(returningContext);if(returningTablesReady!==true)throw new Error('همه جدول‌های لازم هنوز در حافظه محلی تأیید نشده‌اند');}
   catch(hydrationError){console.warn('تکمیل جدول‌های لازم ناموفق بود؛ ورود تا تکمیل baseline متوقف شد.',hydrationError);return {ok:false,local:true,tableHydrationFailed:true};}
+  if(managerSyncActive&&typeof window.__r18RecordManagerSyncDiagnostic==='function')window.__r18RecordManagerSyncDiagnostic('manager_local_snapshot_verified',{verified:true,tableCount:R18_TABLE_SCOPED_NAMES.length});
   if(!isCurrentR18SyncContext(returningContext))return {ok:false,stale:true};
   var ok=await syncDelta();
   if(ok)return {ok:true,delta:true,local:true,snapshotVerified:!!(snapshotLoaded&&snapshotValid&&cursorScopeMatches()),tenantId:returningContext.tenantId,authGeneration:returningContext.generation,userId:returningContext.userId,role:returningContext.role,classIds:returningContext.classIds,syncedAt:window.__dastyarLastDeltaSyncAt||0};
@@ -21851,8 +21852,8 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
     try{
      var baseline=await originalReload.apply(window,arguments);
      if(managerSyncActive&&window.__dastyarDeltaBaselineTablesSuccess===true&&window.__dastyarAttendanceFetchWasRemote===true&&typeof window.__r18RecordManagerSyncDiagnostic==='function'){
-      window.__r18RecordManagerSyncDiagnostic('manager_baseline_server_reads',{tableRowCounts:{users:(cache.users||[]).length,classes:(cache.classes||[]).length,students:(cache.students||[]).length,attendance:(cache.attendance||[]).length,activities:(cache.activities||[]).length,evaluations:(cache.evaluations||[]).length,discipline:(cache.discipline||[]).length}});
-      window.__r18RecordManagerSyncDiagnostic('manager_snapshot_readback_verified',{verified:true});
+      window.__r18RecordManagerSyncDiagnostic('manager_core_baseline_server_reads',{tableRowCounts:{users:(cache.users||[]).length,classes:(cache.classes||[]).length,students:(cache.students||[]).length,attendance:(cache.attendance||[]).length,activities:(cache.activities||[]).length,evaluations:(cache.evaluations||[]).length,discipline:(cache.discipline||[]).length}});
+      window.__r18RecordManagerSyncDiagnostic('manager_core_snapshot_readback_verified',{verified:true});
      }
      if(window.__dastyarDeltaBaselineTablesSuccess===true&&window.__dastyarAttendanceFetchWasRemote===true){
       if(!setCursor(window.__r18InitialGlobalCursor())){
@@ -21863,11 +21864,12 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
     window.__dastyarDeltaBaselineTablesSuccess=false;
     throw new Error('ذخیره cursor اولیه در حافظه محلی تأیید نشد');
    }
-      if(managerSyncActive&&typeof window.__r18RecordManagerSyncDiagnostic==='function')window.__r18RecordManagerSyncDiagnostic('manager_cursor_committed',{cursorValid:true,cursor:cursorValue()});
+      if(managerSyncActive&&typeof window.__r18RecordManagerSyncDiagnostic==='function')window.__r18RecordManagerSyncDiagnostic('manager_global_cursor_initialized',{cursorValid:true,cursor:cursorValue()});
       if(typeof originalDocsRefresh==='function')await originalDocsRefresh();
       window.__dastyarDeltaBaselinePending=false;
       try{var initialTablesReady=await hydrateR18InitialTables(captureR18SyncContext());if(initialTablesReady!==true)throw new Error('baseline همه جدول‌های لازم تکمیل نشد');}
       catch(hydrationError){window.__dastyarDeltaBaselineTablesSuccess=false;throw hydrationError;}
+      r18RecordManagerCompleteBaseline();
       await syncDelta();
      }else if(window.__dastyarOpenDeltaCircuit)window.__dastyarOpenDeltaCircuit();
      return baseline;
@@ -21904,8 +21906,8 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
  try{full=await originalReload.apply(this,arguments);}
  finally{window.__dastyarDeltaBaselinePending=false;}
  if(managerSyncActive&&window.__dastyarDeltaBaselineTablesSuccess===true&&window.__dastyarAttendanceFetchWasRemote===true&&typeof window.__r18RecordManagerSyncDiagnostic==='function'){
-  window.__r18RecordManagerSyncDiagnostic('manager_baseline_server_reads',{tableRowCounts:{users:(cache.users||[]).length,classes:(cache.classes||[]).length,students:(cache.students||[]).length,attendance:(cache.attendance||[]).length,activities:(cache.activities||[]).length,evaluations:(cache.evaluations||[]).length,discipline:(cache.discipline||[]).length}});
-  window.__r18RecordManagerSyncDiagnostic('manager_snapshot_readback_verified',{verified:true});
+  window.__r18RecordManagerSyncDiagnostic('manager_core_baseline_server_reads',{tableRowCounts:{users:(cache.users||[]).length,classes:(cache.classes||[]).length,students:(cache.students||[]).length,attendance:(cache.attendance||[]).length,activities:(cache.activities||[]).length,evaluations:(cache.evaluations||[]).length,discipline:(cache.discipline||[]).length}});
+  window.__r18RecordManagerSyncDiagnostic('manager_core_snapshot_readback_verified',{verified:true});
  }
  if(window.__dastyarDeltaBaselineTablesSuccess===true&&window.__dastyarAttendanceFetchWasRemote===true){
   if(!setCursor(window.__r18InitialGlobalCursor())){
@@ -21916,11 +21918,12 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
     window.__dastyarDeltaBaselineTablesSuccess=false;
     throw new Error('ذخیره cursor اولیه در حافظه محلی تأیید نشد');
    }
-  if(managerSyncActive&&typeof window.__r18RecordManagerSyncDiagnostic==='function')window.__r18RecordManagerSyncDiagnostic('manager_cursor_committed',{cursorValid:true,cursor:cursorValue()});
+  if(managerSyncActive&&typeof window.__r18RecordManagerSyncDiagnostic==='function')window.__r18RecordManagerSyncDiagnostic('manager_global_cursor_initialized',{cursorValid:true,cursor:cursorValue()});
   if(typeof originalDocsRefresh==='function')await originalDocsRefresh();
   window.__dastyarDeltaBaselinePending=false;
   try{var initialTablesReady=await hydrateR18InitialTables(captureR18SyncContext());if(initialTablesReady!==true)throw new Error('baseline همه جدول‌های لازم تکمیل نشد');}
   catch(hydrationError){window.__dastyarDeltaBaselineTablesSuccess=false;throw hydrationError;}
+  r18RecordManagerCompleteBaseline();
   await syncDelta();
  }else if(window.__dastyarOpenDeltaCircuit)window.__dastyarOpenDeltaCircuit();
  return full;
@@ -21946,6 +21949,25 @@ r18WrapLazyLoader('initMonthlyReportPage',['sa_scores','sa_competencies','sa_fin
 r18WrapLazyLoader('startGuidanceForRecord',['sa_student_guidance']);
 r18WrapLazyLoader('shareStudentRecord',['sa_student_guidance']);
 r18WrapLazyLoader('saveStudentGuidance',['sa_student_guidance']);
+
+
+function r18RecordManagerCompleteBaseline(){
+ if(!user||(user.role!=='admin'&&user.role!=='manager')||typeof window.__r18RecordManagerSyncDiagnostic!=='function')return false;
+ var counts={
+  users:(cache.users||[]).length,classes:(cache.classes||[]).length,students:(cache.students||[]).length,attendance:(cache.attendance||[]).length,
+  activities:(cache.activities||[]).length,evaluations:(cache.evaluations||[]).length,discipline:(cache.discipline||[]).length,documents:(cache.documents||[]).length,
+  scores:(cache.scores||[]).length,competencies:(cache.competencies||[]).length,finance:(cache.finance||[]).length,student_guidance:(cache.student_guidance||[]).length,
+  achievements:(cache.achievements||[]).length,weekly_schedules:(cache.weekly_schedules||[]).length,homework_tasks:(cache.homework_tasks||[]).length,
+  homework_feedback:(cache.homework_feedback||[]).length,class_homework:(cache.class_homework||[]).length,class_homework_feedback:(cache.class_homework_feedback||[]).length,
+  messages:(cache.messages||[]).length,teacher_parent_link_permission:(cache.teacher_parent_link_permission||[]).length,
+  parent_portal_packages:(cache.parent_portal_packages||[]).length,parent_contacts:(cache.parent_contacts||[]).length
+ };
+ var state=readR18TableSyncState();
+ window.__r18RecordManagerSyncDiagnostic('manager_baseline_server_reads',{tableRowCounts:counts,tableCount:R18_TABLE_SCOPED_NAMES.length});
+ window.__r18RecordManagerSyncDiagnostic('manager_snapshot_readback_verified',{verified:true,tenantScoped:true,tableCount:R18_TABLE_SCOPED_NAMES.length});
+ window.__r18RecordManagerSyncDiagnostic('manager_cursor_committed',{cursorValid:cursorScopeMatches(),cursor:cursorValue(),tableCursorCount:state&&state.cursors?Object.keys(state.cursors).length:0});
+ return true;
+}
 
 var originalLogin=window.doLogin;
 if(typeof originalLogin==='function')window.doLogin=async function(){
