@@ -21367,6 +21367,27 @@ window.__r18IsLocalFirstTableReady=function(table,classId){
  return Array.isArray(window.__dastyarLocalFirstTablesReady)&&window.__dastyarLocalFirstTablesReady.indexOf(String(table))>=0;
 };
 
+window.__r18UpsertLocalFirstRows=async function(table,rows,conflictKey){
+ var cfg=TABLES[String(table)],list=Array.isArray(rows)?rows:[];
+ if(!cfg||!window.__r18IsLocalFirstTableReady||!window.__r18IsLocalFirstTableReady(String(table)))return false;
+ var key=cfg.key,pk=String(conflictKey||cfg.pk||'id'),current=Array.isArray(cache[key])?cache[key]:[],next=current.slice();
+ list.forEach(function(row){
+  if(!row||row[pk]==null)return;
+  var id=String(row[pk]),at=next.findIndex(function(old){return old&&String(old[pk])===id;});
+  if(at>=0)next[at]=Object.assign({},next[at],row);else next.push(row);
+ });
+ cache[key]=next;
+ var context=captureR18SyncContext();
+ return await persistR18SnapshotBeforeCursor(cache,function(){return !!context&&isCurrentR18SyncContext(context);});
+};
+window.__r18ReplaceLocalFirstRows=async function(table,rows){
+ var cfg=TABLES[String(table)];
+ if(!cfg||!window.__r18IsLocalFirstTableReady||!window.__r18IsLocalFirstTableReady(String(table)))return false;
+ cache[cfg.key]=Array.isArray(rows)?rows.slice():[];
+ var context=captureR18SyncContext();
+ return await persistR18SnapshotBeforeCursor(cache,function(){return !!context&&isCurrentR18SyncContext(context);});
+};
+
 
 /* Teacher Local-First v2: one durable baseline and cursor per assigned class. */
 var R18_TEACHER_CLASS_STATE_KEY='dastyar_teacher_class_sync_state_v1';
