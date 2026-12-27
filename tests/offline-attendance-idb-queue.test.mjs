@@ -333,6 +333,12 @@ test('two isolated browser tabs sharing IndexedDB retain independent student wri
     tabA.window.DastyarAttendanceQueue.flushWrites(),
     tabB.window.DastyarAttendanceQueue.flushWrites()
   ]);
+  const mirroredQueue = JSON.parse(tabA.storage.getItem(key));
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(mirroredQueue[0].rows.map(row => [row.student_id, row.status]).sort())),
+    [['s0', 'present'], ['s1', 'present'], ['s2', 'late']],
+    'the synchronous compatibility journal must converge to the latest IndexedDB snapshot'
+  );
   const finalQueue = await tabA.window.DastyarAttendanceQueue.read();
   assert.deepEqual(
     JSON.parse(JSON.stringify(finalQueue[0].rows.map(row => [row.student_id, row.status]).sort())),
