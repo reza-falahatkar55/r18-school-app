@@ -21202,15 +21202,15 @@ async function syncR18TableScopedDelta(force){
  r18TableSyncPromisesByContext[context.key]=task;
  try{return await task}finally{if(r18TableSyncPromisesByContext[context.key]===task)delete r18TableSyncPromisesByContext[context.key]}
 }
-async function ensureR18TableHydrated(table){
+async function ensureR18TableHydrated(table,allowDuringBaseline){
  var context=captureR18SyncContext();if(!context)return false;
  var keyMap={sa_scores:'scores',sa_competencies:'competencies',sa_finance:'finance',sa_student_guidance:'student_guidance',sa_achievements:'achievements',sa_weekly_schedules:'weekly_schedules',sa_homework_tasks:'homework_tasks',sa_homework_feedback:'homework_feedback',sa_class_homework:'class_homework',sa_class_homework_feedback:'class_homework_feedback',sa_messages:'messages',sa_teacher_parent_link_permission:'teacher_parent_link_permission'};
  var key=keyMap[table];
  if(!key||r18TablesForCurrentRole().indexOf(table)<0)return false;
  if(!user||!sb||!navigator.onLine||window.isOffline)return false;
- for(var wait=0;window.__dastyarDeltaBaselinePending&&wait<120;wait++){await new Promise(function(resolve){setTimeout(resolve,50)});if(!isCurrentR18SyncContext(context))return false;}
+ for(var wait=0;window.__dastyarDeltaBaselinePending&&!allowDuringBaseline&&wait<120;wait++){await new Promise(function(resolve){setTimeout(resolve,50)});if(!isCurrentR18SyncContext(context))return false;}
  if(!isCurrentR18SyncContext(context))return false;
- if(window.__dastyarDeltaBaselinePending)throw new Error('بارگذاری اصلی مدرسه هنوز کامل نشده است؛ دریافت جدول به نوبت بعد موکول شد');
+ if(window.__dastyarDeltaBaselinePending&&!allowDuringBaseline)throw new Error('بارگذاری اصلی مدرسه هنوز کامل نشده است؛ دریافت جدول به نوبت بعد موکول شد');
  var state=await ensureR18TableWatermarks(context);
  if(!state||!isCurrentR18SyncContext(context))return false;
  if(state.hydrated.indexOf(table)>=0)return false;
@@ -21256,7 +21256,7 @@ async function ensureR18TableHydrated(table){
  if(!saveR18TableSyncState(state,context))throw new Error('نشانگر تکمیل baseline جدول در حافظه محلی ذخیره نشد');
  return true;
 }
-async function hydrateR18InitialTables(context){
+async function hydrateR18InitialTables(context,allowDuringBaseline){
  if(!context||!isCurrentR18SyncContext(context))return false;
  if(!navigator.onLine||window.isOffline)return false;
  // These four scoped tables are part of the device's first complete school snapshot.
@@ -21265,7 +21265,7 @@ async function hydrateR18InitialTables(context){
  var roleTables=r18TablesForCurrentRole();
  for(var i=0;i<roleTables.length;i++){
   if(!isCurrentR18SyncContext(context))return false;
-  await ensureR18TableHydrated(roleTables[i]);
+  await ensureR18TableHydrated(roleTables[i],!!allowDuringBaseline);
  }
  if(!isCurrentR18SyncContext(context))return false;
  window.__dastyarLocalFirstTablesReady=roleTables.slice();
@@ -21820,7 +21820,7 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
    }
       if(managerSyncActive&&typeof window.__r18RecordManagerSyncDiagnostic==='function')window.__r18RecordManagerSyncDiagnostic('manager_cursor_committed',{cursorValid:true,cursor:cursorValue()});
       if(typeof originalDocsRefresh==='function')await originalDocsRefresh();
-      try{await hydrateR18InitialTables(captureR18SyncContext());}
+      try{await hydrateR18InitialTables(captureR18SyncContext(),true);}
       catch(hydrationError){throw new Error('تکمیل baseline همه جدول‌های مدرسه ناموفق بود: '+String(hydrationError&&hydrationError.message||hydrationError));}
       window.__dastyarDeltaBaselinePending=false;
       await syncDelta();
