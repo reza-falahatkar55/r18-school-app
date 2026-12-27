@@ -3646,6 +3646,12 @@ function r18FilterTeacherCacheToAssignedClasses(){
     if(!Array.isArray(cache[key])||key==='users'||key==='classes'||key==='students')return;
     cache[key]=cache[key].filter(function(row){
       if(!row||typeof row!=='object')return false;
+      if(key==='messages'){
+        var username=String(activeUser.username||'');
+        var recipients=Array.isArray(row.recipient_usernames)?row.recipient_usernames.map(String):[];
+        var classes=Array.isArray(row.class_ids)?row.class_ids.map(String):[];
+        return String(row.from_user||'')===username||String(row.sender_username||'')===username||recipients.indexOf(username)>=0||(row.kind==='chat'&&classes.some(function(id){return allowed.has(id);}));
+      }
       if(row.class_id!=null&&!allowed.has(String(row.class_id).trim()))return false;
       if(row.student_id!=null&&!studentIds.has(String(row.student_id)))return false;
       if(['documents','attendance','activities','evaluations','discipline','finance','student_guidance','achievements','weekly_schedules','homework_tasks','homework_feedback','class_homework','class_homework_feedback'].indexOf(key)>=0&&row.class_id==null)return false;
@@ -12068,8 +12074,16 @@ function schoolMessagesCacheKey(){
   try{var saved=JSON.parse(localStorage.getItem(key)||'{}');if(saved&&Array.isArray(saved.rows)){cachedRows=saved.rows;cachedAt=Number(saved.at)||0;}}catch(e){}
   var now=Date.now(),force=!!forceMode,manual=forceMode==='manual',changeSeq=Number(window.__dastyarMessagesChangeSeq)||0;
   var dirty=window.__dastyarMessagesCacheDirty===true,retryAt=Number(window.__dastyarMessagesRetryAt)||0;
-  if((user.role==='admin'||user.role==='manager')&&window.__r18IsLocalFirstTableReady&&window.__r18IsLocalFirstTableReady('sa_messages')){
-   var localMessages=(Array.isArray(cache.messages)?cache.messages:[]).filter(function(row){return row&&row.kind==='chat';}).sort(function(a,b){return String(a.created_at||'').localeCompare(String(b.created_at||''));});
+  if((user.role==='admin'||user.role==='manager'||user.role==='teacher')&&window.__r18IsLocalFirstTableReady&&window.__r18IsLocalFirstTableReady('sa_messages')){
+   var teacherClasses=user.role==='teacher'&&typeof myClasses==='function'?new Set(myClasses().map(function(c){return String(c.id);})):null;
+   var username=String(user.username||'');
+   var localMessages=(Array.isArray(cache.messages)?cache.messages:[]).filter(function(row){
+    if(!row||row.kind!=='chat')return false;
+    if(user.role!=='teacher')return true;
+    var recipients=Array.isArray(row.recipient_usernames)?row.recipient_usernames.map(String):[];
+    var classes=Array.isArray(row.class_ids)?row.class_ids.map(String):[];
+    return String(row.from_user||'')===username||String(row.sender_username||'')===username||recipients.indexOf(username)>=0||classes.some(function(id){return teacherClasses&&teacherClasses.has(id);});
+   }).sort(function(a,b){return String(a.created_at||'').localeCompare(String(b.created_at||''));});
    try{await refreshSchoolAudioUrls(localMessages);}catch(e){}
    try{localStorage.setItem(key,JSON.stringify({at:Date.now(),rows:localMessages}));}catch(e){}
    renderSchoolMessages(localMessages,box);window.__dastyarMessagesCacheDirty=false;return;
