@@ -43,14 +43,15 @@ BEGIN
       WHERE btrim(value) <> '';
     END IF;
 
-    IF cardinality(v_usernames) > 0 OR NULLIF(p_row ->> 'from_user','') IS NOT NULL THEN
+    IF NULLIF(p_row ->> 'to_user','') IS NOT NULL THEN v_usernames:=array_append(v_usernames,p_row ->> 'to_user'); END IF;
+    IF cardinality(v_usernames) > 0 OR NULLIF(p_row ->> 'from_user','') IS NOT NULL OR NULLIF(p_row ->> 'sender_username','') IS NOT NULL THEN
       SELECT COALESCE(array_agg(DISTINCT class_id), ARRAY[]::text[])
         INTO v_class_ids
       FROM (
         SELECT unnest(u.class_ids) AS class_id
         FROM public.sa_users AS u
         WHERE u.tenant_id = p_tenant_id
-          AND (u.username = ANY(v_usernames) OR u.username = NULLIF(p_row ->> 'from_user',''))
+          AND (u.username = ANY(v_usernames) OR u.username = coalesce(NULLIF(p_row ->> 'from_user',''),NULLIF(p_row ->> 'sender_username','')))
         UNION
         SELECT value AS class_id
         FROM jsonb_array_elements_text(coalesce(p_row -> 'class_ids','[]'::jsonb)) AS x(value)
@@ -131,6 +132,7 @@ BEGIN
   WHERE m.tenant_id=v_tenant_id
     AND (
       m.from_user=v_username
+      OR m.to_user=v_username
       OR m.sender_username=v_username
       OR (jsonb_typeof(m.recipient_usernames)='array' AND m.recipient_usernames ? v_username)
       OR (
