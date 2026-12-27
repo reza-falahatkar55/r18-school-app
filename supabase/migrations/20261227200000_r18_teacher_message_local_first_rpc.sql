@@ -51,10 +51,11 @@ BEGIN
         FROM public.sa_users AS u
         WHERE u.tenant_id = p_tenant_id
           AND (u.username = ANY(v_usernames) OR u.username = NULLIF(p_row ->> 'from_user',''))
+        UNION
+        SELECT value AS class_id
+        FROM jsonb_array_elements_text(coalesce(p_row -> 'class_ids','[]'::jsonb)) AS x(value)
       ) AS scopes
-      WHERE class_id IS NOT NULL AND btrim(class_id) <> ''
-      UNION ALL
-      SELECT unnest(v_class_ids);
+      WHERE class_id IS NOT NULL AND btrim(class_id) <> '';
     END IF;
 
     IF COALESCE(p_row ->> 'kind','') = 'chat' AND cardinality(v_class_ids) = 0 THEN
