@@ -89,8 +89,8 @@ test('baseline and Delta diagnostics are recorded only after successful read/per
 
 test('report is local-only, excludes student identity/payload, and release metadata is synchronized', () => {
   assert.match(html, /release-version: 2026\.12\.27\.104\.46/);
-  assert.match(html, /release-build: 20261227-attendance-idb-queue-v1/);
-  assert.equal(version.version, '2026.12.27.104.46');
-  assert.equal(version.build, '20261227-attendance-idb-queue-v1');
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v130';/);
+  assert.match(html, /release-build: 20261227-attendance-optimistic-concurrency/);
+  assert.equal(version.version, '2026.12.27.104.47');
+  assert.equal(version.build, '20261227-attendance-optimistic-concurrency');
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v131';/);
 });
