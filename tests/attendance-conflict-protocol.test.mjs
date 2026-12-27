@@ -47,8 +47,8 @@ test('atomic RPC preflights every update and delete before applying any write', 
   const applyComment = atomicMigration.indexOf('-- Apply all rows only after the complete preflight has passed.');
   assert.ok(conflictGate > 0 && applyComment > conflictGate && firstWrite > applyComment,
     'conflicts must return before any batch write begins');
-  assert.match(atomicMigration, /target\.revision=v_row\.expected_revision/);
-  assert.match(atomicMigration, /target\.revision=v_delete\.expected_revision/);
+  assert.match(atomicMigration, /target\.revision\s*=\s*v_row\.expected_revision/);
+  assert.match(atomicMigration, /target\.revision\s*=\s*v_delete\.expected_revision/);
   assert.match(atomicMigration, /already_absent/);
   assert.doesNotMatch(atomicMigration, /SECURITY DEFINER|DROP TABLE|TRUNCATE/i);
 });
