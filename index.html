@@ -17002,13 +17002,17 @@ window.isSchoolAdminUser=function(){
 }
 var teacherParentLinkPermissionCache=null;
 var teacherParentPortalMethodsCache=['supabase'];
-function readTeacherParentPortalMethods(){
-  try{
-    var raw=JSON.parse(localStorage.getItem('dastyar_teacher_parent_methods_v1')||'null');
-    if(Array.isArray(raw))return raw.filter(function(x){return x==='supabase'||x==='file'||x==='storage';});
-  }catch(e){}
-  return ['supabase'];
+function teacherParentPermissionStorageKey(){return 'dastyar_teacher_parent_permission_v2:'+String(currentSchoolTenantId()||'')+':'+String(user&&(user.username||user.full_name)||'').toLowerCase();}
+function readTeacherParentPermissionLocal(){
+ try{var value=JSON.parse(localStorage.getItem(teacherParentPermissionStorageKey())||'null');if(value&&typeof value.enabled==='boolean')return value;}catch(e){}
+ return null;
 }
+function readTeacherParentPortalMethods(){
+ var saved=readTeacherParentPermissionLocal();
+ if(saved&&Array.isArray(saved.allowed_methods))return saved.allowed_methods.filter(function(x){return x==='supabase'||x==='file'||x==='storage';});
+ return ['supabase'];
+}
+
 function teacherParentPortalMethods(){
   return Array.isArray(teacherParentPortalMethodsCache)?teacherParentPortalMethodsCache.slice():readTeacherParentPortalMethods();
 }
@@ -17076,20 +17080,31 @@ window.applyParentLinkPermissionUI=function(){
   }
 }
 async function loadTeacherParentLinkAllowed(force){
-  try{
-    if(!user||!sb){teacherParentPortalMethodsCache=readTeacherParentPortalMethods();applyParentLinkPermissionUI();return teacherParentLinkPermissionCache===true;}
-    if(!force&&teacherParentLinkPermissionCache!==null){applyParentLinkPermissionUI();return teacherParentLinkPermissionCache;}
-    var cred=parentSessionCredentials();
-    var result=await sb.rpc('get_teacher_parent_link_permission',{p_username:cred.p_username,p_password:cred.p_password});
-    if(result&&result.error)throw result.error;
-    var data=result&&result.data||{};teacherParentLinkPermissionCache=data.enabled===true;
-    teacherParentPortalMethodsCache=Array.isArray(data.allowed_methods)?data.allowed_methods.filter(function(x){return x==='supabase'||x==='file'||x==='storage';}):['supabase'];
-    try{
-      localStorage.setItem('dastyar_teacher_parent_link_allowed_v1',teacherParentLinkPermissionCache?'1':'0');
-      localStorage.setItem('dastyar_teacher_parent_methods_v1',JSON.stringify(teacherParentPortalMethodsCache));
-    }catch(e){}
-    applyParentLinkPermissionUI();return teacherParentLinkPermissionCache;
-  }catch(e){console.warn('load teacher parent link permission',e);teacherParentPortalMethodsCache=readTeacherParentPortalMethods();applyParentLinkPermissionUI();return teacherParentLinkPermissionCache===true;}
+ var saved=readTeacherParentPermissionLocal();
+ if(!force&&teacherParentLinkPermissionCache!==null){applyParentLinkPermissionUI();return teacherParentLinkPermissionCache;}
+ if(!force&&saved){
+  teacherParentLinkPermissionCache=saved.enabled===true;
+  teacherParentPortalMethodsCache=readTeacherParentPortalMethods();
+  applyParentLinkPermissionUI();return teacherParentLinkPermissionCache;
+ }
+ try{
+  if(!user||!sb){teacherParentPortalMethodsCache=readTeacherParentPortalMethods();applyParentLinkPermissionUI();return saved?saved.enabled===true:teacherParentLinkPermissionCache===true;}
+  var cred=parentSessionCredentials();
+  var result=await sb.rpc('get_teacher_parent_link_permission',{p_username:cred.p_username,p_password:cred.p_password});
+  if(result&&result.error)throw result.error;
+  var data=result&&result.data||{};teacherParentLinkPermissionCache=data.enabled===true;
+  teacherParentPortalMethodsCache=Array.isArray(data.allowed_methods)?data.allowed_methods.filter(function(x){return x==='supabase'||x==='file'||x==='storage';}):['supabase'];
+  var record={enabled:teacherParentLinkPermissionCache,allowed_methods:teacherParentPortalMethodsCache,updatedAt:Date.now()};
+  try{localStorage.setItem(teacherParentPermissionStorageKey(),JSON.stringify(record));}catch(e){}
+  cache.teacher_parent_link_permission=[{id:'teacher',enabled:record.enabled,allowed_methods:record.allowed_methods}];
+  try{if(typeof persistLocalSchoolCache==='function')await persistLocalSchoolCache();}catch(e){}
+  applyParentLinkPermissionUI();return teacherParentLinkPermissionCache;
+ }catch(e){
+  console.warn('load teacher parent link permission',e);
+  if(saved){teacherParentLinkPermissionCache=saved.enabled===true;teacherParentPortalMethodsCache=readTeacherParentPortalMethods();}
+  else teacherParentPortalMethodsCache=readTeacherParentPortalMethods();
+  applyParentLinkPermissionUI();return teacherParentLinkPermissionCache===true;
+ }
 }
 
 // Refresh only while a teacher is viewing the link controls; no background polling elsewhere.
@@ -17103,7 +17118,7 @@ function refreshTeacherParentLinkPermissionIfVisible(){
   var page=document.getElementById('page-evaluation');
   if(document.hidden||!page||!page.classList.contains('on')||teacherParentLinkPermissionPollBusy)return;
   teacherParentLinkPermissionPollBusy=true;
-  loadTeacherParentLinkAllowed(true).then(function(){}).finally(function(){teacherParentLinkPermissionPollBusy=false;});
+  Promise.resolve(typeof window.__dastyarDeltaSyncNow==='function'?window.__dastyarDeltaSyncNow():false).catch(function(){}).finally(function(){teacherParentLinkPermissionPollBusy=false;});
 }
 window.startTeacherParentLinkPermissionPolling=function(){
   if(!user||user.role!=='teacher'||teacherParentLinkPermissionPollTimer)return;
@@ -18680,7 +18695,7 @@ window.addEventListener('focus',function(){setTimeout(function(){if(M()&&panelOp
 'use strict';
 var KEY='dastyar_achievements_cache_v1',PAGE='page-achievements',busy=false,rows=[];
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
-function storageKey(){return KEY+'_'+String(user&&(user.username||user.full_name)||'guest').toLowerCase().replace(/[^a-z0-9_-]/g,'_')}
+function storageKey(){return KEY+'_'+String(currentSchoolTenantId()||'')+'_'+String(user&&(user.username||user.full_name)||'guest').toLowerCase().replace(/[^a-z0-9_-]/g,'_')}
 function read(){try{var a=JSON.parse(localStorage.getItem(storageKey())||'[]');return Array.isArray(a)?a:[]}catch(e){return []}}
 function write(a,persist){
  rows=Array.isArray(a)?a:[];window.__dastyarAchievementsRows=rows;cache.achievements=rows.slice();
