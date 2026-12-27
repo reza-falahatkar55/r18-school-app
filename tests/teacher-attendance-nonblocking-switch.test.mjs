@@ -11,7 +11,7 @@ assert.ok(helperStart >= 0 && loadStart > helperStart && loadEnd > loadStart);
 const source = html.slice(helperStart, loadStart) + html.slice(loadStart, loadEnd) +
   '\nthis.runLoadAttendance=loadAttendance;';
 
-test('teacher class switch renders cached roster immediately without waiting for Supabase', async () => {
+test('teacher class switch renders cached roster immediately while class Delta is pending', async () => {
   let selectedClass = 'class-a';
   const pending = Object.create(null);
   const renders = [];
@@ -48,9 +48,7 @@ test('teacher class switch renders cached roster immediately without waiting for
     loadAttendanceUI() {
       renders.push({ classId: selectedClass, state: { ...context.attState } });
     },
-    refreshManagerAttendanceFromServer(date, classId, force, callerWillRender) {
-      assert.equal(force, true);
-      assert.equal(callerWillRender, true);
+    r18EnsureTeacherClassHydrated(classId) {
       return new Promise(resolve => { pending[classId] = resolve; });
     },
     console,
@@ -82,18 +80,19 @@ test('teacher class switch renders cached roster immediately without waiting for
   assert.equal(renders[2].classId, 'class-b');
 });
 
-test('teacher REST refresh has a bounded wait and cannot leave class loading pending forever', () => {
-  const start = html.indexOf('async function refreshManagerAttendanceFromServer(');
-  const end = html.indexOf('(function setupDashboardLiveRefresh()', start);
-  assert.ok(start >= 0 && end > start);
-  const refresh = html.slice(start, end);
-  assert.ok(refresh.includes('attendanceAwaitWithTimeout(query,15000'));
+test('teacher attendance performs class baseline/Delta in the background without a full attendance REST refresh', () => {
   const teacherLoad = html.slice(loadStart, loadEnd);
   assert.ok(teacherLoad.includes('renderAttendanceFromCache();'));
-  assert.ok(teacherLoad.includes('Promise.resolve(teacherRefresh)'));
+  assert.ok(teacherLoad.includes('Promise.resolve(teacherClassSync)'));
   const teacherStart = teacherLoad.indexOf("if(!skipServerReload&&loadUserRole==='teacher'");
   const teacherEnd = teacherLoad.indexOf("if(!skipServerReload){", teacherStart);
   const teacherPath = teacherLoad.slice(teacherStart, teacherEnd);
   assert.ok(teacherStart >= 0 && teacherEnd > teacherStart);
-  assert.doesNotMatch(teacherPath, /await|reloadDastyarTables/);
+  assert.match(teacherPath, /r18EnsureTeacherClassHydrated\(classId\)/);
+  assert.doesNotMatch(teacherPath, /refreshManagerAttendanceFromServer|await|reloadDastyarTables/);
+  const hydrateStart = html.indexOf('async function r18EnsureTeacherClassHydrated(classId)');
+  const hydrateEnd = html.indexOf('window.__r18EnsureLocalFirstTablesForClasses', hydrateStart);
+  const hydrate = html.slice(hydrateStart, hydrateEnd);
+  assert.match(hydrate, /r18TeacherClassBaseline\(classId,context\)/);
+  assert.match(hydrate, /r18SyncTeacherClassDelta\(classId\)/);
 });
