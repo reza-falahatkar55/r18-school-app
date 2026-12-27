@@ -9074,32 +9074,36 @@ async function saveAttendance(){
     if(navigator.onLine&&!window.isOffline){
       const base=String(SB_URL).replace(/\/$/,'')+'/rest/v1/sa_attendance';
       const headers=await attendanceAwaitWithTimeout(schoolRestHeaders({'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=representation'}),15000,'آماده‌سازی نشست ذخیره حضور و غیاب بیش از ۱۵ ثانیه طول کشید.');
+      var attendanceQueuedAfterNetworkFailure=false;
       if(rows.length){
-        var onlineWriteError=null;
-        // Use the authenticated SDK first, then the tenant-scoped REST path as a transport fallback.
-        // The stable tenant_id,id conflict key makes a retry safe if an earlier request completed late.
+        var onlineWriteError=null,rpcPayload=null;
         try{
-          var sdkWrite=await attendanceAwaitWithTimeout(
-            sb.from('sa_attendance').upsert(rows,{onConflict:'tenant_id,id'})
-              .select('tenant_id,id,student_id,class_id,date,status'),
-            20000,
-            'ارسال حضور و غیاب از مسیر امن Supabase بیش از ۲۰ ثانیه طول کشید.'
+          var rpcResult=await attendanceAwaitWithTimeout(
+            sb.rpc('r18_apply_attendance_batch',{p_tenant_id:tenantId,p_rows:rows,p_deletes:[]}),
+            25000,
+            'ارسال حضور و غیاب به سرور بیش از ۲۵ ثانیه طول کشید.'
           );
-          if(sdkWrite&&sdkWrite.error)throw new Error(sdkWrite.error.message||'ثبت از مسیر Supabase ناموفق بود.');
-          saved=sdkWrite&&Array.isArray(sdkWrite.data)?sdkWrite.data:[];
-        }catch(sdkError){
-          onlineWriteError=sdkError;
-          try{
-            const response=await attendanceFetchWithTimeout(base+'?on_conflict=tenant_id,id',{method:'POST',headers:headers,body:JSON.stringify(rows)},20000,'ارسال جایگزین حضور و غیاب به سرور بیش از ۲۰ ثانیه طول کشید.');
-            const raw=await attendanceAwaitWithTimeout(response.text(),10000,'دریافت پاسخ ذخیره حضور و غیاب از سرور بیش از ۱۰ ثانیه طول کشید.');let body=null;try{body=raw?JSON.parse(raw):null;}catch(e){}
-            if(!response.ok)throw new Error((body&&(body.message||body.details||body.hint))||raw||('HTTP '+response.status));
-            saved=Array.isArray(body)?body:[];
-            onlineWriteError=null;
-          }catch(restError){onlineWriteError=restError||sdkError;}
-        }
-        var attendanceQueuedAfterNetworkFailure=false;
+          if(rpcResult&&rpcResult.error)throw rpcResult.error;
+          rpcPayload=rpcResult&&rpcResult.data;
+          if(!rpcPayload||typeof rpcPayload!=='object')throw new Error('پاسخ پروتکل ثبت امن حضور و غیاب معتبر نیست.');
+          if(rpcPayload.ok!==true){
+            var conflicts=Array.isArray(rpcPayload.conflicts)?rpcPayload.conflicts:[];
+            r18MergeAttendanceConflictRows(conflicts);
+            toast(r18AttendanceConflictMessage(conflicts));
+            return;
+          }
+          saved=Array.isArray(rpcPayload.applied)?rpcPayload.applied:[];
+        }catch(rpcError){onlineWriteError=rpcError;}
         if(onlineWriteError){
-          // Preserve the edit locally; reconnect sync clears it only after server read-back.
+          var rpcStatus=Number(onlineWriteError.status||onlineWriteError.statusCode||0);
+          var rpcCode=String(onlineWriteError.code||'').toUpperCase();
+          var rpcMessage=String(onlineWriteError.message||onlineWriteError);
+          var retryable=rpcStatus===408||rpcStatus===425||rpcStatus===429||rpcStatus>=500||
+            ['FETCH_ERROR','ETIMEDOUT','ECONNRESET','ECONNREFUSED','UND_ERR_CONNECT_TIMEOUT'].includes(rpcCode)||
+            /failed to fetch|networkerror|network request failed|timed out|timeout|load failed|connection reset|aborted/i.test(rpcMessage);
+          if(!retryable)throw new Error('ذخیره امن حضور و غیاب رد شد؛ هیچ مسیر جایگزینِ بدون کنترل تعارض اجرا نشد: '+rpcMessage);
+          // Only a transport/server outage is queued. Authorization, schema and
+          // validation failures must remain visible and must never bypass the RPC.
           var queueKey='dastyar_pending_attendance_v1',pendingQueue=[];
           try{pendingQueue=JSON.parse(localStorage.getItem(queueKey)||'[]')||[];}catch(e){pendingQueue=[];}
           if(!Array.isArray(pendingQueue))pendingQueue=[];
@@ -9107,14 +9111,15 @@ async function saveAttendance(){
           var submittedIds=new Set(rows.map(function(row){return String(row.student_id);}));
           var mergedRows=(prior&&Array.isArray(prior.rows)?prior.rows:[]).filter(function(row){return !submittedIds.has(String(row&&row.student_id));}).concat(rows);
           var mergedDeletes=(prior&&Array.isArray(prior.deleteStudentIds)?prior.deleteStudentIds:[]).map(String).filter(function(id){return !submittedIds.has(id);});
+          var mergedDeleteExpected=(prior&&Array.isArray(prior.deleteExpected)?prior.deleteExpected:[]).filter(function(item){return item&&!submittedIds.has(String(item.student_id));});
           pendingQueue=pendingQueue.filter(function(item){return !(item&&String(item.class_id)===classId&&String(item.date)===date);});
-          var pendingItem={class_id:classId,date:date,rows:mergedRows,deleteStudentIds:mergedDeletes,savedAt:Date.now()};
+          var pendingItem={class_id:classId,date:date,rows:mergedRows,deleteStudentIds:mergedDeletes,deleteExpected:mergedDeleteExpected,savedAt:Date.now()};
           if(prior&&prior.deleteAll)pendingItem.deleteAll=true;
           pendingQueue.push(pendingItem);
           localStorage.setItem(queueKey,JSON.stringify(pendingQueue));
           saved=rows.map(function(row){return Object.assign({},row,{_offline:true,_savedAt:Date.now()});});
           attendanceQueuedAfterNetworkFailure=true;
-          console.warn('Online attendance write failed; safely queued for reconnect',onlineWriteError);
+          console.warn('Online attendance RPC unavailable; safely queued for reconnect',onlineWriteError);
         }
         function attendanceRowsConfirmed(list){
           if(!Array.isArray(list))return false;
@@ -9124,20 +9129,11 @@ async function saveAttendance(){
             return !!actual&&String(actual.tenant_id)===tenantId&&
               String(actual.student_id)===String(expected.student_id)&&
               String(actual.class_id)===classId&&String(actual.date)===date&&
-              String(actual.status)===String(expected.status);
+              String(actual.status)===String(expected.status)&&Number(actual.revision)>=1;
           });
         }
         if(!attendanceQueuedAfterNetworkFailure&&!attendanceRowsConfirmed(saved)){
-          // فقط در پاسخ ناقص، یک خواندن هدفمند برای تأیید ثبت واقعی انجام می‌شود.
-          var verifyResult=await attendanceAwaitWithTimeout(sb.from('sa_attendance')
-            .select('tenant_id,id,student_id,class_id,date,status')
-            .eq('tenant_id',tenantId).eq('class_id',classId).eq('date',date)
-            .in('student_id',rows.map(function(r){return String(r.student_id);})),15000,'تأیید ثبت حضور و غیاب از سرور بیش از ۱۵ ثانیه طول کشید.');
-          if(verifyResult&&verifyResult.error)throw new Error('ثبت ارسال شد اما تأیید سرور ناموفق بود: '+verifyResult.error.message);
-          saved=verifyResult&&Array.isArray(verifyResult.data)?verifyResult.data:[];
-        }
-        if(!attendanceQueuedAfterNetworkFailure&&!attendanceRowsConfirmed(saved)){
-          throw new Error('سرور ثبت همه وضعیت‌ها را تأیید نکرد؛ هیچ پیام موفقیتی نمایش داده نشد. پاسخ تأییدشده: '+saved.length+' از '+rows.length+' ردیف.');
+          throw new Error('پروتکل سرور همه وضعیت‌ها را تأیید نکرد؛ هیچ پیام موفقیتی نمایش داده نشد. پاسخ تأییدشده: '+saved.length+' از '+rows.length+' ردیف.');
         }
       }
       if(deleteStudentIds.length){
