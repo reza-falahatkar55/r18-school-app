@@ -12064,50 +12064,47 @@ function schoolMessagesCacheKey(){
   box.scrollTop=box.scrollHeight;
  }
  async function loadSchoolMessages(forceMode){
-  const box=document.getElementById('chat-list');if(!box||!user)return;
-  var key=schoolMessagesCacheKey(),cachedRows=[],cachedAt=0;
-  try{var saved=JSON.parse(localStorage.getItem(key)||'{}');if(saved&&Array.isArray(saved.rows)){cachedRows=saved.rows;cachedAt=Number(saved.at)||0;}}catch(e){}
-  var now=Date.now(),force=!!forceMode,manual=forceMode==='manual',changeSeq=Number(window.__dastyarMessagesChangeSeq)||0;
-  var dirty=window.__dastyarMessagesCacheDirty===true,retryAt=Number(window.__dastyarMessagesRetryAt)||0;
-  function showCached(){if(cachedAt||cachedRows.length)renderSchoolMessages(cachedRows,box);else box.textContent='پیام‌های قبلی در این دستگاه ذخیره نشده‌اند؛ پس از اتصال دوباره تلاش کنید.';}
-  if(!force&&!dirty&&cachedAt&&now-cachedAt<300000){showCached();return;}
-  if(!manual&&forceMode!=='mutation'&&retryAt>now){showCached();return;}
-  if(!sb||!navigator.onLine||window.isOffline||(!manual&&!forceMode&&window.__dastyarDeltaBaselinePending)||(!manual&&!forceMode&&window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen())){
-   showCached();return;
-  }
-  box.innerHTML='در حال دریافت پیام‌ها...';
-  try{
-   const {data,error}=await sb.from('sa_messages').select('id,kind,sender_name,sender_username,created_at,message_text,audio_url').eq('kind','chat').order('created_at',{ascending:true}).limit(200);
-   if(error)throw error;
-   var rows=Array.isArray(data)?data:[];
-   await refreshSchoolAudioUrls(rows);
-   try{localStorage.setItem(key,JSON.stringify({at:Date.now(),rows:rows}));}catch(e){}
-   window.__dastyarMessagesRetryAt=0;
-   if(Number(window.__dastyarMessagesChangeSeq||0)===changeSeq)window.__dastyarMessagesCacheDirty=false;
-   else window.__dastyarMessagesCacheDirty=true;
-   renderSchoolMessages(rows,box);
-  }catch(error){
-   window.__dastyarMessagesRetryAt=Date.now()+60000;
-   window.__dastyarMessagesCacheDirty=true;
-   if(cachedAt||cachedRows.length)showCached();
-   else box.textContent='خطا در دریافت پیام‌ها: '+(error&&error.message||error);
-  }
+ const box=document.getElementById('chat-list');if(!box||!user)return;
+ var key=schoolMessagesCacheKey(),cachedRows=[],cachedAt=0;
+ try{var saved=JSON.parse(localStorage.getItem(key)||'{}');if(saved&&Array.isArray(saved.rows)){cachedRows=saved.rows;cachedAt=Number(saved.at)||0;}}catch(e){}
+ var tableReady=typeof window.__r18IsTableHydrated==='function'&&window.__r18IsTableHydrated('sa_messages');
+ if(tableReady&&Array.isArray(cache.messages)){cachedRows=cache.messages.filter(function(row){return row&&String(row.kind||'chat')==='chat';});cachedAt=Date.now();try{localStorage.setItem(key,JSON.stringify({at:cachedAt,rows:cachedRows}));}catch(e){}}
+ var manual=forceMode==='manual';
+ function showCached(){if(cachedAt||cachedRows.length)renderSchoolMessages(cachedRows,box);else box.textContent='پیام‌های قبلی در این دستگاه ذخیره نشده‌اند؛ پس از اتصال دوباره تلاش کنید.';}
+ if(tableReady){
+  if(manual&&typeof window.__dastyarDeltaSyncNow==='function'&&navigator.onLine&&!window.isOffline){try{await window.__dastyarDeltaSyncNow();}catch(e){}cachedRows=(cache.messages||[]).filter(function(row){return row&&String(row.kind||'chat')==='chat';});}
+  showCached();return;
  }
+ if(forceMode==='event'||!sb||!navigator.onLine||window.isOffline||window.__dastyarDeltaBaselinePending||(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen())){showCached();return;}
+ box.textContent='در حال تکمیل حافظه محلی پیام‌ها...';
+ try{
+  const {data,error}=await sb.from('sa_messages').select('id,kind,sender_name,sender_username,created_at,message_text,audio_url').eq('kind','chat').order('created_at',{ascending:true}).limit(200);
+  if(error)throw error;
+  var rows=Array.isArray(data)?data:[];cache.messages=mergeById(cache.messages||[],rows);
+  try{if(typeof persistLocalSchoolCache==='function')await persistLocalSchoolCache();}catch(e){}
+  cachedRows=rows;cachedAt=Date.now();try{localStorage.setItem(key,JSON.stringify({at:cachedAt,rows:rows}));}catch(e){}
+  renderSchoolMessages(rows,box);
+ }catch(error){showCached();console.warn('school messages local-first fallback',error);}
+}
+
 async function deleteSchoolMessage(id){
  if(!user||!sb){toast('ابتدا وارد شوید');return;}
  if(!confirm('این پیام برای همیشه حذف شود؟'))return;
- let q=sb.from('sa_messages').delete().eq('id',id);
- if(user.role!=='admin')q=q.eq('sender_username',user.username);
- const {error}=await q;
- if(error){toast('حذف انجام نشد؛ مجوز حذف جدول پیام‌ها را بررسی کنید: '+error.message);return;}
+ let q=sb.from('sa_messages').delete().eq('id',id);if(user.role!=='admin')q=q.eq('sender_username',user.username);
+ const {error}=await q;if(error){toast('حذف انجام نشد؛ مجوز حذف جدول پیام‌ها را بررسی کنید: '+error.message);return;}
+ cache.messages=(cache.messages||[]).filter(function(row){return String(row.id)!==String(id);});
+ try{if(typeof persistLocalSchoolCache==='function')await persistLocalSchoolCache();}catch(e){}
  toast('پیام حذف شد');await loadSchoolMessages('mutation');
 }
 async function sendSchoolMessage(audioUrl=null){
- if(!user||!sb){toast('ابتدا وارد شوید');return;}const txt=document.getElementById('chat-text').value.trim();if(!txt&&!audioUrl){toast('متن یا پیام صوتی لازم است');return;}
- const row={id:uid(),sender_name:user.full_name||user.username,sender_username:user.username,sender_role:user.role,message_text:txt,audio_url:audioUrl};
+ if(!user||!sb){toast('ابتدا وارد شوید');return;}
+ const txt=document.getElementById('chat-text').value.trim();if(!txt&&!audioUrl){toast('متن یا پیام صوتی لازم است');return;}
+ const row={id:uid(),kind:'chat',sender_name:user.full_name||user.username,sender_username:user.username,sender_role:user.role,message_text:txt,audio_url:audioUrl,created_at:new Date().toISOString()};
  const {error}=await sb.from('sa_messages').insert(row);if(error){toast('خطا در ارسال پیام: '+error.message);return;}
+ cache.messages=mergeById(cache.messages||[],[row]);try{if(typeof persistLocalSchoolCache==='function')await persistLocalSchoolCache();}catch(e){}
  document.getElementById('chat-text').value='';toast('پیام ارسال شد');loadSchoolMessages('mutation');
 }
+
 async function startVoiceMessage(){
  if(!navigator.mediaDevices||!window.MediaRecorder){toast('ضبط صدا در این مرورگر پشتیبانی نمی‌شود');return;}
  try{const stream=await navigator.mediaDevices.getUserMedia({audio:true});voiceChunks=[];voiceRecorder=new MediaRecorder(stream);voiceRecorder.ondataavailable=e=>{if(e.data.size)voiceChunks.push(e.data)};voiceRecorder.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());const blob=new Blob(voiceChunks,{type:voiceRecorder.mimeType||'audio/webm'});const path=schoolTenantStoragePrefix()+'/shared/voice/'+uid()+'.webm';const up=await sb.storage.from('teacher-documents').upload(path,blob,{contentType:blob.type,upsert:false});if(up.error){toast('خطا در ذخیره صدا: '+up.error.message);return;}const url=await createSchoolStorageSignedUrl('teacher-documents',path,604800);await sendSchoolMessage(url);document.getElementById('voice-status').textContent='';};voiceRecorder.start();document.getElementById('voice-start').disabled=true;document.getElementById('voice-stop').disabled=false;document.getElementById('voice-status').textContent=' در حال ضبط...';}catch(e){toast('اجازه دسترسی به میکروفون داده نشد');}
@@ -13735,68 +13732,70 @@ let weeklyServerRecords=[],weeklyLoadPromise=null,weeklyLastLoadAt=0,weeklyLastS
 let weeklyLoadContextKey='',weeklyLoadGeneration=0,weeklyLastLoadContextKey='';
 function weeklyRecordKey(r){return String(r&&r.class_id||'')+'::'+String(r&&r.owner||'');}
 async function loadWeeklySchedules(force){
- if(!sb||!user||!navigator.onLine||window.isOffline||window.__dastyarDeltaBaselinePending||(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen()))return;
+ if(!user||window.__dastyarDeltaBaselinePending)return;
  const weeklyLoadTenantId=String(currentSchoolTenantId()||'');
  const weeklyLoadUserKey=String(user.username||user.id||'')+'|'+String(user.role||'');
  const classes=user.role==='admin'?(cache.classes||[]):myClasses();
- const classIds=classes.filter(c=>c&&c.id!=null).map(c=>String(c.id)).sort();
- if(!classIds.length)return;
+ const classIds=classes.filter(c=>c&&c.id!=null).map(c=>String(c.id)).sort();if(!classIds.length)return;
  const contextKey=weeklyLoadTenantId+'|'+weeklyLoadUserKey+'|'+classIds.join(',');
  if(weeklyLoadPromise&&weeklyLoadContextKey===contextKey)return weeklyLoadPromise;
  if(!force&&weeklyLastLoadContextKey===contextKey&&Date.now()-weeklyLastLoadAt<15000)return;
  if(weeklyLoadContextKey!==contextKey){weeklyLoadContextKey=contextKey;weeklyLoadGeneration++;}
  const requestGeneration=weeklyLoadGeneration;
- const requestIsCurrent=function(){
-  return requestGeneration===weeklyLoadGeneration&&
-   String(currentSchoolTenantId()||'')===weeklyLoadTenantId&&
-   String(user&&((user.username||user.id)||'')||'')+'|'+String(user&&user.role||'')===weeklyLoadUserKey;
- };
+ const requestIsCurrent=function(){return requestGeneration===weeklyLoadGeneration&&String(currentSchoolTenantId()||'')===weeklyLoadTenantId&&String(user&&((user.username||user.id)||'')||'')+'|'+String(user&&user.role||'')===weeklyLoadUserKey;};
  var requestPromise=(async function(){
   var weeklyRefreshConfirmed=true;
   try{
+   if(user.role==='teacher')await r18EnsureTeacherClassesHydrated(classIds);
+   if(!requestIsCurrent())return;
+   var localFirst=(user.role==='teacher')||(typeof window.__r18IsTableHydrated==='function'&&window.__r18IsTableHydrated('sa_weekly_schedules'));
+   if(localFirst){
+    var serverRows=(Array.isArray(cache.weekly_schedules)?cache.weekly_schedules:[]).filter(function(row){return row&&classIds.indexOf(String(row.class_id))>=0;});
+    const localRows=localRead(weeklyKey()),safeLocalRows=Array.isArray(localRows)?localRows:[];
+    const serverByKey=Object.create(null);serverRows.forEach(function(r){if(r&&r.class_id!=null)serverByKey[weeklyRecordKey(r)]=r;});
+    const pending=safeLocalRows.filter(function(r){if(!r||!classIds.includes(String(r.class_id)))return false;var server=serverByKey[weeklyRecordKey(r)];return !server||weeklyTimestamp(r)>weeklyTimestamp(server);});
+    if(pending.length&&sb&&navigator.onLine&&!window.isOffline){
+     const uploaded=await sb.from('sa_weekly_schedules').upsert(pending,{onConflict:'class_id,owner'}).select('*');
+     if(!requestIsCurrent())return;
+     if(!uploaded||uploaded.error){weeklyRefreshConfirmed=false;console.warn('انتقال برنامه محلی به سرور ناموفق بود؛ نسخه محلی حفظ شد',uploaded&&uploaded.error);}
+     else if(Array.isArray(uploaded.data)){
+      serverRows=mergeById(serverRows,uploaded.data);
+      cache.weekly_schedules=mergeById((cache.weekly_schedules||[]).filter(function(row){return !row||classIds.indexOf(String(row.class_id))<0;}),serverRows);
+      try{if(typeof persistLocalSchoolCache==='function')await persistLocalSchoolCache();}catch(e){}
+     }
+    }
+    if(!requestIsCurrent())return;
+    weeklyServerRecords=serverRows;const merged=weeklyMergeRecords(safeLocalRows,serverRows);
+    if(Array.isArray(localRows))localWrite(weeklyKey(),merged);else console.warn('داده محلی برنامه هفتگی قالب مورد انتظار ندارد؛ برای جلوگیری از بازنویسی حفظ شد');
+    weeklyLastLoadAt=Date.now();weeklyLastLoadContextKey=contextKey;
+    if(weeklyRefreshConfirmed){weeklyLastSuccessfulLoadAt=weeklyLastLoadAt;weeklyLastSuccessfulLoadTenantId=weeklyLoadTenantId;}
+    renderWeeklyEditor();if(user&&user.role==='teacher')renderTeacherTodaySchedule();return;
+   }
+   if(!sb||!navigator.onLine||window.isOffline||(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen()))return;
    const result=await sb.from('sa_weekly_schedules').select('*').in('class_id',classIds);
    if(!requestIsCurrent())return;
    if(!result||result.error||!Array.isArray(result.data)){console.warn('دریافت برنامه هفتگی ناموفق بود',result&&result.error);return;}
-   let serverRows=result.data.slice();
-   const localRows=localRead(weeklyKey());
-   const safeLocalRows=Array.isArray(localRows)?localRows:[];
-   const serverByKey=Object.create(null);
-   serverRows.forEach(function(r){if(r&&r.class_id!=null)serverByKey[weeklyRecordKey(r)]=r;});
-   const pending=safeLocalRows.filter(function(r){
-    if(!r||!classIds.includes(String(r.class_id)))return false;
-    var server=serverByKey[weeklyRecordKey(r)];
-    return !server||weeklyTimestamp(r)>weeklyTimestamp(server);
-   });
+   let serverRows=result.data.slice();const localRows=localRead(weeklyKey()),safeLocalRows=Array.isArray(localRows)?localRows:[];
+   const serverByKey=Object.create(null);serverRows.forEach(function(r){if(r&&r.class_id!=null)serverByKey[weeklyRecordKey(r)]=r;});
+   const pending=safeLocalRows.filter(function(r){if(!r||!classIds.includes(String(r.class_id)))return false;var server=serverByKey[weeklyRecordKey(r)];return !server||weeklyTimestamp(r)>weeklyTimestamp(server);});
    if(pending.length){
+    const uploaded=await sb.from('sa_weekly_schedules').upsert(pending,{onConflict:'class_id,owner'}).select('*');
     if(!requestIsCurrent())return;
-    const uploaded=await sb.from('sa_weekly_schedules').upsert(pending,{onConflict:'class_id,owner'});
-    if(!requestIsCurrent())return;
-    if(!uploaded||uploaded.error){
-      weeklyRefreshConfirmed=false;
-      console.warn('انتقال برنامه محلی به سرور ناموفق بود؛ نسخه محلی حفظ شد',uploaded&&uploaded.error);
-    }else{
-      const verified=await sb.from('sa_weekly_schedules').select('*').in('class_id',classIds);
-      if(!requestIsCurrent())return;
-      if(verified&&!verified.error&&Array.isArray(verified.data))serverRows=verified.data.slice();
-      else {weeklyRefreshConfirmed=false;serverRows=serverRows.concat(pending);}
-    }
+    if(!uploaded||uploaded.error){weeklyRefreshConfirmed=false;console.warn('انتقال برنامه محلی به سرور ناموفق بود؛ نسخه محلی حفظ شد',uploaded&&uploaded.error);}
+    else if(Array.isArray(uploaded.data))serverRows=mergeById(serverRows,uploaded.data);
    }
    if(!requestIsCurrent())return;
-   weeklyServerRecords=serverRows;
-   const merged=weeklyMergeRecords(safeLocalRows,serverRows);
-   if(Array.isArray(localRows))localWrite(weeklyKey(),merged);
-   else console.warn('داده محلی برنامه هفتگی قالب مورد انتظار ندارد؛ برای جلوگیری از بازنویسی حفظ شد');
-   weeklyLastLoadAt=Date.now();
-   weeklyLastLoadContextKey=contextKey;
+   weeklyServerRecords=serverRows;cache.weekly_schedules=mergeById(cache.weekly_schedules||[],serverRows);
+   const merged=weeklyMergeRecords(safeLocalRows,serverRows);if(Array.isArray(localRows))localWrite(weeklyKey(),merged);
+   weeklyLastLoadAt=Date.now();weeklyLastLoadContextKey=contextKey;
    if(weeklyRefreshConfirmed){weeklyLastSuccessfulLoadAt=weeklyLastLoadAt;weeklyLastSuccessfulLoadTenantId=weeklyLoadTenantId;}
-   renderWeeklyEditor();
-   if(user&&user.role==='teacher')renderTeacherTodaySchedule();
+   try{if(typeof persistLocalSchoolCache==='function')await persistLocalSchoolCache();}catch(e){}
+   renderWeeklyEditor();if(user&&user.role==='teacher')renderTeacherTodaySchedule();
   }catch(e){console.warn('دریافت/همگام‌سازی برنامه هفتگی',e);}
  })();
- weeklyLoadPromise=requestPromise;
- requestPromise.finally(function(){if(weeklyLoadPromise===requestPromise)weeklyLoadPromise=null;});
- return requestPromise;
+ weeklyLoadPromise=requestPromise;requestPromise.finally(function(){if(weeklyLoadPromise===requestPromise)weeklyLoadPromise=null;});return requestPromise;
 }
+
 function selectedWeekly(){
  const cl=String(document.getElementById('wk-class')?.value||'');
  const records=weeklyAllRecords().filter(function(x){return String(x.class_id)===cl;});
@@ -19527,26 +19526,26 @@ function fallbackTasks(studentId){
  });
 }
 async function queryHomework(classIds){
- var client=db();if(!client||!navigator.onLine||window.isOffline)throw new Error('برای دریافت آخرین تکالیف و ثبت بازخورد، اتصال اینترنت لازم است.');
  var scopedClassIds=Array.isArray(classIds)?Array.from(new Set(classIds.map(function(id){return String(id||'').trim();}).filter(Boolean))):[];
- if(!scopedClassIds.length){
-  state.tasks=[];state.feedback=[];state.loadedAt=Date.now();
-  window.__dastyarHomeworkTasks=state.tasks;window.__dastyarHomeworkFeedback=state.feedback;
-  return;
+ if(user&&user.role==='teacher')await r18EnsureTeacherClassesHydrated(scopedClassIds);
+ var localReady=!!(user&&user.role==='teacher')||(typeof window.__r18IsTableHydrated==='function'&&window.__r18IsTableHydrated('sa_homework_tasks')&&window.__r18IsTableHydrated('sa_homework_feedback'));
+ if(localReady){
+  state.tasks=(Array.isArray(cache.homework_tasks)?cache.homework_tasks:[]).filter(function(row){return !scopedClassIds.length||scopedClassIds.indexOf(String(row.class_id))>=0;});
+  state.feedback=(Array.isArray(cache.homework_feedback)?cache.homework_feedback:[]).filter(function(row){return !scopedClassIds.length||scopedClassIds.indexOf(String(row.class_id))>=0;});
+  state.loadedAt=Date.now();window.__dastyarHomeworkTasks=state.tasks;window.__dastyarHomeworkFeedback=state.feedback;return;
  }
- // Only retrieve tasks and feedback for classes visible to the current user.
- // The previous queries read up to 3,000/5,000 rows from the whole school.
+ var client=db();if(!client||!navigator.onLine||window.isOffline)throw new Error('برای دریافت اولیه تکالیف، اتصال اینترنت لازم است.');
+ if(!scopedClassIds.length){state.tasks=[];state.feedback=[];state.loadedAt=Date.now();window.__dastyarHomeworkTasks=state.tasks;window.__dastyarHomeworkFeedback=state.feedback;return;}
  var tasksQuery=client.from('sa_homework_tasks').select('*').in('class_id',scopedClassIds).order('due_date',{ascending:true}).limit(3000);
  var feedbackQuery=client.from('sa_homework_feedback').select('*').in('class_id',scopedClassIds).order('created_at',{ascending:false}).limit(5000);
  var results=await Promise.all([tasksQuery,feedbackQuery]);
- if(results[0]&&results[0].error)throw results[0].error;
- if(results[1]&&results[1].error)throw results[1].error;
- state.tasks=Array.isArray(results[0].data)?results[0].data:[];
- state.feedback=Array.isArray(results[1].data)?results[1].data:[];
- state.loadedAt=Date.now();
- window.__dastyarHomeworkTasks=state.tasks;
- window.__dastyarHomeworkFeedback=state.feedback;
+ if(results[0]&&results[0].error)throw results[0].error;if(results[1]&&results[1].error)throw results[1].error;
+ state.tasks=Array.isArray(results[0].data)?results[0].data:[];state.feedback=Array.isArray(results[1].data)?results[1].data:[];
+ cache.homework_tasks=mergeById(cache.homework_tasks||[],state.tasks);cache.homework_feedback=mergeById(cache.homework_feedback||[],state.feedback);
+ state.loadedAt=Date.now();window.__dastyarHomeworkTasks=state.tasks;window.__dastyarHomeworkFeedback=state.feedback;
+ try{if(typeof persistLocalSchoolCache==='function')await persistLocalSchoolCache();}catch(e){}
 }
+
 function studentName(id){var s=(appCache().students||[]).find(function(x){return String(x.id)===String(id);});return s?((s.first_name||'')+' '+(s.last_name||'')).trim():'دانش‌آموز';}
 function className(id){var c=(appCache().classes||[]).find(function(x){return String(x.id)===String(id);});return c&&c.label||'';}
 function latestFeedback(taskId){return state.feedback.filter(function(f){return String(f.task_id)===String(taskId);}).sort(function(a,b){return String(b.created_at||'').localeCompare(String(a.created_at||''));})[0]||null;}
@@ -21292,6 +21291,13 @@ async function hydrateR18InitialTables(context){
  if(!context||!isCurrentR18SyncContext(context)||!navigator.onLine||window.isOffline)return false;
  for(var i=0;i<R18_TABLE_SCOPED_NAMES.length;i++){if(!isCurrentR18SyncContext(context))return false;await ensureR18TableHydrated(R18_TABLE_SCOPED_NAMES[i]);}
  var state=readR18TableSyncState();return isCurrentR18SyncContext(context)&&!!(state&&R18_TABLE_SCOPED_NAMES.every(function(table){return state.hydrated.indexOf(table)>=0&&Array.isArray(cache[TABLES[table].key]);}));
+}
+async function r18EnsureTeacherClassesHydrated(classIds){
+ if(!user||user.role!=='teacher')return true;
+ var ids=Array.isArray(classIds)?classIds.map(String):(typeof myClasses==='function'?myClasses():[]).map(function(row){return String(row&&row.id||'');});
+ ids=Array.from(new Set(ids.filter(Boolean)));
+ for(var i=0;i<ids.length;i++)await r18EnsureTeacherClassHydrated(ids[i]);
+ return ids.every(function(id){var state=r18GetTeacherClassState(id);return !!(state&&state.baselineComplete===true);});
 }
 function r18TableBaselineWatermark(context){if(context&&!isCurrentR18SyncContext(context))throw new Error('Baseline watermark belongs to an expired session');var state=readR18TableSyncState();if(!state||!state.cursors)throw new Error('Baseline table watermark is unavailable');var marks=R18_TABLE_SCOPED_NAMES.map(function(table){return Number(state.cursors[table]);}).filter(Number.isFinite);if(!marks.length)throw new Error('Baseline watermark is empty');return Math.max.apply(Math,marks);}
 window.__r18HydrateInitialTables=hydrateR18InitialTables;
