@@ -23,7 +23,7 @@ test('returning teacher attendance uses the class IndexedDB snapshot and class D
     'teacher attendance must not request the full class/date attendance slice on every page visit');
   assert.match(teacherPath, /r18AttendanceLoadIsCurrent\(/,
     'late sync responses must still be rejected after class, date, user, or session changes');
-  assert.match(teacherPath, /fهرست محلی حفظ شد/,
+  assert.match(teacherPath, /فهرست محلی حفظ شد/,
     'failed Delta must leave the local attendance list available');
 });
 
