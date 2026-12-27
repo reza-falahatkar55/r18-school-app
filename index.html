@@ -2226,7 +2226,7 @@ window.DASTYAR_CONFIG = window.DASTYAR_SCHOOL_CONFIG_API.activate();
  if(!storage||!api||typeof api.read!=='function'||typeof api.write!=='function')return;
  var proto=Object.getPrototypeOf(storage);
  if(!proto||proto.__dastyarAttendanceQueueBridge)return;
- var baseGet=proto.getItem,baseSet=proto.setItem,writeTail=Promise.resolve(),readyPromise=null,lastError=null;
+ var baseGet=proto.getItem,baseSet=proto.setItem,writeTail=Promise.resolve(),readyPromise=null,lastError=null,lastObservedRaw=null,hasObservedRaw=false;
  function raw(){try{return baseGet.call(storage,KEY);}catch(e){return null;}}
  function parse(value){if(value==null)return null;try{var q=JSON.parse(value);return Array.isArray(q)?q:null;}catch(e){return null;}}
  function keyOf(item){return item&&item.class_id!=null&&item.date!=null?JSON.stringify([String(item.class_id),String(item.date)]):'';}
@@ -2249,15 +2249,23 @@ window.DASTYAR_CONFIG = window.DASTYAR_SCHOOL_CONFIG_API.activate();
    lastError=null;
    var current=parse(raw());
    if(current&&JSON.stringify(current)===JSON.stringify(next)&&JSON.stringify(current)!==JSON.stringify(merged)){
-    baseSet.call(storage,KEY,JSON.stringify(merged));
+    var mergedText=JSON.stringify(merged);
+    baseSet.call(storage,KEY,mergedText);
+    lastObservedRaw=mergedText;hasObservedRaw=true;
    }
    return merged;
   }).catch(function(error){lastError=error;try{console.warn('پشتیبان IndexedDB صف حضور و غیاب در دسترس نیست؛ نسخه سازگار localStorage حفظ شد.',error);}catch(e){}return null;});
   return writeTail;
  }
  function installSetBridge(){
+  proto.getItem=function(name){
+   var value=baseGet.call(this,name);
+   if(this===storage&&String(name)===KEY){lastObservedRaw=value;hasObservedRaw=true;}
+   return value;
+  };
   proto.setItem=function(name,value){
-   var isQueue=this===storage&&String(name)===KEY,previous=isQueue?parse(raw()):null;
+   var isQueue=this===storage&&String(name)===KEY;
+   var previous=isQueue?parse(hasObservedRaw?lastObservedRaw:raw()):null;
    var result=baseSet.call(this,name,value);
    if(isQueue){
     var next=parse(String(value));
@@ -2265,6 +2273,7 @@ window.DASTYAR_CONFIG = window.DASTYAR_SCHOOL_CONFIG_API.activate();
      var normalized=normalize(next,previous);
      var normalizedText=JSON.stringify(normalized);
      if(normalizedText!==String(value))baseSet.call(storage,KEY,normalizedText);
+     lastObservedRaw=normalizedText;hasObservedRaw=true;
      queueWrite(normalized,previous||[]);
     }else lastError=new Error('ساختار صف حضور و غیاب معتبر نیست؛ نسخه محلی دست‌نخورده باقی ماند');
    }
@@ -2277,7 +2286,9 @@ window.DASTYAR_CONFIG = window.DASTYAR_SCHOOL_CONFIG_API.activate();
    var legacyRaw=raw(),legacy=parse(legacyRaw),record=await api.read();
    if(legacyRaw!==null&&legacy===null){
     if(record&&Array.isArray(record.queue)){
-     baseSet.call(storage,KEY,JSON.stringify(record.queue));
+     lastObservedRaw=JSON.stringify(record.queue);
+     baseSet.call(storage,KEY,lastObservedRaw);
+     hasObservedRaw=true;
      lastError=null;
      return true;
     }
@@ -2288,8 +2299,11 @@ window.DASTYAR_CONFIG = window.DASTYAR_SCHOOL_CONFIG_API.activate();
    var verified=await api.read();
    if(!verified||!Array.isArray(verified.queue)||JSON.stringify(verified.queue)!==JSON.stringify(merged))
     throw new Error('تأیید مجدد صف حضور و غیاب در IndexedDB ناموفق بود');
-   if(legacyRaw===null||JSON.stringify(legacy)!==JSON.stringify(verified.queue))
-    baseSet.call(storage,KEY,JSON.stringify(verified.queue));
+   if(legacyRaw===null||JSON.stringify(legacy)!==JSON.stringify(verified.queue)){
+    lastObservedRaw=JSON.stringify(verified.queue);
+    baseSet.call(storage,KEY,lastObservedRaw);
+   }else lastObservedRaw=legacyRaw;
+   hasObservedRaw=true;
    lastError=null;
    return true;
   });
@@ -2306,6 +2320,7 @@ window.DASTYAR_CONFIG = window.DASTYAR_SCHOOL_CONFIG_API.activate();
     if(record&&Array.isArray(record.queue)){
      var text=JSON.stringify(record.queue);
      if(raw()!==text)baseSet.call(storage,KEY,text);
+     lastObservedRaw=text;hasObservedRaw=true;
      return record.queue;
     }
    }
