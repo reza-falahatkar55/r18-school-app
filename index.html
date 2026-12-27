@@ -21274,9 +21274,18 @@ async function ensureR18TableHydrated(table,allowDuringBaseline){
  }else if(table==='sa_finance'||table==='sa_student_guidance'){
   query=query.order('created_at',{ascending:false});
  }
- var result=await query;
+ var fetchedRows=[],pageSize=500;
+ for(var offset=0;offset<100000;offset+=pageSize){
+  if(!isCurrentR18SyncContext(context))return false;
+  var pageResult=await query.range(offset,offset+pageSize-1);
+  if(!isCurrentR18SyncContext(context))return false;
+  if(!pageResult||pageResult.error||!Array.isArray(pageResult.data))throw new Error(pageResult&&pageResult.error&&pageResult.error.message||'بارگذاری اولیه '+table+' ناموفق بود');
+  fetchedRows=fetchedRows.concat(pageResult.data);
+  if(pageResult.data.length<pageSize)break;
+  if(offset+pageSize>=100000)throw new Error('تعداد ردیف‌های '+table+' از سقف صفحه‌بندی امن بیشتر است');
+ }
+ var result={data:fetchedRows,error:null};
  if(!isCurrentR18SyncContext(context))return false;
- if(!result||result.error||!Array.isArray(result.data))throw new Error(result&&result.error&&result.error.message||'بارگذاری اولیه '+table+' ناموفق بود');
  var previousRows=Array.isArray(cache[key])?cache[key].slice():[];
  var pendingLocalRows=previousRows.filter(function(row){return row&&(row._offline||row._savedAt||row._local_import||row.local_only_import)});
  cache[key]=result.data;
