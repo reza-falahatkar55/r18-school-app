@@ -21649,6 +21649,7 @@ async function r18LoadExistingTeacherClassSnapshots(){
 async function r18PrepareTeacherClassMetadata(){
  if(!user||user.role!=='teacher'||!sb||!navigator.onLine||window.isOffline)return false;
  var context=captureR18SyncContext();if(!context)return false;
+ await loadLocalSnapshot();
  var ids=Array.from(r18TeacherAllowedClassIdSet(user)).sort();if(!ids.length)return false;
  var localMetadataLoaded=await r18LoadTeacherClassMetadataOffline();
  if(!isCurrentR18SyncContext(context))return false;
@@ -21691,7 +21692,7 @@ async function r18LoadTeacherClassMetadataOffline(){
 }
 async function r18TeacherReloadAll(){
  window.__dastyarTeacherClassMetadataVerified=false;window.__dastyarDeltaBaselinePending=false;window.__dastyarDeltaBaselineTablesSuccess=false;window.__dastyarAttendanceFetchWasRemote=false;
- if(!navigator.onLine||window.isOffline){var offlineMetadata=await r18LoadTeacherClassMetadataOffline();r18FilterTeacherCacheToAssignedClasses();return offlineMetadata?{ok:true,local:true,offline:true}:{ok:false,local:true,offline:true,baselineMissing:true};}
+ if(!navigator.onLine||window.isOffline){await loadLocalSnapshot();var offlineMetadata=await r18LoadTeacherClassMetadataOffline();r18FilterTeacherCacheToAssignedClasses();return offlineMetadata?{ok:true,local:true,offline:true}:{ok:false,local:true,offline:true,baselineMissing:true};}
  var ok=await r18PrepareTeacherClassMetadata();if(!ok)return false;
  return {ok:true,teacherClassMetadataVerified:true,tenantId:currentSchoolTenantId(),authGeneration:Number(window.__r18AuthContextGeneration||0),userId:String(user.account_id||user.id||user.username||''),role:'teacher',classIds:Array.from(r18TeacherAllowedClassIdSet(user)).sort().join(',')};
 }
