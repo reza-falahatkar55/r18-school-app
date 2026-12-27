@@ -20909,7 +20909,7 @@ async function applyDeltaPage(events,includeTableScoped,context){
  });
  var work=Object.keys(grouped).map(async function(table){
   var cfg=TABLES[table],items=Object.keys(grouped[table]).map(function(id){return grouped[table][id]});
-  if(table==='sa_teacher_parent_link_permission'&&user&&user.role==='teacher'){special[table]=true;return;}
+  if(table==='sa_teacher_parent_link_permission'&&user&&user.role==='teacher'){special[table]=true;changed=true;return;}
   if(!cfg){special[table]=true;return}
   // Teachers are permitted to read only their own sa_users row. Ignore unrelated
   // user-profile change events instead of issuing guaranteed 403 reads that break Delta.
