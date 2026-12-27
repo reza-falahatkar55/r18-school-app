@@ -21303,42 +21303,47 @@ async function ensureR18TableHydrated(table,allowDuringBaseline){
  var state=await ensureR18TableWatermarks(context);
  if(!state||!isCurrentR18SyncContext(context))return false;
  if(state.hydrated.indexOf(table)>=0)return false;
- var query=sb.from(table).select('*');
- if(user.role==='teacher'){
-  var classIds=Array.isArray(user.class_ids)?Array.from(new Set(user.class_ids.map(String).filter(Boolean))):[];
-  if(!classIds.length){try{classIds=(typeof myClasses==='function'?myClasses():[]).map(function(c){return c&&c.id!=null?String(c.id):''}).filter(Boolean)}catch(e){}}
-  if(table==='sa_scores'||table==='sa_competencies'){
-   var studentIds=(cache.students||[]).map(function(row){return row&&row.id!=null?String(row.id):''}).filter(Boolean);
-   if(!studentIds.length){
-    cache[key]=[];
-    await persistR18SnapshotBeforeCursor(cache,function(){return isCurrentR18SyncContext(context);});
-    state.hydrated.push(table);state.updatedAt=Date.now();
-    if(!saveR18TableSyncState(state,context))throw new Error('نشانگر بارگذاری جدول در حافظه محلی ذخیره نشد');
-    return true;
-   }
-   query=query.in('student_id',studentIds);
-  }else{
-   if(!classIds.length){
-    cache[key]=[];
-    await persistR18SnapshotBeforeCursor(cache,function(){return isCurrentR18SyncContext(context);});
-    state.hydrated.push(table);state.updatedAt=Date.now();
-    if(!saveR18TableSyncState(state,context))throw new Error('نشانگر بارگذاری جدول در حافظه محلی ذخیره نشد');
-    return true;
-   }
-   query=query.in('class_id',classIds);
-  }
- }else if(table==='sa_finance'||table==='sa_student_guidance'){
-  query=query.order('created_at',{ascending:false});
- }
  var fetchedRows=[],pageSize=500;
- for(var offset=0;offset<100000;offset+=pageSize){
+ if(table==='sa_messages'&&user.role==='teacher'){
+  var messageResult=await r18TableSyncRpc('get_sa_teacher_messages',{},context);
   if(!isCurrentR18SyncContext(context))return false;
-  var pageResult=await query.range(offset,offset+pageSize-1);
-  if(!isCurrentR18SyncContext(context))return false;
-  if(!pageResult||pageResult.error||!Array.isArray(pageResult.data))throw new Error(pageResult&&pageResult.error&&pageResult.error.message||'بارگذاری اولیه '+table+' ناموفق بود');
-  fetchedRows=fetchedRows.concat(pageResult.data);
-  if(pageResult.data.length<pageSize)break;
-  if(offset+pageSize>=100000)throw new Error('تعداد ردیف‌های '+table+' از سقف صفحه‌بندی امن بیشتر است');
+  if(!messageResult||messageResult.error||!Array.isArray(messageResult.data))throw new Error(messageResult&&messageResult.error&&messageResult.error.message||'دریافت پیام‌های مجاز معلم ناموفق بود');
+  fetchedRows=messageResult.data;
+ }else{
+  var query=sb.from(table).select('*');
+  if(user.role==='teacher'){
+   var classIds=Array.isArray(user.class_ids)?Array.from(new Set(user.class_ids.map(String).filter(Boolean))):[];
+   if(!classIds.length){try{classIds=(typeof myClasses==='function'?myClasses():[]).map(function(c){return c&&c.id!=null?String(c.id):''}).filter(Boolean)}catch(e){}}
+   if(table==='sa_scores'||table==='sa_competencies'){
+    var studentIds=(cache.students||[]).map(function(row){return row&&row.id!=null?String(row.id):''}).filter(Boolean);
+    if(!studentIds.length){
+     cache[key]=[];await persistR18SnapshotBeforeCursor(cache,function(){return isCurrentR18SyncContext(context);});
+     state.hydrated.push(table);state.updatedAt=Date.now();
+     if(!saveR18TableSyncState(state,context))throw new Error('نشانگر بارگذاری جدول در حافظه محلی ذخیره نشد');
+     return true;
+    }
+    query=query.in('student_id',studentIds);
+   }else{
+    if(!classIds.length){
+     cache[key]=[];await persistR18SnapshotBeforeCursor(cache,function(){return isCurrentR18SyncContext(context);});
+     state.hydrated.push(table);state.updatedAt=Date.now();
+     if(!saveR18TableSyncState(state,context))throw new Error('نشانگر بارگذاری جدول در حافظه محلی ذخیره نشد');
+     return true;
+    }
+    query=query.in('class_id',classIds);
+   }
+  }else if(table==='sa_finance'||table==='sa_student_guidance'){
+   query=query.order('created_at',{ascending:false});
+  }
+  for(var offset=0;offset<100000;offset+=pageSize){
+   if(!isCurrentR18SyncContext(context))return false;
+   var pageResult=await query.range(offset,offset+pageSize-1);
+   if(!isCurrentR18SyncContext(context))return false;
+   if(!pageResult||pageResult.error||!Array.isArray(pageResult.data))throw new Error(pageResult&&pageResult.error&&pageResult.error.message||'بارگذاری اولیه '+table+' ناموفق بود');
+   fetchedRows=fetchedRows.concat(pageResult.data);
+   if(pageResult.data.length<pageSize)break;
+   if(offset+pageSize>=100000)throw new Error('تعداد ردیف‌های '+table+' از سقف صفحه‌بندی امن بیشتر است');
+  }
  }
  var result={data:fetchedRows,error:null};
  if(!isCurrentR18SyncContext(context))return false;
