@@ -18712,7 +18712,7 @@ async function load(){
  if(navigator.onLine&&sb&&user&&!window.isOffline){
   try{await syncPending();
    if(user.role==='teacher'&&window.__r18SyncTeacherClassesDelta)await window.__r18SyncTeacherClassesDelta();
-   else if(typeof syncDelta==='function')await syncDelta();
+   else if(window.__r18SyncManagerDelta)await window.__r18SyncManagerDelta();
   }catch(e){console.warn('achievement incremental sync',e);}
  }
  if(window.__r18IsTableHydrated&&window.__r18IsTableHydrated('sa_achievements')){
@@ -19551,7 +19551,7 @@ async function queryHomework(classIds){
  var scopedClassIds=Array.isArray(classIds)?Array.from(new Set(classIds.map(function(id){return String(id||'').trim();}).filter(Boolean))):[];
  if(user&&user.role==='teacher'&&navigator.onLine&&!window.isOffline&&window.__r18EnsureTeacherClassesHydrated)await window.__r18EnsureTeacherClassesHydrated(scopedClassIds);
  if(window.__r18IsTableHydrated&&window.__r18IsTableHydrated('sa_homework_tasks',scopedClassIds)&&window.__r18IsTableHydrated('sa_homework_feedback',scopedClassIds)){
-  if(navigator.onLine&&!window.isOffline&&!window.__r18DeltaUiApplying){if(user&&user.role==='teacher'&&window.__r18SyncTeacherClassesDelta)await window.__r18SyncTeacherClassesDelta(scopedClassIds);else if(typeof syncDelta==='function')await syncDelta();}
+  if(navigator.onLine&&!window.isOffline&&!window.__r18DeltaUiApplying){if(user&&user.role==='teacher'&&window.__r18SyncTeacherClassesDelta)await window.__r18SyncTeacherClassesDelta(scopedClassIds);else if(window.__r18SyncManagerDelta)await window.__r18SyncManagerDelta();}
   var allowedIds=new Set(scopedClassIds);state.tasks=(cache.homework_tasks||[]).filter(function(row){return row&&allowedIds.has(String(row.class_id));});state.feedback=(cache.homework_feedback||[]).filter(function(row){return row&&allowedIds.has(String(row.class_id));});
   state.loadedAt=Date.now();window.__dastyarHomeworkTasks=state.tasks;window.__dastyarHomeworkFeedback=state.feedback;return;
  }
@@ -19753,7 +19753,7 @@ async function loadPackageRows(classId,force){
  var now=Date.now();
  if(user&&user.role==='teacher'&&navigator.onLine&&!window.isOffline&&window.__r18EnsureTeacherClassesHydrated)await window.__r18EnsureTeacherClassesHydrated([String(classId)]);
  if(window.__r18IsTableHydrated&&window.__r18IsTableHydrated('sa_homework_tasks',[String(classId)])&&window.__r18IsTableHydrated('sa_homework_feedback',[String(classId)])){
-  if(navigator.onLine&&!window.isOffline&&!window.__r18DeltaUiApplying){if(user&&user.role==='teacher'&&window.__r18SyncTeacherClassesDelta)await window.__r18SyncTeacherClassesDelta([String(classId)]);else if(typeof syncDelta==='function')await syncDelta();}
+  if(navigator.onLine&&!window.isOffline&&!window.__r18DeltaUiApplying){if(user&&user.role==='teacher'&&window.__r18SyncTeacherClassesDelta)await window.__r18SyncTeacherClassesDelta([String(classId)]);else if(window.__r18SyncManagerDelta)await window.__r18SyncManagerDelta();}
   window.__dastyarHomeworkPackageTasks=(cache.homework_tasks||[]).filter(function(row){return row&&String(row.class_id)===String(classId);});window.__dastyarHomeworkPackageFeedback=(cache.homework_feedback||[]).filter(function(row){return row&&String(row.class_id)===String(classId);});window.__dastyarHomeworkPackageClass=String(classId);window.__dastyarHomeworkPackageAt=now;return;
  }
  if(!force&&window.__dastyarHomeworkPackageClass===String(classId)&&now-(window.__dastyarHomeworkPackageAt||0)<30000)return;
@@ -20558,7 +20558,7 @@ async function load(force){
  var client=dbNow(),root=box.querySelector('#ch-list');
  if(userNow()&&userNow().role==='teacher'&&navigator.onLine&&!window.isOffline&&window.__r18EnsureTeacherClassesHydrated)await window.__r18EnsureTeacherClassesHydrated([String(classId)]);
  if(window.__r18IsTableHydrated&&window.__r18IsTableHydrated('sa_class_homework',[String(classId)])&&window.__r18IsTableHydrated('sa_class_homework_feedback',[String(classId)])){
-  if(navigator.onLine&&!window.isOffline&&!window.__r18DeltaUiApplying){if(userNow()&&userNow().role==='teacher'&&window.__r18SyncTeacherClassesDelta)await window.__r18SyncTeacherClassesDelta([String(classId)]);else if(typeof syncDelta==='function')await syncDelta();}
+  if(navigator.onLine&&!window.isOffline&&!window.__r18DeltaUiApplying){if(userNow()&&userNow().role==='teacher'&&window.__r18SyncTeacherClassesDelta)await window.__r18SyncTeacherClassesDelta([String(classId)]);else if(window.__r18SyncManagerDelta)await window.__r18SyncManagerDelta();}
   state.tasks=(cache.class_homework||[]).filter(function(row){return row&&String(row.class_id)===String(classId);});state.feedback=(cache.class_homework_feedback||[]).filter(function(row){return row&&String(row.class_id)===String(classId);});state.classId=String(classId);state.loadedAt=Date.now();window.__dastyarClasswideHomeworkRefreshPending=false;render();return;
  }
  if(!client||!navigator.onLine||window.isOffline){root.innerHTML='<div class="empty">برای دریافت و ثبت سوابق تکالیف گروهی، اتصال اینترنت لازم است.</div>';return}
