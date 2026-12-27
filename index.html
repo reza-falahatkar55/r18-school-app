@@ -3986,7 +3986,8 @@ function removePendingAttendanceRows(classId,date,studentId,cancelDelete){
       var rows=(item.rows||[]).filter(function(r){return String(r&&r.student_id)!==sid;});
       var deleted=(item.deleteStudentIds||[]).map(String);
       if(cancelDelete)deleted=deleted.filter(function(id){return id!==sid;});
-      return Object.assign({},item,{rows:rows,deleteStudentIds:deleted,savedAt:Date.now()});
+      var deleteExpected=Array.isArray(item.deleteExpected)?item.deleteExpected.filter(function(row){return !cancelDelete||String(row&&row.student_id)!==sid;}):[];
+      return Object.assign({},item,{rows:rows,deleteStudentIds:deleted,deleteExpected:deleteExpected,savedAt:Date.now()});
     }).filter(function(item){return item&&((Array.isArray(item.rows)&&item.rows.length)||(Array.isArray(item.deleteStudentIds)&&item.deleteStudentIds.length)||item.deleteAll);});
     localStorage.setItem('dastyar_pending_attendance_v1',JSON.stringify(q));
   }catch(e){console.warn('پاک‌سازی صف محلی حضور و غیاب ناموفق بود',e);}
@@ -8718,7 +8719,7 @@ function refreshAttendanceDashboardNow(){
   }catch(e){}
 }
 
-function enqueuePendingAttendanceDelete(classId,date,studentId){
+function enqueuePendingAttendanceDelete(classId,date,studentId,baseRow){
   try{
     if(classId==null||!String(classId).trim()||date==null||!String(date).trim()||studentId==null||String(studentId)==='')return false;
     var q=JSON.parse(localStorage.getItem('dastyar_pending_attendance_v1')||'[]')||[];
@@ -8726,12 +8727,20 @@ function enqueuePendingAttendanceDelete(classId,date,studentId){
     var classKey=String(classId),dateKey=String(date),studentKey=String(studentId);
     var item=q.find(function(row){return row&&String(row.class_id)===classKey&&String(row.date)===dateKey;});
     if(!item){
-      item={class_id:classKey,date:dateKey,rows:[],deleteStudentIds:[],deleteAll:false,savedAt:Date.now()};
+      item={class_id:classKey,date:dateKey,rows:[],deleteStudentIds:[],deleteExpected:[],deleteAll:false,savedAt:Date.now()};
       q.push(item);
     }
     item.rows=(Array.isArray(item.rows)?item.rows:[]).filter(function(row){return String(row&&row.student_id)!==studentKey;});
     item.deleteStudentIds=Array.isArray(item.deleteStudentIds)?item.deleteStudentIds.map(String):[];
     if(!item.deleteAll&&item.deleteStudentIds.indexOf(studentKey)<0)item.deleteStudentIds.push(studentKey);
+    item.deleteExpected=Array.isArray(item.deleteExpected)?item.deleteExpected.filter(function(row){return row&&String(row.student_id)!==studentKey;}):[];
+    var revision=baseRow&&Number.isInteger(Number(baseRow.revision))&&Number(baseRow.revision)>0?Number(baseRow.revision):null;
+    item.deleteExpected.push({
+      id:baseRow&&baseRow.id!=null?String(baseRow.id):classKey+'_'+dateKey+'_'+studentKey,
+      student_id:studentKey,class_id:classKey,date:dateKey,expected_revision:revision
+    });
+    item.conflict=false;
+    delete item.conflictDetails;
     item.savedAt=Date.now();
     localStorage.setItem('dastyar_pending_attendance_v1',JSON.stringify(q));
     return true;
@@ -8761,7 +8770,17 @@ async function clearAttendance(studentId){
    // رکوردی که هنوز هرگز به سرور نرفته، فقط از صف ثبت حذف می‌شود.
    // هر رکورد سروری یا نامشخص باید tombstone مستقل داشته باشد تا پس از reconnect دوباره زنده نشود.
    if(pendingOnly)removePendingAttendanceRows(classId,date,studentId,true);
-   else if(!enqueuePendingAttendanceDelete(classId,date,studentId))throw new Error('دستور حذف در حافظه محلی ذخیره نشد؛ عملیات لغو شد.');
+   else{
+     var deleteBaseRow=matches.find(function(row){return row&&!isPendingLocalAttendanceRow(row);})||matches[0]||null;
+     if(deleteBaseRow&&navigator.onLine&&!(Number.isInteger(Number(deleteBaseRow.revision))&&Number(deleteBaseRow.revision)>0)){
+       var hydratedDelete=await r18HydrateAttendanceRevisions([{
+         id:String(deleteBaseRow.id),student_id:String(deleteBaseRow.student_id),
+         class_id:String(deleteBaseRow.class_id),date:String(deleteBaseRow.date),expected_revision:null
+       }],classId,date,currentSchoolTenantId());
+       deleteBaseRow=Object.assign({},deleteBaseRow,{revision:hydratedDelete[0]&&hydratedDelete[0].expected_revision});
+     }
+     if(!enqueuePendingAttendanceDelete(classId,date,studentId,deleteBaseRow))throw new Error('دستور حذف در حافظه محلی ذخیره نشد؛ عملیات لغو شد.');
+   }
    attState[studentId]='';
    cache.attendance=(cache.attendance||[]).filter(a=>!(String(a.student_id)===String(studentId)&&String(a.class_id)===String(classId)&&String(a.date)===String(date)));
    persistLocalSchoolCache();
