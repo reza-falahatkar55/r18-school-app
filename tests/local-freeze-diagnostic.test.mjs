@@ -358,7 +358,7 @@ test('secondary table Delta checks are throttled while the primary Delta feed al
   assert.match(html, /var R18_TABLE_SYNC_MIN_INTERVAL_MS=60000/);
   assert.match(html, /var R18_TABLE_SYNC_LAST_CHECK_KEY='dastyar_table_sync_last_check_v1'/);
   const start = html.indexOf('async function syncR18TableScopedDelta(force){');
-  const end = html.indexOf('async function ensureR18TableHydrated(table){', start);
+  const end = html.indexOf('async function ensureR18TableHydrated(table,allowDuringBaseline){', start);
   assert.ok(start >= 0 && end > start);
   const scoped = html.slice(start, end);
   assert.match(scoped, /r18TableSyncLastCheckAt\(\)/);
