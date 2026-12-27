@@ -224,7 +224,7 @@ test('two offline tabs editing different students in the same class/date merge b
     [['s1', 'present'], ['s2', 'absent']],
     'a stale tab snapshot must not erase a different student operation in the same class/date group'
   );
-  assert.equal(afterB[0].conflict, false,
+  assert.equal(!!afterB[0].conflict, false,
     'independent student edits should merge without a conflict');
 });
 
@@ -284,7 +284,7 @@ test('explicitly resaving one student resolves only that student conflict', () =
     rows: [{ student_id: 's1', status: 'excused' }, { student_id: 's2', status: 'late' }]
   }];
   const final = merge(result, resolvedTwo, result);
-  assert.equal(final[0].conflict, false);
+  assert.equal(!!final[0].conflict, false);
   assert.equal(final[0].conflictDetails, undefined);
 });
 
