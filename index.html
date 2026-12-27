@@ -8980,6 +8980,50 @@ function currentSchoolTenantId(){
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))throw new Error('شناسه امن مدرسه برای ثبت اطلاعات معتبر نیست.');
  return id;
 }
+async function r18HydrateAttendanceRevisions(rows,classId,date,tenantId){
+ const list=Array.isArray(rows)?rows:[];
+ const cachedById=new Map((cache.attendance||[]).filter(Boolean).map(function(row){return [String(row.id),row];}));
+ const needs=list.filter(function(row){
+   var cached=cachedById.get(String(row.id));
+   return cached&&!isPendingLocalAttendanceRow(cached)&&!(Number.isInteger(Number(cached.revision))&&Number(cached.revision)>0);
+ });
+ if(!needs.length)return list;
+ if(!navigator.onLine||!sb)return list;
+ const ids=Array.from(new Set(needs.map(function(row){return String(row.id);})));
+ const result=await attendanceAwaitWithTimeout(
+   sb.from('sa_attendance').select('id,revision').eq('tenant_id',tenantId)
+     .eq('class_id',String(classId)).eq('date',String(date)).in('id',ids),
+   12000,
+   'دریافت شماره نسخه ثبت‌های قبلی بیش از ۱۲ ثانیه طول کشید.'
+ );
+ if(result&&result.error)throw new Error('خواندن شماره نسخه ثبت‌های قبلی ناموفق بود: '+result.error.message);
+ const revisions=new Map((result&&Array.isArray(result.data)?result.data:[]).map(function(row){return [String(row.id),Number(row.revision)];}));
+ cache.attendance=(cache.attendance||[]).map(function(row){
+   if(!row||!revisions.has(String(row.id)))return row;
+   return Object.assign({},row,{revision:revisions.get(String(row.id))});
+ });
+ return list.map(function(row){
+   var cached=cachedById.get(String(row.id)),revision=revisions.get(String(row.id));
+   return Object.assign({},row,{expected_revision:Number.isInteger(revision)&&revision>0?revision:
+     (cached&&Number.isInteger(Number(cached.revision))&&Number(cached.revision)>0?Number(cached.revision):null)});
+ });
+}
+function r18MergeAttendanceConflictRows(conflicts){
+ const currentRows=(Array.isArray(conflicts)?conflicts:[]).map(function(item){return item&&item.current;}).filter(Boolean);
+ const currentIds=new Set(currentRows.map(function(row){return String(row.id);}));
+ const conflictIds=new Set((Array.isArray(conflicts)?conflicts:[]).map(function(item){return String(item&&item.id||'');}).filter(Boolean));
+ cache.attendance=(cache.attendance||[]).filter(function(row){return !row||!conflictIds.has(String(row.id))||currentIds.has(String(row.id));});
+ currentRows.forEach(function(row){
+   var index=cache.attendance.findIndex(function(old){return old&&String(old.id)===String(row.id);});
+   if(index>=0)cache.attendance[index]=Object.assign({},cache.attendance[index],row);
+   else cache.attendance.push(row);
+ });
+ try{persistLocalSchoolCache();}catch(e){}
+}
+function r18AttendanceConflictMessage(conflicts){
+ const count=Array.isArray(conflicts)?conflicts.length:0;
+ return 'تعارض همگام‌سازی: '+count+' ثبت در دستگاه دیگری تغییر کرده یا حذف شده است. نسخه سرور روی این دستگاه به‌روز شد؛ وضعیت انتخابی شما هنوز ارسال نشده. پس از بررسی، برای اعمال انتخاب خود دوباره «ذخیره» را بزنید.';
+}
 async function saveAttendance(){
   if(window.__dastyarSavingAttendance){toast('ذخیره حضور و غیاب در حال انجام است؛ کمی صبر کنید');return;}
   window.__dastyarSavingAttendance=true;
