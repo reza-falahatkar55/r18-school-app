@@ -21267,14 +21267,16 @@ async function ensureR18TableHydrated(table){
 async function hydrateR18InitialTables(context){
  if(!context||!isCurrentR18SyncContext(context))return false;
  if(!navigator.onLine||window.isOffline)return false;
- // These four scoped tables are part of the device's first complete school snapshot.
+ // Every non-core school-data table is part of the device's first complete school snapshot.
  // Each table is fetched once, verified in IndexedDB, then marked hydrated; later logins
  // reuse the saved table data and receive only table-scoped Delta events.
  for(var i=0;i<R18_TABLE_SCOPED_NAMES.length;i++){
   if(!isCurrentR18SyncContext(context))return false;
   await ensureR18TableHydrated(R18_TABLE_SCOPED_NAMES[i]);
  }
- return isCurrentR18SyncContext(context);
+ if(!isCurrentR18SyncContext(context))return false;
+ var state=readR18TableSyncState();
+ return !!(state&&R18_TABLE_SCOPED_NAMES.every(function(table){return state.hydrated.indexOf(table)>=0&&Number.isFinite(Number(state.cursors[table]))&&Number(state.cursors[table])>=0;}));
 }
 window.__r18HydrateInitialTables=hydrateR18InitialTables;
 
@@ -23468,5 +23470,6 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  });
 })();
 </script>
+<script src="./r18-full-local-first-v1.js"></script>
 </body>
 </html>
