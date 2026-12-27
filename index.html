@@ -20959,12 +20959,19 @@ async function applyDeltaPage(events,includeTableScoped,context){
   }
   var ids=items.filter(function(x){return x.op!=='DELETE'}).map(function(x){return x.id});
   var found=[];
-  for(var off=0;off<ids.length;off+=100){
-   var batch=ids.slice(off,off+100);
-   var result=await sb.from(table).select(cfg.select||'*').in(cfg.pk,batch);
+  if(table==='sa_messages'&&user&&user.role==='teacher'&&ids.length){
+   var messageRows=await r18TableSyncRpc('get_sa_sync_message_rows',{p_ids:ids},context);
    if(context&&!isCurrentR18SyncContext(context))throw new Error('Delta result belongs to an expired teacher session');
-   if(!result||result.error||!Array.isArray(result.data))throw new Error('Delta fetch failed for '+table+': '+(result&&result.error&&result.error.message||'invalid response'));
-   found=found.concat(result.data);
+   if(!messageRows||messageRows.error||!Array.isArray(messageRows.data))throw new Error('Teacher message Delta fetch failed: '+(messageRows&&messageRows.error&&messageRows.error.message||'invalid response'));
+   found=messageRows.data;
+  }else{
+   for(var off=0;off<ids.length;off+=100){
+    var batch=ids.slice(off,off+100);
+    var result=await sb.from(table).select(cfg.select||'*').in(cfg.pk,batch);
+    if(context&&!isCurrentR18SyncContext(context))throw new Error('Delta result belongs to an expired teacher session');
+    if(!result||result.error||!Array.isArray(result.data))throw new Error('Delta fetch failed for '+table+': '+(result&&result.error&&result.error.message||'invalid response'));
+    found=found.concat(result.data);
+   }
   }
   var byId=Object.create(null);
   found.forEach(function(row){if(row&&row[cfg.pk]!=null)byId[String(row[cfg.pk])]=row});
@@ -20997,6 +21004,10 @@ async function applyDeltaPage(events,includeTableScoped,context){
       continue;
      }
      if(pendingAttendanceWrite){row=Object.assign({},row||{},pendingAttendanceWrite,{_offline:true,_savedAt:Number(pendingAttendanceWrite._savedAt)||Date.now()});}
+    }
+    if(!row&&table==='sa_messages'&&user&&user.role==='teacher'){
+     if(cachedIndex!==undefined){removedCacheIds.add(item.id);cacheIndexById.delete(item.id);changed=true;}
+     continue;
     }
     if(!row)throw new Error('Delta row is not visible for '+table+'/'+item.id+'; cursor retained for safe retry');
     if(context&&context.classId&&user&&user.role==='teacher'&&!r18TeacherDeltaRowBelongsToClass(table,row,String(context.classId)))throw new Error('Delta row belongs to another class for '+table+'/'+item.id+'; cursor retained for safe retry');
