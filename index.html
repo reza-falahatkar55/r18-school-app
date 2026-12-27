@@ -22581,28 +22581,9 @@ window.refreshManagerAttendanceFromServer=async function(date,classId,force,call
  function isAdmin(){return !!(window.user&&window.user.role==='admin')}
  function hasArrays(){return TABLES.every(function(item){return Array.isArray(cache&&cache[item[1]]);});}
  async function fetchTable(table,key,sortKey){
-  if(sortKey==='local'){
-   if(!Array.isArray(cache[key]))cache[key]=[];
-   return cache[key].length;
-  }
-  var all=[],offset=0;
-  while(true){
-   var result=await window.sb.from(table).select('*').order(sortKey||'id',{ascending:true}).range(offset,offset+PAGE_SIZE-1);
-   if(!result||result.error||!Array.isArray(result.data))throw new Error('دریافت کامل جدول '+table+' ممکن نشد: '+(result&&result.error&&result.error.message||'پاسخ نامعتبر سرور'));
-   all=all.concat(result.data);
-   if(all.length>MAX_ROWS)throw new Error('تعداد رکوردهای '+table+' از حد ایمنی '+MAX_ROWS+' بیشتر است؛ خروجی کامل متوقف شد.');
-   if(result.data.length<PAGE_SIZE)break;
-   offset+=PAGE_SIZE;
-  }
-  if(table==='sa_documents'){
-   var previous=Array.isArray(cache.documents)?cache.documents:[];
-   var old=new Map(previous.filter(function(x){return x&&x.id;}).map(function(x){return [String(x.id),x];}));
-   all=all.filter(function(row){return row&&String(row.file_name||'').indexOf('__DASTYAR_DELETED__:')!==0;}).map(function(row){
-    var prior=old.get(String(row.id));if(prior&&prior.local_archive_data_url&&!row.local_archive_data_url)row.local_archive_data_url=prior.local_archive_data_url;return row;
-   });
-  }
-  cache[key]=all;
-  return all.length;
+  if(sortKey==='local'){if(!Array.isArray(cache[key]))cache[key]=[];return cache[key].length;}
+  if(!Array.isArray(cache[key]))throw new Error('جدول '+table+' هنوز در Snapshot کامل محلی تأیید نشده است.');
+  return cache[key].length;
  }
  async function assertNoPendingAccountWrites(){
   if(!window.DastyarOffline||typeof window.DastyarOffline.status!=='function')return;
@@ -22615,44 +22596,38 @@ window.refreshManagerAttendanceFromServer=async function(date,classId,force,call
   if(!window.DastyarOffline||typeof window.DastyarOffline.loadSnapshot!=='function')return false;
   var snapshot=await window.DastyarOffline.loadSnapshot();
   if(!snapshot||typeof snapshot!=='object')return false;
+  var tenant=String(typeof currentSchoolTenantId==='function'?currentSchoolTenantId():'');
+  if(!tenant||String(snapshot.__r18TenantId||'')!==tenant||Number(snapshot.__r18SnapshotSchema||0)<2)return false;
   TABLES.forEach(function(item){if(Array.isArray(snapshot[item[1]]))cache[item[1]]=snapshot[item[1]].slice();});
   return hasArrays();
  }
  function readDirty(){try{var value=JSON.parse(localStorage.getItem('dastyar_manager_backup_dirty_tables_v1')||'[]');return Array.isArray(value)?value:[]}catch(e){return []}}
  async function prepare(){
   await restoreCachedArrays();
+  if(!hasArrays())throw new Error('این دستگاه هنوز Snapshot کامل همه جدول‌های مدرسه را ندارد؛ ابتدا baseline اولیه مدیر باید کامل و تأیید شود. هیچ جدول کاملی از سرور در صفحه پشتیبان‌گیری دوباره خوانده نمی‌شود.');
   await assertNoPendingAccountWrites();
-  var prior=readManifest(),age=prior?Date.now()-Number(prior.completedAt||0):Infinity,dirty=readDirty();
-  var archiveValid=prior&&prior.complete===true&&age>=0&&hasArrays()&&prior.counts&&Object.keys(prior.counts).length===TABLES.length;
-  var fullRefresh=!archiveValid||age>=FRESH_MS;
-  if(!fullRefresh&&!dirty.length)return {manifest:prior,refreshed:false};
-  if(!navigator.onLine||window.isOffline||!window.sb){
-   if(archiveValid&&!dirty.length)return {manifest:prior,refreshed:false,stale:true};
-   throw new Error(dirty.length?'تغییرات جدیدی از سرور دریافت شده اما هنوز در آرشیو محلی به‌روزرسانی نشده‌اند؛ برای پشتیبان کامل دوباره آنلاین شوید.':'این دستگاه هنوز آرشیو کامل مدرسه را ندارد. برای آماده‌سازی اولیه، اتصال سرور باید برقرار باشد؛ اطلاعات محلی موجود دست‌نخورده باقی ماند.');
-  }
   if(window.__dastyarDeltaBaselinePending)throw new Error('همگام‌سازی اولیه هنوز در حال انجام است؛ چند لحظه بعد دوباره تلاش کنید.');
-  if(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen())throw new Error('به دلیل محدودیت یا خطای اخیر سرور، آماده‌سازی کامل متوقف شد؛ هیچ دادهٔ محلی حذف یا جایگزین نشد.');
-  if(typeof window.__dastyarDeltaSyncNow==='function'&&window.__dastyarDeltaSyncReady){
-   var deltaOk=await window.__dastyarDeltaSyncNow();
-   if(deltaOk===false)throw new Error('همگام‌سازی تغییرات اخیر تأیید نشد؛ برای جلوگیری از پشتیبان ناقص، خروجی ساخته نشد.');
-  }
-  var counts=archiveValid?Object.assign({},prior.counts):{},completed=archiveValid?(prior.tables||TABLES.map(function(x){return x[0];})).slice():[];
-  var targets=fullRefresh?TABLES:TABLES.filter(function(item){return dirty.indexOf(item[0])>=0;});
-  var known=TABLES.map(function(item){return item[0];});
-  if(!fullRefresh&&dirty.some(function(name){return known.indexOf(name)<0;}))throw new Error('یک جدول تغییرکرده هنوز در فهرست آرشیو تعریف نشده است؛ پشتیبان کامل متوقف شد.');
-  for(var i=0;i<targets.length;i++){
-   var table=targets[i][0],key=targets[i][1],sortKey=targets[i][2];counts[table]=await fetchTable(table,key,sortKey);
-   if(completed.indexOf(table)<0)completed.push(table);
-  }
+  var deltaApplied=false,stale=false;
+  if(navigator.onLine&&!window.isOffline&&window.__dastyarDeltaSyncReady&&typeof window.__dastyarDeltaSyncNow==='function'){
+   if(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen())stale=true;
+   else{
+    var deltaOk=await window.__dastyarDeltaSyncNow();
+    if(deltaOk===false)throw new Error('همگام‌سازی افزایشی تأیید نشد؛ برای جلوگیری از پشتیبان ناقص، خروجی ساخته نشد.');
+    deltaApplied=true;
+   }
+  }else stale=true;
+  var counts={},completed=[];
+  TABLES.forEach(function(item){
+   if(!Array.isArray(cache[item[1]]))throw new Error('جدول '+item[0]+' در حافظه محلی ناقص است.');
+   counts[item[0]]=cache[item[1]].length;completed.push(item[0]);
+  });
   if(completed.length!==TABLES.length)throw new Error('پوشش همهٔ جدول‌های مدرسه تأیید نشد؛ خروجی ساخته نشد.');
-  try{if(typeof window.persistLocalSchoolCache==='function')window.persistLocalSchoolCache();}catch(e){}
-  if(window.DastyarOffline&&typeof window.DastyarOffline.saveSnapshot==='function'){
-   await window.DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache)));
-  }else throw new Error('ذخیرهٔ آرشیو کامل در پایگاه محلی تأیید نشد؛ فایل پشتیبان ساخته نشد.');
-  var manifest={version:1,complete:true,completedAt:Date.now(),completedAtIso:new Date().toISOString(),tables:completed,counts:counts,source:'all-school-tables-paginated'};
+  if(!window.DastyarOffline||typeof window.DastyarOffline.saveSnapshot!=='function')throw new Error('ذخیرهٔ Snapshot کامل در IndexedDB در دسترس نیست.');
+  await window.DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache)));
+  var manifest={version:2,complete:true,completedAt:Date.now(),completedAtIso:new Date().toISOString(),tables:completed,counts:counts,source:'local-first-indexeddb-delta',deltaApplied:deltaApplied,stale:stale,tenantId:String(currentSchoolTenantId()||'')};
   localStorage.setItem(MANIFEST_KEY,JSON.stringify(manifest));
   localStorage.removeItem('dastyar_manager_backup_dirty_tables_v1');
-  return {manifest:manifest,refreshed:true,partialRefresh:!fullRefresh};
+  return {manifest:manifest,refreshed:deltaApplied,deltaOnly:true,stale:stale};
  }
  window.dastyarExportEmergencyBackup=async function(){
   if(!isAdmin()){status('تهیهٔ پشتیبان فقط برای مدیر اصلی مجاز است.',true);return;}
