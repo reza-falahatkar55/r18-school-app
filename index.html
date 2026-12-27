@@ -8789,11 +8789,11 @@ async function clearAttendance(studentId){
    else{
      var deleteBaseRow=matches.find(function(row){return row&&!isPendingLocalAttendanceRow(row);})||matches[0]||null;
      if(deleteBaseRow&&navigator.onLine&&!(Number.isInteger(Number(deleteBaseRow.revision))&&Number(deleteBaseRow.revision)>0)){
-       var hydratedDelete=await r18HydrateAttendanceRevisions([{
+       try{var hydratedDelete=await r18HydrateAttendanceRevisions([{
          id:String(deleteBaseRow.id),student_id:String(deleteBaseRow.student_id),
          class_id:String(deleteBaseRow.class_id),date:String(deleteBaseRow.date),expected_revision:null
        }],classId,date,currentSchoolTenantId());
-       deleteBaseRow=Object.assign({},deleteBaseRow,{revision:hydratedDelete[0]&&hydratedDelete[0].expected_revision});
+       deleteBaseRow=Object.assign({},deleteBaseRow,{revision:hydratedDelete[0]&&hydratedDelete[0].expected_revision});}catch(revisionError){console.warn('شماره نسخه حذف در دسترس نبود؛ دستور حذف با کنترل تعارض ذخیره می‌شود.',revisionError);}
      }
      if(!enqueuePendingAttendanceDelete(classId,date,studentId,deleteBaseRow))throw new Error('دستور حذف در حافظه محلی ذخیره نشد؛ عملیات لغو شد.');
    }
@@ -8832,11 +8832,11 @@ async function deleteAttendanceRecord(id){
    else{
      var deleteBaseRow=row;
      if(navigator.onLine&&!(Number.isInteger(Number(row.revision))&&Number(row.revision)>0)){
-       var hydratedDelete=await r18HydrateAttendanceRevisions([{
+       try{var hydratedDelete=await r18HydrateAttendanceRevisions([{
          id:String(row.id),student_id:String(row.student_id),class_id:String(row.class_id),
          date:String(row.date),expected_revision:null
        }],String(row.class_id),String(row.date),currentSchoolTenantId());
-       deleteBaseRow=Object.assign({},row,{revision:hydratedDelete[0]&&hydratedDelete[0].expected_revision});
+       deleteBaseRow=Object.assign({},row,{revision:hydratedDelete[0]&&hydratedDelete[0].expected_revision});}catch(revisionError){console.warn('شماره نسخه حذف در دسترس نبود؛ دستور حذف با کنترل تعارض ذخیره می‌شود.',revisionError);}
      }
      if(!enqueuePendingAttendanceDelete(row.class_id,row.date,row.student_id,deleteBaseRow))
        throw new Error('دستور حذف در حافظه محلی ذخیره نشد؛ عملیات لغو شد.');
@@ -9121,7 +9121,7 @@ async function saveAttendance(){
     });
     if(invalid.length){toast('وضعیت انتخاب‌شده برای '+invalid.length+' دانش‌آموز معتبر نیست؛ دوباره انتخاب کنید.');return;}
     if(!rows.length){toast('هیچ وضعیت جدیدی انتخاب نشده است؛ اطلاعات قبلی حذف نشد.');return;}
-    if(navigator.onLine&&!window.isOffline)rows=await r18HydrateAttendanceRevisions(rows,classId,date,tenantId);
+    if(navigator.onLine&&!window.isOffline){try{rows=await r18HydrateAttendanceRevisions(rows,classId,date,tenantId);}catch(revisionError){console.warn('شماره نسخه ثبت‌های قبلی در دسترس نبود؛ ثبت امن با کنترل تعارض ادامه می‌یابد.',revisionError);}}
     // اگر حذف کامل آفلاین هنوز در صف است، ابتدا همان عملیات را تأیید کن تا ثبت تازه بعداً حذف نشود.
     if(navigator.onLine&&!window.isOffline){
       var pendingAttendanceQueue=[];try{pendingAttendanceQueue=JSON.parse(localStorage.getItem('dastyar_pending_attendance_v1')||'[]')||[];}catch(e){}
