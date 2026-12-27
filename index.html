@@ -239,7 +239,7 @@
   function manualOfflineRequested(){try{return global.localStorage.getItem('dastyar_manual_offline')==='1';}catch(e){return false;}}
   async function hasPendingLocalOperations(){
     var queued=await allQueue().catch(function(){return [];});
-    var attendance=[];try{attendance=JSON.parse(global.localStorage.getItem('dastyar_pending_attendance_v1')||'[]')||[];}catch(e){}
+    var attendance=[];try{attendance=global.DastyarAttendanceQueue&&typeof global.DastyarAttendanceQueue.read==='function'?await global.DastyarAttendanceQueue.read():(JSON.parse(global.localStorage.getItem('dastyar_pending_attendance_v1')||'[]')||[]);}catch(e){try{attendance=JSON.parse(global.localStorage.getItem('dastyar_pending_attendance_v1')||'[]')||[];}catch(ignore){attendance=[];}}
     var docs=await allPendingDocuments().catch(function(){return [];});
     var archived=[];try{if(global.dastyarDocumentArchive&&typeof global.dastyarDocumentArchive.all==='function')archived=await global.dastyarDocumentArchive.all()||[];}catch(e){}
     var cachedPendingDocs=false;try{cachedPendingDocs=typeof cache!=='undefined'&&cache&&Array.isArray(cache.documents)&&cache.documents.some(function(row){return row&&row.pending_upload;});}catch(e){}
@@ -2132,6 +2132,104 @@ body.app-ready #dastyar-update-box.is-open { display:block !important; }
  window.__R18_EXPECTED_TENANT_ID=context.tenantId;window.__R18_EXPECTED_TENANT_KEY=context.tenantKey;
 })();
 window.DASTYAR_CONFIG = window.DASTYAR_SCHOOL_CONFIG_API.activate();
+(function installDastyarAttendanceQueueBridge(){
+ 'use strict';
+ var KEY='dastyar_pending_attendance_v1',storage=window.localStorage,api=window.__dastyarAttendanceQueueIDB;
+ if(!storage||!api||typeof api.read!=='function'||typeof api.write!=='function')return;
+ var proto=Object.getPrototypeOf(storage);
+ if(!proto||proto.__dastyarAttendanceQueueBridge)return;
+ var baseGet=proto.getItem,baseSet=proto.setItem,writeTail=Promise.resolve(),readyPromise=null,lastError=null;
+ function raw(){try{return baseGet.call(storage,KEY);}catch(e){return null;}}
+ function parse(value){if(value==null)return null;try{var q=JSON.parse(value);return Array.isArray(q)?q:null;}catch(e){return null;}}
+ function keyOf(item){return item&&item.class_id!=null&&item.date!=null?String(item.class_id)+'\\u0000'+String(item.date):'';}
+ function normalize(next,previous){
+  var prior=Object.create(null);
+  (Array.isArray(previous)?previous:[]).forEach(function(item){var k=keyOf(item);if(k)prior[k]=item;});
+  return (Array.isArray(next)?next:[]).map(function(item){
+   var copy=JSON.parse(JSON.stringify(item)),key=keyOf(copy),old=prior[key];
+   if(!old){copy.savedAt=Math.max(Number(copy.savedAt)||0,Date.now());return copy;}
+   var a=Object.assign({},copy),b=Object.assign({},old);delete a.savedAt;delete b.savedAt;
+   if(JSON.stringify(a)!==JSON.stringify(b))copy.savedAt=Math.max(Date.now(),(Number(old.savedAt)||0)+1);
+   else copy.savedAt=Number(copy.savedAt)||Number(old.savedAt)||0;
+   return copy;
+  });
+ }
+ function queueWrite(next,previous){
+  writeTail=writeTail.then(function(){return api.write(next,previous||[]);}).then(function(merged){
+   lastError=null;
+   var current=parse(raw());
+   if(current&&JSON.stringify(current)===JSON.stringify(next)&&JSON.stringify(current)!==JSON.stringify(merged)){
+    baseSet.call(storage,KEY,JSON.stringify(merged));
+   }
+   return merged;
+  }).catch(function(error){lastError=error;try{console.warn('پشتیبان IndexedDB صف حضور و غیاب در دسترس نیست؛ نسخه سازگار localStorage حفظ شد.',error);}catch(e){}return null;});
+  return writeTail;
+ }
+ function installSetBridge(){
+  proto.setItem=function(name,value){
+   var isQueue=this===storage&&String(name)===KEY,previous=isQueue?parse(raw()):null;
+   var result=baseSet.call(this,name,value);
+   if(isQueue){
+    var next=parse(String(value));
+    if(next){
+     var normalized=normalize(next,previous);
+     var normalizedText=JSON.stringify(normalized);
+     if(normalizedText!==String(value))baseSet.call(storage,KEY,normalizedText);
+     queueWrite(normalized,previous||[]);
+    }else lastError=new Error('ساختار صف حضور و غیاب معتبر نیست؛ نسخه محلی دست‌نخورده باقی ماند');
+   }
+   return result;
+  };
+ }
+ async function ready(){
+  if(readyPromise)return readyPromise;
+  readyPromise=(async function(){
+   await writeTail;
+   var legacyRaw=raw(),legacy=parse(legacyRaw),record=await api.read();
+   if(legacyRaw!==null&&legacy===null){
+    if(record&&Array.isArray(record.queue)){
+     baseSet.call(storage,KEY,JSON.stringify(record.queue));
+     return true;
+    }
+    throw new Error('صف قدیمی قابل‌خواندن نیست؛ از بازنویسی آن خودداری شد');
+   }
+   var initial=legacy||((record&&Array.isArray(record.queue))?record.queue:[]);
+   var merged=await api.write(initial,[]);
+   var verified=await api.read();
+   if(!verified||!Array.isArray(verified.queue)||JSON.stringify(verified.queue)!==JSON.stringify(merged))
+    throw new Error('تأیید مجدد صف حضور و غیاب در IndexedDB ناموفق بود');
+   if(legacyRaw===null||JSON.stringify(legacy)!==JSON.stringify(verified.queue))
+    baseSet.call(storage,KEY,JSON.stringify(verified.queue));
+   lastError=null;
+   return true;
+  })().catch(function(error){lastError=error;readyPromise=null;try{console.warn('مهاجرت صف حضور و غیاب به IndexedDB انجام نشد؛ نسخه قدیمی حفظ شد.',error);}catch(e){}return false;});
+  return readyPromise;
+ }
+ async function read(){
+  var ok=await ready();
+  if(ok){
+   await writeTail;
+   if(!lastError){
+    var record=await api.read();
+    if(record&&Array.isArray(record.queue)){
+     var text=JSON.stringify(record.queue);
+     if(raw()!==text)baseSet.call(storage,KEY,text);
+     return record.queue;
+    }
+   }
+  }
+  return parse(raw())||[];
+ }
+ installSetBridge();
+ Object.defineProperty(proto,'__dastyarAttendanceQueueBridge',{value:true,configurable:false});
+ window.DastyarAttendanceQueue={
+  ready:ready,
+  read:read,
+  flushWrites:async function(){await writeTail;return !lastError;},
+  status:function(){return {ready:!!readyPromise&&!lastError,pendingWrite:!!lastError,error:lastError?String(lastError.message||lastError):null};}
+ };
+ window.DastyarAttendanceQueue.ready().then(function(ok){if(!ok)console.warn('صف حضور و غیاب فعلاً از نسخه محلی سازگار استفاده می‌کند.');});
+})();
 (function applySchoolPwaBranding(){
  try{
   var config=window.DASTYAR_CONFIG||{},school=config.school||{};
@@ -3884,7 +3982,7 @@ function removePendingAttendanceRows(classId,date,studentId,cancelDelete){
       var rows=(item.rows||[]).filter(function(r){return String(r&&r.student_id)!==sid;});
       var deleted=(item.deleteStudentIds||[]).map(String);
       if(cancelDelete)deleted=deleted.filter(function(id){return id!==sid;});
-      return Object.assign({},item,{rows:rows,deleteStudentIds:deleted});
+      return Object.assign({},item,{rows:rows,deleteStudentIds:deleted,savedAt:Date.now()});
     }).filter(function(item){return item&&((Array.isArray(item.rows)&&item.rows.length)||(Array.isArray(item.deleteStudentIds)&&item.deleteStudentIds.length)||item.deleteAll);});
     localStorage.setItem('dastyar_pending_attendance_v1',JSON.stringify(q));
   }catch(e){console.warn('پاک‌سازی صف محلی حضور و غیاب ناموفق بود',e);}
@@ -3907,7 +4005,7 @@ async function flushPendingAttendanceToServer(){
   if(!navigator.onLine||!(typeof SB_URL!=='undefined'?SB_URL:window.SB_URL))return {ok:false,msg:'آفلاین'};
   var manuallyOffline=false,quotaRestricted=false;try{manuallyOffline=localStorage.getItem('dastyar_manual_offline')==='1';quotaRestricted=localStorage.getItem('dastyar_server_restricted_v1')==='1';}catch(e){}
   if(manuallyOffline||quotaRestricted||(typeof isAppOfflineNow==='function'&&isAppOfflineNow())){try{if(window.DastyarOffline&&typeof window.DastyarOffline.scheduleRecovery==='function')window.DastyarOffline.scheduleRecovery();}catch(e){}return {ok:false,msg:'حالت ذخیره محلی؛ صف حضور و غیاب محفوظ است',left:null};}
-  var q=[];try{q=JSON.parse(localStorage.getItem('dastyar_pending_attendance_v1')||'[]')||[];}catch(e){}
+  var q=[];try{q=window.DastyarAttendanceQueue&&typeof window.DastyarAttendanceQueue.read==='function'?await window.DastyarAttendanceQueue.read():(JSON.parse(localStorage.getItem('dastyar_pending_attendance_v1')||'[]')||[]);}catch(e){try{q=JSON.parse(localStorage.getItem('dastyar_pending_attendance_v1')||'[]')||[];}catch(ignore){q=[];}}
   if(!Array.isArray(q)||!q.length)return {ok:true,msg:'صف خالی',count:0};
   var remain=[],processedSnapshots=[],sent=0,quotaBlocked=false,finalQueueLeft=q.length;
   for(var i=0;i<q.length;i++){
