@@ -195,7 +195,7 @@ test('simultaneous full reloads are coalesced only within the same tenant and us
 });
 
 
-test('cold-start baseline keeps seven dashboard-critical tables and defers four secondary tables', () => {
+test('cold-start baseline keeps seven dashboard-critical tables and hydrates every role-scoped secondary table', () => {
   const reloadStart = html.indexOf('async function reloadAll()');
   const reloadEnd = html.indexOf('const previous={users:', reloadStart);
   assert.ok(reloadStart >= 0 && reloadEnd > reloadStart, 'core baseline must remain present');
@@ -206,9 +206,9 @@ test('cold-start baseline keeps seven dashboard-critical tables and defers four 
     "sb.from('sa_discipline')"
   ];
   for (const source of core) assert.ok(baseline.includes(source), 'missing core baseline source: ' + source);
-  for (const deferred of ['sa_scores','sa_competencies','sa_finance','sa_student_guidance']) {
+  for (const deferred of ['sa_scores','sa_competencies','sa_finance','sa_student_guidance','sa_achievements','sa_weekly_schedules','sa_homework_tasks','sa_homework_feedback','sa_class_homework','sa_class_homework_feedback','sa_messages','sa_teacher_parent_link_permission']) {
     assert.ok(baseline.includes("Promise.resolve({data:null,error:null,deferred:true})"), 'deferred table placeholders must preserve the baseline result shape');
-    assert.ok(html.includes("R18_TABLE_SCOPED_NAMES=['sa_scores','sa_competencies','sa_finance','sa_student_guidance']"));
+    assert.ok(html.includes("R18_TABLE_SCOPED_NAMES=['sa_scores','sa_competencies','sa_finance','sa_student_guidance','sa_achievements','sa_weekly_schedules','sa_homework_tasks','sa_homework_feedback','sa_class_homework','sa_class_homework_feedback','sa_messages','sa_teacher_parent_link_permission']"));
     assert.ok(html.includes(deferred), 'deferred table must remain represented in the sync contract: ' + deferred);
   }
   assert.match(html, /var baselineTablesFetched=!!\(u&&!u\.error&&c&&!c\.error&&s&&!s\.error&&a&&!a\.error&&ac&&!ac\.error&&ev&&!ev\.error&&di&&!di\.error\)/);
@@ -250,7 +250,7 @@ test('per-table watermark is captured before baseline and legacy global Delta ca
 });
 
 test('already hydrated table navigation does not issue repeated table RPCs', () => {
-  const start = html.indexOf('async function ensureR18TableHydrated(table)');
+  const start = html.indexOf('async function ensureR18TableHydrated(table,allowDuringBaseline)');
   const end = html.indexOf('var r18LegacySyncDelta=syncDelta;', start);
   const section = html.slice(start, end);
   assert.match(section, /if\(state\.hydrated\.indexOf\(table\)>=0\)return false;/);
@@ -277,7 +277,7 @@ test('new per-table state always starts from a fresh watermark, never an old glo
   const section = html.slice(start, end);
   assert.match(section, /r18TableSyncRpc\('get_sa_sync_table_watermarks',\{\},context\)/);
   assert.doesNotMatch(section, /legacyCursor|CURSOR_KEY/);
-  assert.match(section, /hydrated=\[\]/);
+  assert.match(section, /hydrated=\(existing&&Array\.isArray\(existing\.hydrated\)\?existing\.hydrated:\[\]\)\.filter/);
 });
 
 test('deferred baseline preserves pending local edits without merging every stale snapshot row', () => {
