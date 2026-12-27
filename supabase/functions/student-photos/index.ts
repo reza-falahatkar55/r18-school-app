@@ -40,6 +40,12 @@ function safeSegment(value: unknown): string | null {
 function expectedPath(tenantId: string, classId: string, studentId: string): string {
   return tenantId + "/" + classId + "/" + studentId + ".jpg";
 }
+function validPhotoPath(token: PhotoToken, student: Student): boolean {
+  const legacy = expectedPath(token.tenant_id, String(student.class_id), String(student.id));
+  const versionedPrefix = token.tenant_id + "/" + String(student.class_id) + "/" + String(student.id) + "/";
+  const path = String(student.photo_path || "");
+  return path === legacy || (path.startsWith(versionedPrefix) && /^[a-f0-9-]{36}\.jpg$/i.test(path.slice(versionedPrefix.length)));
+}
 async function authorizeToken(token: unknown): Promise<PhotoToken | null> {
   if (!admin || typeof token !== "string" || token.length < 48 || token.length > 256) return null;
   const result = await admin.from("sa_student_photo_tokens")
@@ -52,7 +58,11 @@ async function authorizeToken(token: unknown): Promise<PhotoToken | null> {
       !["admin", "teacher"].includes(role)) return null;
   row.role = role;
   row.class_ids = Array.isArray(row.class_ids) ? row.class_ids.map(String) : [];
-  const lastUsed = row.last_used_at ? Date.parse(row.last_used_at) : 0;\n  if (!lastUsed || Date.now() - lastUsed >= 5 * 60 * 1000) {\n    await admin.from("sa_student_photo_tokens").update({ last_used_at: new Date().toISOString() }).eq("token", token);\n  }
+  const lastUsed = row.last_used_at ? Date.parse(row.last_used_at) : 0;
+  if (!lastUsed || Date.now() - lastUsed >= 5 * 60 * 1000) {
+    await admin.from("sa_student_photo_tokens")
+      .update({ last_used_at: new Date().toISOString() }).eq("token", token);
+  }
   return row;
 }
 function studentAllowed(token: PhotoToken, student: Student): boolean {
@@ -107,13 +117,18 @@ async function listPhotos(token: PhotoToken, requestedIds: unknown): Promise<Res
 }
 async function uploadPhoto(token: PhotoToken, studentId: unknown, file: File): Promise<Response> {
   if (!admin) return json(503, { ok: false, error: "photo_service_not_configured" });
-  if (!(file instanceof File) || file.type !== "image/jpeg" || file.size < 1 || file.size > MAX_FILE_BYTES)
+  if (!(file instanceof File) || file.type !== "image/jpeg" || file.size < 4 || file.size > MAX_FILE_BYTES)
     return json(400, { ok: false, error: "invalid_photo_file" });
+  const signature = new Uint8Array(await file.slice(0, 3).arrayBuffer());
+  if (signature[0] !== 0xff || signature[1] !== 0xd8 || signature[2] !== 0xff)
+    return json(400, { ok: false, error: "invalid_jpeg_signature" });
   const student = await getStudent(token, studentId);
   if (!student || !student.class_id) return json(404, { ok: false, error: "student_not_found_or_not_allowed" });
-  const path = expectedPath(token.tenant_id, String(student.class_id), String(student.id));
+  const oldPath = String(student.photo_path || "");
+  const path = expectedPath(token.tenant_id, String(student.class_id), String(student.id))
+    .replace(/\.jpg$/, "/" + crypto.randomUUID() + ".jpg");
   const uploaded = await admin.storage.from(BUCKET).upload(path, file, {
-    contentType: "image/jpeg", cacheControl: "3600", upsert: true,
+    contentType: "image/jpeg", cacheControl: "3600", upsert: false,
   });
   if (uploaded.error) return json(503, { ok: false, error: "photo_upload_failed" });
   const updated = await admin.from("sa_students").update({ photo_path: path })
@@ -121,6 +136,9 @@ async function uploadPhoto(token: PhotoToken, studentId: unknown, file: File): P
   if (updated.error) {
     await admin.storage.from(BUCKET).remove([path]);
     return json(500, { ok: false, error: "photo_metadata_update_failed" });
+  }
+  if (oldPath && oldPath !== path && validPhotoPath(token, { ...student, photo_path: oldPath })) {
+    await admin.storage.from(BUCKET).remove([oldPath]);
   }
   const signed = await admin.storage.from(BUCKET).createSignedUrl(path, SIGNED_URL_SECONDS);
   if (signed.error || !signed.data?.signedUrl)
@@ -131,16 +149,15 @@ async function deletePhoto(token: PhotoToken, studentId: unknown): Promise<Respo
   if (!admin) return json(503, { ok: false, error: "photo_service_not_configured" });
   const student = await getStudent(token, studentId);
   if (!student || !student.class_id) return json(404, { ok: false, error: "student_not_found_or_not_allowed" });
-  const expected = expectedPath(token.tenant_id, String(student.class_id), String(student.id));
   const currentPath = String(student.photo_path || "");
-  if (currentPath && currentPath !== expected) return json(409, { ok: false, error: "photo_path_scope_mismatch" });
-  if (currentPath) {
-    const removed = await admin.storage.from(BUCKET).remove([currentPath]);
-    if (removed.error) return json(503, { ok: false, error: "photo_delete_failed" });
-  }
+  if (currentPath && !validPhotoPath(token, student)) return json(409, { ok: false, error: "photo_path_scope_mismatch" });
   const updated = await admin.from("sa_students").update({ photo_path: null })
     .eq("tenant_id", token.tenant_id).eq("id", student.id);
   if (updated.error) return json(500, { ok: false, error: "photo_metadata_delete_failed" });
+  if (currentPath) {
+    const removed = await admin.storage.from(BUCKET).remove([currentPath]);
+    if (removed.error) return json(200, { ok: true, cleanup_pending: true });
+  }
   return json(200, { ok: true });
 }
 
