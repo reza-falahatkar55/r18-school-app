@@ -9087,6 +9087,23 @@ function r18MarkAttendanceQueueConflict(classId,date,conflicts){
    localStorage.setItem(key,JSON.stringify(queue));
  }catch(error){console.warn('ثبت وضعیت تعارض صف حضور و غیاب ناموفق بود؛ صف اصلی حفظ شد.',error);}
 }
+function r18QueueAttendanceConflictIntent(classId,date,rows){
+ try{
+   var key='dastyar_pending_attendance_v1',queue=JSON.parse(localStorage.getItem(key)||'[]')||[];
+   if(!Array.isArray(queue))queue=[];
+   var classKey=String(classId),dateKey=String(date),submitted=Array.isArray(rows)?rows:[];
+   var ids=new Set(submitted.map(function(row){return String(row&&row.student_id);}));
+   var prior=queue.find(function(item){return item&&String(item.class_id)===classKey&&String(item.date)===dateKey;});
+   var mergedRows=(prior&&Array.isArray(prior.rows)?prior.rows:[]).filter(function(row){return !ids.has(String(row&&row.student_id));}).concat(submitted);
+   var mergedDeletes=(prior&&Array.isArray(prior.deleteStudentIds)?prior.deleteStudentIds:[]).map(String).filter(function(id){return !ids.has(id);});
+   var mergedDeleteExpected=(prior&&Array.isArray(prior.deleteExpected)?prior.deleteExpected:[]).filter(function(row){return row&&!ids.has(String(row.student_id));});
+   queue=queue.filter(function(item){return !(item&&String(item.class_id)===classKey&&String(item.date)===dateKey);});
+   var next=Object.assign({},prior||{},{class_id:classKey,date:dateKey,rows:mergedRows,
+     deleteStudentIds:mergedDeletes,deleteExpected:mergedDeleteExpected,savedAt:Date.now(),conflict:true});
+   queue.push(next);
+   localStorage.setItem(key,JSON.stringify(queue));
+ }catch(error){console.warn('حفظ نیت محلی متعارض در صف انجام نشد.',error);}
+}
 async function saveAttendance(){
   if(window.__dastyarSavingAttendance){toast('ذخیره حضور و غیاب در حال انجام است؛ کمی صبر کنید');return;}
   window.__dastyarSavingAttendance=true;
@@ -9152,6 +9169,8 @@ async function saveAttendance(){
           if(rpcPayload.ok!==true){
             var conflicts=Array.isArray(rpcPayload.conflicts)?rpcPayload.conflicts:[];
             r18MergeAttendanceConflictRows(conflicts);
+            r18QueueAttendanceConflictIntent(classId,date,rows);
+            r18MarkAttendanceQueueConflict(classId,date,conflicts);
             toast(r18AttendanceConflictMessage(conflicts));
             return;
           }
