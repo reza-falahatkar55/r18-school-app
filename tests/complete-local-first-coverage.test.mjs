@@ -63,8 +63,8 @@ test('weekly schedules, achievements and homework use verified local rows rather
   const homeworkStart = html.indexOf('async function queryHomework(classIds)');
   const homeworkEnd = html.indexOf('function studentName', homeworkStart);
   const homework = html.slice(homeworkStart, homeworkEnd);
-  assert.match(homework, /appCache\(\)\.homework_tasks/);
-  assert.match(homework, /appCache\(\)\.homework_feedback/);
+  assert.match(homework, /c\.homework_tasks/);
+  assert.match(homework, /c\.homework_feedback/);
   assert.doesNotMatch(homework, /client\.from\('sa_homework_tasks'\)|client\.from\('sa_homework_feedback'\)/);
 });
 
