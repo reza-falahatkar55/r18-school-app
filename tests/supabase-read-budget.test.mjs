@@ -15,26 +15,19 @@ test('offline attendance baseline never attempts a Supabase request', () => {
   assert.doesNotMatch(offline, /sb\.from\(/, 'offline path must not issue REST reads');
 });
 
-test('hydrated document list uses tenant-scoped Delta cache instead of full list reads', () => {
+test('document list always reads the verified IndexedDB snapshot and never falls back to a full table query', () => {
   const start = html.indexOf('async function loadSchoolDocuments(');
   assert.notEqual(start, -1, 'document loader must exist');
-  const readyStart = html.indexOf('var deltaDocumentCacheReady=!!(', start);
-  const localStart = html.indexOf('var localCacheOnly=!!(', readyStart);
-  const branchStart = html.indexOf('if(localCacheOnly){', localStart);
-  const networkStart = html.indexOf("else if(typeof sb!=='undefined'&&sb&&navigator.onLine&&!window.isOffline){", branchStart);
-  assert.ok(readyStart > start && localStart > readyStart && branchStart > localStart && networkStart > branchStart);
-  const ready = html.slice(readyStart, localStart);
-  assert.match(ready, /window\.__dastyarDeltaSyncReady/);
-  assert.match(ready, /dastyar_delta_docs_hydrated_v1/);
-  assert.match(ready, /currentSchoolTenantId\(\)/, 'cache identity must include tenant');
-  assert.match(ready, /Array\.isArray\(cache\.documents\)/);
-  const localBranch = html.slice(branchStart, networkStart);
-  assert.match(localBranch, /data=\(cache\.documents\|\|\[\]\)\.slice\(\)/);
-  assert.match(localBranch, /__dastyarIsDeltaCircuitOpen/, 'Delta outage must retain local cache rather than force a full read');
-  const localCondition = html.slice(localStart, branchStart);
-  assert.match(localCondition, /!forceServerRefresh/, 'explicit refresh must bypass the local-only path');
-  assert.match(html.slice(networkStart, networkStart + 1800), /sb\.from\('sa_documents'\)/, 'full fetch remains available for initial hydration and explicit recovery');
-  assert.match(html, /loadSchoolDocuments\(true\)/, 'manual refresh control must remain available');
+  const end = html.indexOf('function ', start + 40);
+  const loader = html.slice(start, end);
+  assert.match(loader, /var localCacheOnly=true/);
+  assert.match(loader, /cache\.documents/);
+  assert.doesNotMatch(loader, /else if\(typeof sb!=='undefined'&&sb&&navigator\.onLine/);
+  const refreshStart = html.indexOf('async function refreshDashboardDocumentCache()');
+  const refreshEnd = html.indexOf('var __dastyarDashboardRecordsRefreshAt', refreshStart);
+  const refresh = html.slice(refreshStart, refreshEnd);
+  assert.match(refresh, /__r18IsLocalFirstTableReady/);
+  assert.doesNotMatch(refresh, /sb\.from\('sa_documents'\)/);
 });
 
 test('document and photo cache scopes include the active tenant', () => {
@@ -114,12 +107,12 @@ test('manager attendance class refresh uses a linear merge and avoids snapshot w
 
 test('manager class panel reuses tenant baseline and Delta cache', () => {
   const start = html.indexOf('async function refreshManagerClasses(force)');
-  const fast = html.indexOf('if(!force&&window.__dastyarDeltaSyncReady&&!(window.__dastyarIsDeltaCircuitOpen', start);
+  const fast = html.indexOf('if(window.__dastyarDeltaSyncReady&&Array.isArray(cache.classes))', start);
   const network = html.indexOf("var result=await sb.from('sa_classes')", start);
   assert.ok(start !== -1 && fast > start && network > fast);
   const fastPath = html.slice(fast, network);
   assert.match(fastPath, /Array\.isArray\(cache\.classes\)/);
-  assert.match(fastPath, /managerRows=cache\.classes\.slice\(\)/);
+  assert.match(fastPath, /managerRows=cache\.classes\.filter/);
   assert.match(fastPath, /return true;/);
 });
 
