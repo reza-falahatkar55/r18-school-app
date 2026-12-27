@@ -22089,6 +22089,11 @@ if(typeof r18ActualLogin==='function')window.doLogin=async function(){
 console.info('[دستیار] همگام‌سازی افزایشی پایدار آماده است.');
 
 /* R18 complete Local-First adapters: manager tables + teacher class snapshots. */
+window.__r18CursorScopeMatches=cursorScopeMatches;
+window.__r18CursorValue=cursorValue;
+window.__r18TableSyncScope=r18TableSyncScope;
+window.__r18ReadTableSyncState=readR18TableSyncState;
+window.__r18GetLocalCacheSnapshot=function(){return cache;};
 window.__r18IsTableHydrated=function(table,classIds){
  if(user&&user.role==='teacher'){
   if(table==='sa_messages')return window.__r18TeacherMessagesHydrated===true;
