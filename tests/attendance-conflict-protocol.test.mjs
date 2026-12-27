@@ -110,3 +110,24 @@ test('a persisted attendance conflict is announced again when its class/date is 
   assert.match(ui, /window\.__r18AttendanceConflictNoticeKeys/);
   assert.match(ui, /toast\(r18AttendanceConflictMessage\(pending\.conflictDetails\|\|\[\]\)\)/);
 });
+
+const naturalKeyMigration = fs.readFileSync(
+  'supabase/migrations/20261227200000_r18_attendance_natural_key_guard.sql',
+  'utf8'
+);
+
+test('attendance RPC rejects an id paired with another student, class, or date before writing', () => {
+  assert.match(naturalKeyMigration, /v_existing\.student_id IS DISTINCT FROM v_row\.student_id/);
+  assert.match(naturalKeyMigration, /v_existing\.class_id IS DISTINCT FROM v_row\.class_id/);
+  assert.match(naturalKeyMigration, /v_existing\.date IS DISTINCT FROM v_row\.date/);
+  const conflictGate = naturalKeyMigration.indexOf('IF jsonb_array_length(v_conflicts) > 0 THEN');
+  const firstWrite = naturalKeyMigration.indexOf('INSERT INTO public.sa_attendance AS target', conflictGate);
+  assert.ok(conflictGate > 0 && firstWrite > conflictGate,
+    'mismatched logical identity must be returned as a conflict before any write');
+});
+
+test('attendance RPC rejects duplicate logical student/class/date operations in one batch', () => {
+  assert.match(naturalKeyMigration, /GROUP BY student_id,class_id,date\s+HAVING count\(\*\) > 1/);
+  assert.match(naturalKeyMigration, /JOIN jsonb_to_recordset\(p_deletes\) AS d\(student_id text,class_id text,date text\)\s+USING\(student_id,class_id,date\)/);
+  assert.match(naturalKeyMigration, /duplicate or overlapping attendance operations/);
+});
