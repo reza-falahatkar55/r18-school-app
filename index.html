@@ -22303,9 +22303,9 @@ window.refreshManagerAttendanceFromServer=async function(date,classId,force,call
    if(navigator.onLine&&!window.isOffline&&!window.__r18DeltaUiApplying){
     try{await syncDelta();}catch(e){console.warn('Attendance Delta refresh failed; local snapshot retained.',e);if(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen())return true;}
    }
-   window.__r18DeltaUiApplying=true;
+   var wasApplying=!!window.__r18DeltaUiApplying;if(!wasApplying)window.__r18DeltaUiApplying=true;
    try{return await r18OriginalManagerAttendanceLocalFirst(date,classId,false,callerWillRender);}
-   finally{window.__r18DeltaUiApplying=false;}
+   finally{if(!wasApplying)window.__r18DeltaUiApplying=false;}
   }
  }
  return r18OriginalManagerAttendanceLocalFirst.apply(this,arguments);
