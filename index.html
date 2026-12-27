@@ -21811,10 +21811,20 @@ async function r18TeacherReloadAll(){
  window.__dastyarDeltaBaselinePending=false;
  window.__dastyarDeltaBaselineTablesSuccess=false;
  window.__dastyarAttendanceFetchWasRemote=false;
- if(!navigator.onLine||window.isOffline){await loadLocalSnapshot();r18FilterTeacherCacheToAssignedClasses();return {ok:true,local:true,offline:true};}
+ try{await loadLocalSnapshot();r18FilterTeacherCacheToAssignedClasses();}catch(e){}
+ if(!navigator.onLine||window.isOffline)return {ok:true,local:true,offline:true};
  var ok=await r18PrepareTeacherClassMetadata();
  if(!ok)return false;
- return {ok:true,teacherClassMetadataVerified:true,tenantId:currentSchoolTenantId(),authGeneration:Number(window.__r18AuthContextGeneration||0),userId:String(user.account_id||user.id||user.username||''),role:'teacher',classIds:Array.from(r18TeacherAllowedClassIdSet(user)).sort().join(',')};
+ var context=captureR18SyncContext();
+ try{
+  await ensureR18TableWatermarks(context);
+  await ensureR18TableHydrated('sa_messages',true);
+  await syncR18TableScopedDelta(true);
+ }catch(userTableError){
+  console.warn('بازیابی پیام‌های مجاز معلم از حافظه محلی یا Delta کامل نشد.',userTableError);
+  return {ok:false,userScopedBaselineFailed:true};
+ }
+ return {ok:true,teacherClassMetadataVerified:true,userScopedBaselineVerified:true,tenantId:currentSchoolTenantId(),authGeneration:Number(window.__r18AuthContextGeneration||0),userId:String(user.account_id||user.id||user.username||''),role:'teacher',classIds:Array.from(r18TeacherAllowedClassIdSet(user)).sort().join(',')};
 }
 
 var r18LegacySyncDelta=syncDelta;
