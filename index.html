@@ -13746,6 +13746,7 @@ async function loadWeeklySchedules(force){
  const classIds=classes.filter(c=>c&&c.id!=null).map(c=>String(c.id)).sort();
  if(!classIds.length)return;
  const contextKey=weeklyLoadTenantId+'|'+weeklyLoadUserKey+'|'+classIds.join(',');
+ if(weeklyLoadPromise&&weeklyLoadContextKey===contextKey)return weeklyLoadPromise;
  if(user.role==='teacher'&&window.__r18EnsureLocalFirstTablesForClasses){
   try{await window.__r18EnsureLocalFirstTablesForClasses(['sa_weekly_schedules'],classIds);}catch(e){console.warn('آماده‌سازی محلی برنامه هفتگی کامل نشد.',e);}
  }
