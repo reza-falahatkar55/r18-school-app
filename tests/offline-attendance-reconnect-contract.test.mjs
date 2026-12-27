@@ -143,7 +143,9 @@ const baseAttendanceRow = {
   student_id: 'student-a',
   class_id: 'class-a',
   date: '1405/09/26',
-  status: 'present'
+  status: 'present',
+  revision: 2,
+  updated_at: '2026-12-27T15:00:00.000Z'
 };
 function makeFlushHarness(serverRow, mutateQueueDuringReadback) {
   const initialItem = {
