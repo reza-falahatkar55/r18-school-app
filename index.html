@@ -8810,27 +8810,38 @@ async function deleteAttendanceRecord(id){
  const st=(cache.students||[]).find(a=>String(a.id)===String(row.student_id));
  if(!confirm('غیبت/حضور ثبت‌شده '+(st?((st.first_name||'')+' '+(st.last_name||'')):'دانش‌آموز')+' در تاریخ '+(row.date||'')+' حذف شود؟'))return;
  try{
-   // حذف محلی فوری و حذف همان رکورد از صف آفلاین
-   removePendingAttendanceRows(row.class_id,row.date,row.student_id,isPendingLocalAttendanceRow(row));
+   // حذف محلی فوری؛ رکورد سروری فقط با revision قبلی خودش از سرور حذف می‌شود.
+   var pendingOnly=isPendingLocalAttendanceRow(row),serverOk=false,serverMsg='';
+   if(pendingOnly)removePendingAttendanceRows(row.class_id,row.date,row.student_id,true);
+   else{
+     var deleteBaseRow=row;
+     if(navigator.onLine&&!(Number.isInteger(Number(row.revision))&&Number(row.revision)>0)){
+       var hydratedDelete=await r18HydrateAttendanceRevisions([{
+         id:String(row.id),student_id:String(row.student_id),class_id:String(row.class_id),
+         date:String(row.date),expected_revision:null
+       }],String(row.class_id),String(row.date),currentSchoolTenantId());
+       deleteBaseRow=Object.assign({},row,{revision:hydratedDelete[0]&&hydratedDelete[0].expected_revision});
+     }
+     if(!enqueuePendingAttendanceDelete(row.class_id,row.date,row.student_id,deleteBaseRow))
+       throw new Error('دستور حذف در حافظه محلی ذخیره نشد؛ عملیات لغو شد.');
+   }
    cache.attendance=(cache.attendance||[]).filter(a=>String(a.id)!==String(id));
    try{ if(row.student_id) attState[row.student_id]=''; }catch(e){}
    try{localStorage.setItem('dastyar_school_snapshot_v1',JSON.stringify(cache));}catch(e){}
    try{if(window.DastyarOffline&&DastyarOffline.saveSnapshot)await DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache)));}catch(e){}
    const node=document.getElementById('att-hist-row-'+String(id).replace(/[^a-zA-Z0-9_-]/g,''));if(node)node.remove();
-   // سرور
-   var serverOk=false, serverMsg='';
-   if(sb&&!isPendingLocalAttendanceRow(row)){
+   if(!pendingOnly&&navigator.onLine){
      try{
-       const result=await sb.from('sa_attendance').delete().eq('id',id);
-       if(result&&!result.error)serverOk=true;
-       else serverMsg=(result&&result.error&&result.error.message)||'حذف سرور تأیید نشد';
+       const result=await flushPendingAttendanceToServer();
+       serverOk=!!(result&&result.ok===true&&!hasPendingAttendanceDelete(row.class_id,row.date,row.student_id));
+       if(!serverOk)serverMsg=(result&&result.msg)||'حذف هنوز به دلیل تعارض یا قطعی سرور تأیید نشده است';
      }catch(e){serverMsg=e.message||String(e);}
    }
    try{loadAttendanceUI();}catch(e){}
    try{refreshAttendanceDashboardNow();}catch(e){}
-   if(isPendingLocalAttendanceRow(row))toast('رکورد محلی حذف شد؛ چون هنوز به سرور نرفته بود، هیچ عملیات حذف سروری ثبت نشد.');
-   else if(serverOk)toast('رکورد حضور و غیاب حذف شد.');
-   else toast('رکورد از این دستگاه حذف شد'+(serverMsg?('؛ سرور: '+serverMsg):''));
+   if(pendingOnly)toast('رکورد محلی حذف شد؛ چون هنوز به سرور نرفته بود، حذف سروری لازم نبود.');
+   else if(serverOk)toast('رکورد حضور و غیاب حذف شد و سرور حذف را تأیید کرد.');
+   else toast('رکورد از این دستگاه پنهان شد؛ دستور حذف تا تأیید سرور محفوظ می‌ماند'+(serverMsg?('؛ '+serverMsg):''));
  }catch(e){toast('حذف انجام نشد: '+(e&&e.message||e));}
 }
 var __r18AttendanceLoadSequence=0;
