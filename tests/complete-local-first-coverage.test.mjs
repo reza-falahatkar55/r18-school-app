@@ -1,0 +1,119 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const html = fs.readFileSync('index.html', 'utf8');
+const migration = fs.readFileSync('supabase/migrations/20261227190000_r18_complete_local_first_delta_coverage.sql', 'utf8');
+
+const scopedTables = [
+  'sa_scores','sa_competencies','sa_finance','sa_student_guidance',
+  'sa_achievements','sa_weekly_schedules','sa_homework_tasks',
+  'sa_homework_feedback','sa_class_homework','sa_class_homework_feedback',
+  'sa_messages','sa_teacher_parent_link_permission'
+];
+
+test('manager baseline includes every role-authorized cache table and is mandatory before login completes', () => {
+  assert.match(html, /var R18_TABLE_SCOPED_NAMES=\[/);
+  for (const table of scopedTables) assert.ok(html.includes("'" + table + "'"), 'missing scoped table ' + table);
+  assert.match(html, /function r18TablesForCurrentRole\(\)/);
+  assert.match(html, /window\.__dastyarLocalFirstTablesReady=roleTables\.slice\(\)/);
+  assert.match(html, /تکمیل baseline همه جدول‌های مدرسه ناموفق بود/);
+  const returning = html.slice(html.indexOf("if(typeof originalReload==='function')window.reloadAll=async function(){"));
+  assert.match(returning, /baselineFailed:true/);
+});
+
+test('teacher first class baseline includes all class-readable historical tables', () => {
+  const start = html.indexOf('async function r18TeacherClassBaseline(classId,context)');
+  const end = html.indexOf('async function r18SyncTeacherClassDelta(classId)', start);
+  assert.ok(start >= 0 && end > start);
+  const body = html.slice(start, end);
+  for (const table of [
+    'sa_students','sa_attendance','sa_activities','sa_evaluations','sa_discipline',
+    'sa_documents','sa_scores','sa_competencies','sa_finance','sa_student_guidance',
+    'sa_achievements','sa_weekly_schedules','sa_homework_tasks','sa_homework_feedback',
+    'sa_class_homework','sa_class_homework_feedback'
+  ]) assert.ok(body.includes("'" + table + "'"), 'teacher baseline missing ' + table);
+  assert.ok(body.indexOf('get_sa_sync_class_watermark') < body.indexOf("r18FetchTeacherClassRows('sa_students'"));
+  assert.ok(body.indexOf('r18PersistTeacherClassSnapshot(classId,context,true)') < body.indexOf('r18SaveTeacherClassState(classId,state,context)'));
+});
+
+test('returning teacher class metadata and class data are read from IndexedDB before any server baseline', () => {
+  const start = html.indexOf('async function r18PrepareTeacherClassMetadata()');
+  const end = html.indexOf('async function r18LoadTeacherClassMetadataOffline()', start);
+  const metadata = html.slice(start, end);
+  assert.ok(metadata.indexOf('r18LoadTeacherClassMetadataOffline()') < metadata.indexOf("from('sa_classes')"));
+  assert.match(html, /window\.__r18IsLocalFirstTableReady=function\(table,classId\)/);
+  assert.match(html, /window\.__r18EnsureLocalFirstTablesForClasses=async function\(tables,classIds\)/);
+});
+
+test('weekly schedules, achievements and homework use verified local rows rather than repeat full table reads', () => {
+  const weeklyStart = html.indexOf('async function loadWeeklySchedules(force)');
+  const weeklyEnd = html.indexOf('function selectedWeekly()', weeklyStart);
+  const weekly = html.slice(weeklyStart, weeklyEnd);
+  assert.match(weekly, /__r18IsLocalFirstTableReady/);
+  assert.match(weekly, /cache\.weekly_schedules/);
+  assert.ok(weekly.indexOf('return;') < weekly.indexOf("sb.from('sa_weekly_schedules')"));
+
+  const achievementStart = html.indexOf('async function load(){', html.indexOf('dastyar-achievements-module-v1'));
+  const achievementEnd = html.indexOf('function allowedStudent', achievementStart);
+  const achievements = html.slice(achievementStart, achievementEnd);
+  assert.match(achievements, /cache\.achievements/);
+  assert.doesNotMatch(achievements, /sa_achievements_list/);
+
+  const homeworkStart = html.indexOf('async function queryHomework(classIds)');
+  const homeworkEnd = html.indexOf('function studentName', homeworkStart);
+  const homework = html.slice(homeworkStart, homeworkEnd);
+  assert.match(homework, /cache\.homework_tasks/);
+  assert.match(homework, /cache\.homework_feedback/);
+  assert.doesNotMatch(homework, /client\.from\('sa_homework_tasks'\)|client\.from\('sa_homework_feedback'\)/);
+});
+
+test('manager messages are restored from local baseline and not fetched as a full table on every open', () => {
+  const start = html.indexOf('function loadSchoolMessages(forceMode)');
+  const end = html.indexOf('async function deleteSchoolMessage', start);
+  const loader = html.slice(start, end);
+  assert.match(loader, /__r18IsLocalFirstTableReady\('sa_messages'\)/);
+  assert.match(loader, /cache\.messages/);
+  assert.ok(loader.indexOf('cache.messages') < loader.indexOf("sb.from('sa_messages')"));
+});
+
+test('Delta keeps queued offline writes and attendance-specific queued edits from being overwritten', () => {
+  assert.match(html, /function r18PendingQueueTargetsRow\(queue,table,pk,id\)/);
+  assert.match(html, /item\.payload!==undefined\?item\.payload:item\.body/);
+  assert.match(html, /dastyar_pending_attendance_v1/);
+  assert.match(html, /r18PendingAttendanceWrite/);
+  assert.match(html, /r18PendingAttendanceDelete/);
+  assert.match(html, /preservePending\?Object\.assign\(\{\},row,oldCachedRow\)/);
+});
+
+test('table baseline is paginated and cursor is saved only after IndexedDB read-back', () => {
+  const start = html.indexOf('async function ensureR18TableHydrated(table,allowDuringBaseline)');
+  const end = html.indexOf('async function hydrateR18InitialTables(context,allowDuringBaseline)', start);
+  const body = html.slice(start, end);
+  assert.match(body, /pageSize=500/);
+  assert.match(body, /query\.range\(offset,offset\+pageSize-1\)/);
+  assert.ok(body.indexOf('persistR18SnapshotBeforeCursor(cache') < body.indexOf('state.hydrated.push(table)'));
+  assert.ok(body.indexOf('state.hydrated.push(table)') < body.indexOf('saveR18TableSyncState(state,context)'));
+});
+
+test('database change journal covers class-scoped and manager-only data tables', () => {
+  for (const table of [
+    'sa_achievements','sa_weekly_schedules','sa_homework_tasks','sa_homework_feedback',
+    'sa_class_homework','sa_class_homework_feedback','sa_messages','sa_teacher_parent_link_permission'
+  ]) {
+    assert.ok(migration.includes("'" + table + "'"), 'migration missing ' + table);
+  }
+  assert.match(migration, /CREATE TRIGGER r18_capture_sync_change AFTER INSERT OR UPDATE OR DELETE/);
+  assert.match(migration, /dastyar_private\.capture_school_sync_change\(\)/);
+  assert.match(migration, /dastyar_private\.school_sync_scope/);
+  assert.match(migration, /get_sa_sync_changes_by_class/);
+  assert.match(migration, /get_sa_sync_changes_by_table/);
+  assert.match(migration, /sa_class_homework_feedback/);
+});
+
+test('teacher Delta excludes manager-only message and permission rows, and secrets stay out of generic cache', () => {
+  assert.match(migration, /v_role = 'teacher' AND allowed\.table_name NOT IN\s*\('sa_users','sa_messages','sa_teacher_parent_link_permission'\)/);
+  assert.match(migration, /names\.table_name NOT IN\s*\('sa_users','sa_messages','sa_teacher_parent_link_permission'\)/);
+  assert.doesNotMatch(migration, /'sa_student_photo_tokens'|'sa_shared_inbox_tokens'|'sa_shared_inbox_bootstrap'|'sa_parent_portal_packages'/);
+  assert.doesNotMatch(html, /sa_parent_portal_packages:\{key:/);
+});
