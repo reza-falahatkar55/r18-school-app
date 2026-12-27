@@ -211,3 +211,79 @@ test('real IndexedDB queue read/write helpers commit one snapshot transactionall
   assert.deepEqual(JSON.parse(JSON.stringify(stored.queue)), [],
     'transactional removal must persist the confirmed empty queue');
 });
+
+test('two offline tabs editing different students in the same class/date merge both queue rows', () => {
+  const merge = loadMergeHelper();
+  const base = [{ class_id: 'class-a', date: 'day', savedAt: 10, rows: [], deleteStudentIds: [], deleteExpected: [] }];
+  const tabA = [{ ...base[0], savedAt: 11, rows: [{ student_id: 's1', status: 'present' }] }];
+  const tabB = [{ ...base[0], savedAt: 12, rows: [{ student_id: 's2', status: 'absent' }] }];
+  const afterA = merge(base, tabA, base);
+  const afterB = merge(afterA, tabB, base);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(afterB[0].rows.map(row => [row.student_id, row.status]).sort())),
+    [['s1', 'present'], ['s2', 'absent']],
+    'a stale tab snapshot must not erase a different student operation in the same class/date group'
+  );
+  assert.equal(afterB[0].conflict, false,
+    'independent student edits should merge without a conflict');
+});
+
+test('same-student concurrent tab edits preserve the committed queue intent and retain the other intent as a conflict', () => {
+  const merge = loadMergeHelper();
+  const base = [{ class_id: 'class-a', date: 'day', savedAt: 10, rows: [{ student_id: 's1', status: 'present' }], deleteStudentIds: [] }];
+  const tabA = [{ ...base[0], savedAt: 11, rows: [{ student_id: 's1', status: 'late' }] }];
+  const tabB = [{ ...base[0], savedAt: 12, rows: [{ student_id: 's1', status: 'absent' }] }];
+  const afterA = merge(base, tabA, base);
+  const afterB = merge(afterA, tabB, base);
+  assert.equal(afterB[0].rows[0].status, 'late',
+    'the second stale tab must not silently overwrite the first tab intent');
+  assert.equal(afterB[0].conflict, true);
+  assert.equal(afterB[0].conflictDetails[0].student_id, 's1');
+  assert.equal(afterB[0].conflictDetails[0].local_intent.row.status, 'absent',
+    'the attempted conflicting local value must remain recoverable');
+});
+
+test('a confirmed queue removal cannot erase another tab newer edit for the same student', () => {
+  const merge = loadMergeHelper();
+  const base = [{ class_id: 'class-a', date: 'day', savedAt: 10, rows: [{ student_id: 's1', status: 'present' }, { student_id: 's2', status: 'present' }], deleteStudentIds: [] }];
+  const otherTab = [{ ...base[0], savedAt: 11, rows: [{ student_id: 's1', status: 'present' }, { student_id: 's2', status: 'late' }] }];
+  const current = merge(base, otherTab, base);
+  const confirmedRemoval = [{ ...base[0], savedAt: 12, rows: [{ student_id: 's1', status: 'late' }], deleteStudentIds: [] }];
+  const result = merge(current, confirmedRemoval, base);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(result[0].rows.map(row => [row.student_id, row.status]).sort())),
+    [['s1', 'late'], ['s2', 'late']],
+    'the newer s2 intent must remain while the observed s1 operation is reconciled'
+  );
+  assert.equal(result[0].conflict, true,
+    'a removal racing with a newer same-student operation must be surfaced, not silently applied');
+});
+
+test('explicitly resaving one student resolves only that student conflict', () => {
+  const merge = loadMergeHelper();
+  const conflicted = [{
+    class_id: 'class-a', date: 'day', savedAt: 12, conflict: true,
+    rows: [{ student_id: 's1', status: 'late' }, { student_id: 's2', status: 'present' }],
+    deleteStudentIds: [],
+    conflictDetails: [
+      { student_id: 's1', operation: 'local-tab-conflict' },
+      { student_id: 's2', operation: 'server-conflict' }
+    ]
+  }];
+  const resolvedOne = [{
+    class_id: 'class-a', date: 'day', savedAt: 13, conflict: false,
+    rows: [{ student_id: 's1', status: 'excused' }, { student_id: 's2', status: 'present' }],
+    deleteStudentIds: []
+  }];
+  const result = merge(conflicted, resolvedOne, conflicted);
+  assert.equal(result[0].conflict, true,
+    'resolving one student must not clear a different unresolved conflict');
+  assert.deepEqual(JSON.parse(JSON.stringify(result[0].conflictDetails.map(item => item.student_id))), ['s2']);
+  const resolvedTwo = [{
+    ...result[0], savedAt: 14, conflict: false,
+    rows: [{ student_id: 's1', status: 'excused' }, { student_id: 's2', status: 'late' }]
+  }];
+  const final = merge(result, resolvedTwo, result);
+  assert.equal(final[0].conflict, false);
+  assert.equal(final[0].conflictDetails, undefined);
+});
