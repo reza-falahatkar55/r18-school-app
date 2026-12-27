@@ -6337,26 +6337,22 @@ async function fetchTeacherScopedDocuments(){
   return {data:null,error:{message:'Scoped teacher document result exceeded the 18000-row safety limit; local cache was preserved.'}};
 }
 async function refreshDashboardDocumentCache(){
-  if(!user||!sb||!navigator.onLine||window.isOffline||window.__dastyarDeltaBaselinePending||(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen()))return 0;
+  if(!user)return 0;
   try{if(typeof ensureSchoolDocumentRealtimeSync==='function')ensureSchoolDocumentRealtimeSync();}catch(e){}
   if(__dastyarDashboardDocsRefreshPromise)return __dastyarDashboardDocsRefreshPromise;
-  if(Date.now()-__dastyarDashboardDocsRefreshAt<300000)return 0;
-  __dastyarDashboardDocsRefreshAt=Date.now();
   __dastyarDashboardDocsRefreshPromise=(async function(){
-    const res=user&&user.role==='teacher'?await fetchTeacherScopedDocuments():await sb.from('sa_documents').select('*').order('uploaded_at',{ascending:false}).limit(6000);
-    if(!res||res.error||!Array.isArray(res.data))throw new Error((res&&res.error&&res.error.message)||'دریافت فایل‌های داشبورد از سرور ناموفق بود');
-    try{localStorage.setItem('dastyar_delta_docs_hydrated_v1','1');localStorage.setItem('dastyar_documents_server_cache_at_v1',String(Date.now()));localStorage.setItem('dastyar_documents_server_cache_scope_v1',String(currentSchoolTenantId()||'')+'|'+String(user&&user.role||'')+'|'+String(user&&(user.username||user.full_name)||''));}catch(e){}
-    const previous=new Map((cache.documents||[]).filter(function(d){return d&&d.id;}).map(function(d){return [String(d.id),d];}));
-    let rows=res.data.filter(function(d){return d&&String(d.file_name||'').indexOf('__DASTYAR_DELETED__:')!==0&&!isDocumentTombstoned(d.id);});
-    rows=rows.map(function(d){
-      const old=previous.get(String(d.id));
-      if(old&&old.local_archive_data_url&&!d.local_archive_data_url)d.local_archive_data_url=old.local_archive_data_url;
-      return d;
-    });
+    if(user.role==='teacher'&&window.__r18EnsureLocalFirstTablesForClasses){
+      var classes=typeof myClasses==='function'?myClasses():[];
+      var ids=classes.filter(function(c){return c&&c.id!=null;}).map(function(c){return String(c.id);});
+      try{await window.__r18EnsureLocalFirstTablesForClasses(['sa_documents'],ids);}catch(e){console.warn('آماده‌سازی محلی اسناد کلاس‌های معلم کامل نشد.',e);}
+    }
+    var ready=window.__r18IsLocalFirstTableReady&&window.__r18IsLocalFirstTableReady('sa_documents');
+    if(!ready)return Array.isArray(cache.documents)?cache.documents.length:0;
+    var rows=(Array.isArray(cache.documents)?cache.documents:[]).filter(function(d){return d&&String(d.file_name||'').indexOf('__DASTYAR_DELETED__:')!==0&&!isDocumentTombstoned(d.id);});
     if(user.role==='teacher'){
-      const classes=typeof myClasses==='function'?myClasses():[];
-      const allowed=new Set(classes.map(function(c){return String(c.id);}));
-      const identities=new Set([user.username,user.full_name].filter(Boolean).map(function(x){return String(x).trim();}));
+      var classes=typeof myClasses==='function'?myClasses():[];
+      var allowed=new Set(classes.map(function(c){return String(c.id);}));
+      var identities=new Set([user.username,user.full_name].filter(Boolean).map(function(x){return String(x).trim();}));
       classes.forEach(function(c){[c.teacher_name,c.teacher_user].filter(Boolean).forEach(function(x){identities.add(String(x).trim());});});
       rows=rows.filter(function(d){return allowed.has(String(d.class_id||''))||identities.has(String(d.teacher_username||'').trim())||identities.has(String(d.teacher_name||'').trim());});
     }
@@ -6364,19 +6360,11 @@ async function refreshDashboardDocumentCache(){
     if(changed){
       cache.documents=rows;
       try{if(window.DastyarOffline&&DastyarOffline.saveSnapshot)await DastyarOffline.saveSnapshot(JSON.parse(JSON.stringify(cache)));}catch(e){}
-    }
-    return {count:rows.length,changed:changed};
-  })().then(function(result){
-    // فقط در صورت تغییر واقعی داده، DOM و اعلان‌ها را دوباره بساز.
-    if(result&&result.changed){
       try{if(window.user&&user.role==='teacher'&&typeof renderTeacherNotices==='function')renderTeacherNotices();}catch(e){}
       try{refreshDash();}catch(e){}
     }
-    return result&&typeof result.count==='number'?result.count:0;
-  }).catch(function(e){
-    console.warn('dashboard document refresh',e);
-    return 0;
-  }).finally(function(){__dastyarDashboardDocsRefreshPromise=null;});
+    return rows.length;
+  })().catch(function(e){console.warn('dashboard local document cache',e);return Array.isArray(cache.documents)?cache.documents.length:0;}).finally(function(){__dastyarDashboardDocsRefreshPromise=null;});
   return __dastyarDashboardDocsRefreshPromise;
 }
 
