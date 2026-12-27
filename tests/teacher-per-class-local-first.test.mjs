@@ -91,8 +91,8 @@ test('database RPCs require a live teacher token and exact assigned class member
 
 test('release metadata matches per-class teacher local-first implementation', () => {
   assert.equal(version.version, '2026.12.27.104.44');
-  assert.equal(version.build, '20261227-manager-readable-health-report-v2');
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v127';/);
+  assert.equal(version.build, '20261227-complete-local-first-delta-v1');
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v128';/);
 });
 
 test('class persistence never overwrites a class whose snapshot is not loaded in this session', () => {
