@@ -13841,7 +13841,7 @@ async function saveWeekly(){
  const all=localRows.filter(function(x){return !(String(x.class_id)===cls&&String(x.owner)===String(owner));});
  all.push(row);
  if(!localWrite(weeklyKey(),all))return;
- if(window.__r18UpsertLocalFirstRows)window.__r18UpsertLocalFirstRows('sa_weekly_schedules',[row]).catch(function(e){console.warn('ذخیره محلی برنامه هفتگی در IndexedDB ناموفق بود.',e);});
+ if(window.__r18UpsertLocalFirstRows)window.__r18UpsertLocalFirstRows('sa_weekly_schedules',[row],'class_id,owner').catch(function(e){console.warn('ذخیره محلی برنامه هفتگی در IndexedDB ناموفق بود.',e);});
  renderWeeklyEditor();
  if(user.role==='teacher')renderTeacherTodaySchedule();
  if(!sb||!navigator.onLine){
@@ -21376,22 +21376,26 @@ window.__r18IsLocalFirstTableReady=function(table,classId){
 window.__r18UpsertLocalFirstRows=async function(table,rows,conflictKey){
  var cfg=TABLES[String(table)],list=Array.isArray(rows)?rows:[];
  if(!cfg||!window.__r18IsLocalFirstTableReady||!window.__r18IsLocalFirstTableReady(String(table)))return false;
- var key=cfg.key,pk=String(conflictKey||cfg.pk||'id'),current=Array.isArray(cache[key])?cache[key]:[],next=current.slice();
+ var key=cfg.key,pk=String(conflictKey||cfg.pk||'id'),pks=pk.split(','),current=Array.isArray(cache[key])?cache[key]:[],next=current.slice();
  list.forEach(function(row){
-  if(!row||row[pk]==null)return;
-  var id=String(row[pk]),at=next.findIndex(function(old){return old&&String(old[pk])===id;});
+  if(!row||!pks.every(function(field){return row[field]!=null;}))return;
+  var at=next.findIndex(function(old){return old&&pks.every(function(field){return String(old[field])===String(row[field]);});});
   if(at>=0)next[at]=Object.assign({},next[at],row);else next.push(row);
  });
  cache[key]=next;
  var context=captureR18SyncContext();
- return await persistR18SnapshotBeforeCursor(cache,function(){return !!context&&isCurrentR18SyncContext(context);});
+ var persistTask=(window.__r18LocalFirstPersistChain||Promise.resolve(true)).catch(function(){return false;}).then(function(){return persistR18SnapshotBeforeCursor(cache,function(){return !!context&&isCurrentR18SyncContext(context);});});
+ window.__r18LocalFirstPersistChain=persistTask.catch(function(){return false;});
+ return await persistTask;
 };
 window.__r18ReplaceLocalFirstRows=async function(table,rows){
  var cfg=TABLES[String(table)];
  if(!cfg||!window.__r18IsLocalFirstTableReady||!window.__r18IsLocalFirstTableReady(String(table)))return false;
  cache[cfg.key]=Array.isArray(rows)?rows.slice():[];
  var context=captureR18SyncContext();
- return await persistR18SnapshotBeforeCursor(cache,function(){return !!context&&isCurrentR18SyncContext(context);});
+ var persistTask=(window.__r18LocalFirstPersistChain||Promise.resolve(true)).catch(function(){return false;}).then(function(){return persistR18SnapshotBeforeCursor(cache,function(){return !!context&&isCurrentR18SyncContext(context);});});
+ window.__r18LocalFirstPersistChain=persistTask.catch(function(){return false;});
+ return await persistTask;
 };
 
 
