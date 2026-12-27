@@ -3650,7 +3650,7 @@ function r18FilterTeacherCacheToAssignedClasses(){
         var username=String(activeUser.username||'');
         var recipients=Array.isArray(row.recipient_usernames)?row.recipient_usernames.map(String):[];
         var classes=Array.isArray(row.class_ids)?row.class_ids.map(String):[];
-        return String(row.from_user||'')===username||String(row.to_user||'')===username||String(row.sender_username||'')===username||recipients.indexOf(username)>=0||(row.kind==='chat'&&classes.some(function(id){return allowed.has(id);}));
+        return String(row.from_user||'')===username||String(row.to_user||'')===username||String(row.sender_username||'')===username||recipients.indexOf(username)>=0||(row.kind==='chat'&&(!classes.length||classes.some(function(id){return allowed.has(id);})));
       }
       if(row.class_id!=null&&!allowed.has(String(row.class_id).trim()))return false;
       if(row.student_id!=null&&!studentIds.has(String(row.student_id)))return false;
@@ -12082,7 +12082,7 @@ function schoolMessagesCacheKey(){
     if(user.role!=='teacher')return true;
     var recipients=Array.isArray(row.recipient_usernames)?row.recipient_usernames.map(String):[];
     var classes=Array.isArray(row.class_ids)?row.class_ids.map(String):[];
-    return String(row.from_user||'')===username||String(row.to_user||'')===username||String(row.sender_username||'')===username||recipients.indexOf(username)>=0||classes.some(function(id){return teacherClasses&&teacherClasses.has(id);});
+    return String(row.from_user||'')===username||String(row.to_user||'')===username||String(row.sender_username||'')===username||recipients.indexOf(username)>=0||(!classes.length||classes.some(function(id){return teacherClasses&&teacherClasses.has(id);}));
    }).sort(function(a,b){return String(a.created_at||'').localeCompare(String(b.created_at||''));});
    try{await refreshSchoolAudioUrls(localMessages);}catch(e){}
    try{localStorage.setItem(key,JSON.stringify({at:Date.now(),rows:localMessages}));}catch(e){}
