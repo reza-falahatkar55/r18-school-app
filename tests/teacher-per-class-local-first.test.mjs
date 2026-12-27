@@ -15,7 +15,8 @@ test('teacher login verifies only assigned class metadata, not a school-wide dat
   const helperStart = html.indexOf('async function r18PrepareTeacherClassMetadata');
   const helperEnd = html.indexOf('async function r18LoadTeacherClassMetadataOffline', helperStart);
   const metadata = html.slice(helperStart, helperEnd);
-  assert.match(metadata, /from\('sa_classes'\)/);
+  assert.match(metadata, /r18LoadTeacherClassMetadataOffline\(\)/, 'returning teacher must reuse verified IndexedDB class metadata first');
+  assert.match(metadata, /from\('sa_classes'\)/, 'only a missing or mismatched local class metadata snapshot may fall back to server');
   assert.doesNotMatch(metadata, /from\('sa_students'\)|from\('sa_attendance'\)|from\('sa_activities'\)/);
 });
 
@@ -48,6 +49,9 @@ test('class baseline captures watermark before class-only reads and verifies Ind
   assert.match(body, /'sa_evaluations','class_id'/);
   assert.match(body, /'sa_discipline','class_id'/);
   assert.match(body, /'sa_documents','class_id'/);
+  for (const table of ['sa_achievements','sa_weekly_schedules','sa_homework_tasks','sa_homework_feedback','sa_class_homework','sa_class_homework_feedback']) {
+    assert.match(body, new RegExp("'" + table + "','class_id'"), 'teacher class baseline must include ' + table);
+  }
   assert.match(body, /r18FetchTeacherClassStudentRows\('sa_scores'/);
   assert.match(body, /r18FetchTeacherClassStudentRows\('sa_competencies'/);
 });
