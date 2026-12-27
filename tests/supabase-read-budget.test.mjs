@@ -208,7 +208,7 @@ test('cold-start baseline keeps seven dashboard-critical tables and hydrates eve
   for (const source of core) assert.ok(baseline.includes(source), 'missing core baseline source: ' + source);
   for (const deferred of ['sa_scores','sa_competencies','sa_finance','sa_student_guidance','sa_achievements','sa_weekly_schedules','sa_homework_tasks','sa_homework_feedback','sa_class_homework','sa_class_homework_feedback','sa_messages','sa_teacher_parent_link_permission']) {
     assert.ok(baseline.includes("Promise.resolve({data:null,error:null,deferred:true})"), 'deferred table placeholders must preserve the baseline result shape');
-    assert.ok(html.includes("R18_TABLE_SCOPED_NAMES=['sa_scores','sa_competencies','sa_finance','sa_student_guidance','sa_achievements','sa_weekly_schedules','sa_homework_tasks','sa_homework_feedback','sa_class_homework','sa_class_homework_feedback','sa_messages','sa_teacher_parent_link_permission']"));
+    assert.ok(html.includes("R18_TABLE_SCOPED_NAMES=['sa_scores','sa_competencies','sa_finance','sa_student_guidance','sa_documents','sa_achievements','sa_weekly_schedules','sa_homework_tasks','sa_homework_feedback','sa_class_homework','sa_class_homework_feedback','sa_messages','sa_teacher_parent_link_permission']"));
     assert.ok(html.includes(deferred), 'deferred table must remain represented in the sync contract: ' + deferred);
   }
   assert.match(html, /var baselineTablesFetched=!!\(u&&!u\.error&&c&&!c\.error&&s&&!s\.error&&a&&!a\.error&&ac&&!ac\.error&&ev&&!ev\.error&&di&&!di\.error\)/);
