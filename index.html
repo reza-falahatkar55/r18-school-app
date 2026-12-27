@@ -19709,16 +19709,16 @@ async function injectDossierHomework(studentId){
  var old=document.getElementById('dossier-homework-history');if(old)old.remove();
  var tasks=[],feedback=[];
  try{
-  var client=db();
-  if(client&&navigator.onLine&&!window.isOffline){
-   var results=await Promise.all([
-    client.from('sa_homework_tasks').select('*').eq('student_id',String(studentId)).order('assigned_at',{ascending:false}).limit(500),
-    client.from('sa_homework_feedback').select('*').eq('student_id',String(studentId)).order('created_at',{ascending:false}).limit(1000)
-   ]);
-   if(results[0]&&!results[0].error&&Array.isArray(results[0].data))tasks=results[0].data;
-   if(results[1]&&!results[1].error&&Array.isArray(results[1].data))feedback=results[1].data;
-  }else tasks=fallbackTasks(studentId);
- }catch(e){console.warn('Dossier homework history load failed',e);tasks=fallbackTasks(studentId);}
+  var student=(cache.students||[]).find(function(row){return String(row.id)===String(studentId);});
+  var classId=student&&student.class_id!=null?String(student.class_id):'';
+  if(user&&user.role==='teacher'&&classId&&window.__r18EnsureLocalFirstTablesForClasses){
+   await window.__r18EnsureLocalFirstTablesForClasses(['sa_homework_tasks','sa_homework_feedback'],[classId]);
+  }
+  var c=appCache();
+  tasks=(Array.isArray(c.homework_tasks)?c.homework_tasks:[]).filter(function(row){return String(row.student_id)===String(studentId);});
+  feedback=(Array.isArray(c.homework_feedback)?c.homework_feedback:[]).filter(function(row){return String(row.student_id)===String(studentId);});
+  if(!tasks.length)tasks=fallbackTasks(studentId);
+ }catch(e){console.warn('Dossier homework history local load failed',e);tasks=fallbackTasks(studentId);}
  var html='<section id="dossier-homework-history" class="card dossier-section" style="border:1px solid #86efac;background:#f0fdf4"><div class="ct">📚 تکالیف و بازخورد معلم ('+digits(tasks.length)+')</div>';
  if(!tasks.length)html+='<div class="empty">تکلیف ثبت‌شده‌ای وجود ندارد.</div>';
  tasks.sort(function(a,b){return String(b.assigned_at||'').localeCompare(String(a.assigned_at||''));}).forEach(function(t){
@@ -19734,16 +19734,17 @@ if(typeof originalDossier==='function'){
 }
 async function loadPackageRows(classId,force){
  var now=Date.now();
- if(!force&&window.__dastyarHomeworkPackageClass===String(classId)&&now-(window.__dastyarHomeworkPackageAt||0)<30000)return;
- var client=db();if(!client||!navigator.onLine||window.isOffline){window.__dastyarHomeworkPackageTasks=[];window.__dastyarHomeworkPackageFeedback=[];return;}
- var results=await Promise.all([
-  client.from('sa_homework_tasks').select('*').eq('class_id',String(classId)).order('assigned_at',{ascending:false}).limit(3000),
-  client.from('sa_homework_feedback').select('*').eq('class_id',String(classId)).order('created_at',{ascending:false}).limit(5000)
- ]);
- if(results[0]&&results[0].error)throw results[0].error;
- if(results[1]&&results[1].error)throw results[1].error;
- window.__dastyarHomeworkPackageTasks=Array.isArray(results[0].data)?results[0].data:[];
- window.__dastyarHomeworkPackageFeedback=Array.isArray(results[1].data)?results[1].data:[];
+ if(user&&user.role==='teacher'&&window.__r18EnsureLocalFirstTablesForClasses){
+  var ready=await window.__r18EnsureLocalFirstTablesForClasses(['sa_homework_tasks','sa_homework_feedback'],[String(classId)]);
+  if(!ready)throw new Error('نسخه محلی تکالیف این کلاس هنوز آماده نیست.');
+ }
+ if(!window.__r18IsLocalFirstTableReady||!window.__r18IsLocalFirstTableReady('sa_homework_tasks',String(classId))||!window.__r18IsLocalFirstTableReady('sa_homework_feedback',String(classId))){
+  window.__dastyarHomeworkPackageTasks=[];window.__dastyarHomeworkPackageFeedback=[];
+  throw new Error('اطلاعات محلی تکالیف تأیید نشده است؛ از بازخوانی کامل سرور خودداری شد.');
+ }
+ var c=appCache();
+ window.__dastyarHomeworkPackageTasks=(Array.isArray(c.homework_tasks)?c.homework_tasks:[]).filter(function(row){return row&&String(row.class_id)===String(classId);});
+ window.__dastyarHomeworkPackageFeedback=(Array.isArray(c.homework_feedback)?c.homework_feedback:[]).filter(function(row){return row&&String(row.class_id)===String(classId);});
  window.__dastyarHomeworkPackageClass=String(classId);window.__dastyarHomeworkPackageAt=now;
 }
 var oldGenerate=window.generateParentPortalLink;
