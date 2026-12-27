@@ -4116,9 +4116,11 @@ async function flushPendingAttendanceToServer(){
     // دوباره اعمال می‌شود تا حتی در این رقابت کوتاه نیز UI به مقدار قدیمی برنگردد.
     finalizedQueue.forEach(function(pendingItem){
       if(!pendingItem||String(pendingItem.class_id)===''||!Array.isArray(cache.attendance))return;
-      if(pendingItem.deleteAll){
+      // A conflicted delete must not hide the current server row; keep it visible
+      // so the user can explicitly choose whether to save a new status or retry deletion.
+      if(pendingItem.conflict!==true&&pendingItem.deleteAll){
         cache.attendance=cache.attendance.filter(function(r){return !r||String(r.class_id)!==String(pendingItem.class_id)||String(r.date)!==String(pendingItem.date);});
-      }else if(Array.isArray(pendingItem.deleteStudentIds)&&pendingItem.deleteStudentIds.length){
+      }else if(pendingItem.conflict!==true&&Array.isArray(pendingItem.deleteStudentIds)&&pendingItem.deleteStudentIds.length){
         var deletedIds=new Set(pendingItem.deleteStudentIds.map(String));
         cache.attendance=cache.attendance.filter(function(r){return !r||String(r.class_id)!==String(pendingItem.class_id)||String(r.date)!==String(pendingItem.date)||!deletedIds.has(String(r.student_id));});
       }
