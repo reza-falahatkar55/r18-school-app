@@ -121,19 +121,102 @@
     return attendanceDbPromise;
   }
   function attendanceQueueGroupKey(item){return item&&item.class_id!=null&&item.date!=null?JSON.stringify([String(item.class_id),String(item.date)]):'';}
-  function mergeAttendanceQueueSnapshots(current,incoming,previous){
-    var map=Object.create(null),prior=Object.create(null),next=Object.create(null);
-    (Array.isArray(current)?current:[]).forEach(function(item){var key=attendanceQueueGroupKey(item);if(key)map[key]=clone(item);});
-    (Array.isArray(previous)?previous:[]).forEach(function(item){var key=attendanceQueueGroupKey(item);if(key)prior[key]=item;});
-    (Array.isArray(incoming)?incoming:[]).forEach(function(item){var key=attendanceQueueGroupKey(item);if(key)next[key]=item;});
-    Object.keys(prior).forEach(function(key){
-      if(Object.prototype.hasOwnProperty.call(next,key))return;
-      var existing=map[key],observed=Number(prior[key]&&prior[key].savedAt)||0;
-      if(existing&&(Number(existing.savedAt)||0)<=observed)delete map[key];
+  function attendanceQueueStudentIds(item){
+    var ids=Object.create(null);
+    (Array.isArray(item&&item.rows)?item.rows:[]).forEach(function(row){if(row&&row.student_id!=null)ids[String(row.student_id)]=true;});
+    (Array.isArray(item&&item.deleteStudentIds)?item.deleteStudentIds:[]).forEach(function(id){if(id!=null)ids[String(id)]=true;});
+    (Array.isArray(item&&item.deleteExpected)?item.deleteExpected:[]).forEach(function(row){if(row&&row.student_id!=null)ids[String(row.student_id)]=true;});
+    (Array.isArray(item&&item.conflictDetails)?item.conflictDetails:[]).forEach(function(row){if(row&&row.student_id!=null)ids[String(row.student_id)]=true;});
+    return Object.keys(ids);
+  }
+  function attendanceQueueIntent(item,studentId){
+    var sid=String(studentId),row=null;
+    (Array.isArray(item&&item.rows)?item.rows:[]).forEach(function(candidate){if(candidate&&String(candidate.student_id)===sid)row=candidate;});
+    if(row)return {kind:'row',row:clone(row)};
+    var deleted=(Array.isArray(item&&item.deleteStudentIds)?item.deleteStudentIds:[]).some(function(id){return String(id)===sid;});
+    if(deleted){
+      var expected=(Array.isArray(item&&item.deleteExpected)?item.deleteExpected:[]).find(function(candidate){return candidate&&String(candidate.student_id)===sid;})||null;
+      return {kind:'delete',student_id:sid,expected:expected?clone(expected):null};
+    }
+    return null;
+  }
+  function attendanceQueueIntentEqual(a,b){
+    if(a==null||b==null)return a===b;
+    return JSON.stringify(a)===JSON.stringify(b);
+  }
+  function attendanceQueueSetIntent(item,studentId,intent){
+    var sid=String(studentId);
+    item.rows=(Array.isArray(item.rows)?item.rows:[]).filter(function(row){return !row||String(row.student_id)!==sid;});
+    item.deleteStudentIds=(Array.isArray(item.deleteStudentIds)?item.deleteStudentIds:[]).map(String).filter(function(id){return id!==sid;});
+    item.deleteExpected=(Array.isArray(item.deleteExpected)?item.deleteExpected:[]).filter(function(row){return !row||String(row.student_id)!==sid;});
+    if(intent&&intent.kind==='row')item.rows.push(clone(intent.row));
+    else if(intent&&intent.kind==='delete'){
+      item.deleteStudentIds.push(sid);
+      if(intent.expected)item.deleteExpected.push(clone(intent.expected));
+    }
+  }
+  function attendanceQueueMergeDetails(current,candidate,previous){
+    var details=(Array.isArray(current&&current.conflictDetails)?clone(current.conflictDetails):[]);
+    var oldDetails=Array.isArray(previous&&previous.conflictDetails)?previous.conflictDetails:[];
+    var newDetails=Array.isArray(candidate&&candidate.conflictDetails)?candidate.conflictDetails:[];
+    newDetails.forEach(function(detail){
+      if(oldDetails.some(function(old){return old&&detail&&String(old.student_id)===String(detail.student_id)&&JSON.stringify(old)===JSON.stringify(detail);}))return;
+      var sid=detail&&detail.student_id!=null?String(detail.student_id):'';
+      if(sid){
+        details=details.filter(function(old){return !old||String(old.student_id)!==sid;});
+        details.push(clone(detail));
+      }else details.push(clone(detail));
     });
-    Object.keys(next).forEach(function(key){
-      var candidate=clone(next[key]),existing=map[key];
-      if(!existing||(Number(candidate.savedAt)||0)>(Number(existing.savedAt)||0))map[key]=candidate;
+    return details;
+  }
+  function mergeAttendanceQueueSnapshots(current,incoming,previous){
+    var map=Object.create(null),prior=Object.create(null),next=Object.create(null),keys=Object.create(null);
+    (Array.isArray(current)?current:[]).forEach(function(item){var key=attendanceQueueGroupKey(item);if(key){map[key]=clone(item);keys[key]=true;}});
+    (Array.isArray(previous)?previous:[]).forEach(function(item){var key=attendanceQueueGroupKey(item);if(key){prior[key]=item;keys[key]=true;}});
+    (Array.isArray(incoming)?incoming:[]).forEach(function(item){var key=attendanceQueueGroupKey(item);if(key){next[key]=item;keys[key]=true;}});
+    Object.keys(keys).forEach(function(key){
+      var existing=map[key]||null,old=prior[key]||null,candidate=next[key]||null;
+      if(!candidate){
+        if(existing&&old&&JSON.stringify(existing)===JSON.stringify(old))delete map[key];
+        return;
+      }
+      var merged=clone(existing||candidate);
+      merged.class_id=candidate.class_id;
+      merged.date=candidate.date;
+      var ids=Object.create(null);
+      [existing,old,candidate].forEach(function(item){attendanceQueueStudentIds(item).forEach(function(id){ids[id]=true;});});
+      var details=attendanceQueueMergeDetails(existing,candidate,old),resolved=Object.create(null),newConflicts=[];
+      Object.keys(ids).forEach(function(sid){
+        var before=attendanceQueueIntent(old,sid),after=attendanceQueueIntent(candidate,sid),now=attendanceQueueIntent(existing,sid);
+        if(attendanceQueueIntentEqual(before,after))return;
+        if(attendanceQueueIntentEqual(now,before)||attendanceQueueIntentEqual(now,after)){
+          attendanceQueueSetIntent(merged,sid,after);
+          resolved[sid]=true;
+          details=details.filter(function(detail){return !detail||String(detail.student_id)!==sid;});
+          return;
+        }
+        var detail={student_id:sid,operation:'local-tab-conflict',current:now&&now.kind==='row'?clone(now.row):now,local_intent:after?clone(after):null};
+        newConflicts.push(detail);
+      });
+      newConflicts.forEach(function(detail){
+        details=details.filter(function(oldDetail){return !oldDetail||String(oldDetail.student_id)!==String(detail.student_id);});
+        details.push(detail);
+      });
+      merged.rows=Array.isArray(merged.rows)?merged.rows:[];
+      merged.deleteStudentIds=Array.isArray(merged.deleteStudentIds)?merged.deleteStudentIds.map(String):[];
+      merged.deleteExpected=Array.isArray(merged.deleteExpected)?merged.deleteExpected:[];
+      merged.conflictDetails=details;
+      var priorConflict=!!(old&&old.conflict),incomingConflict=!!candidate.conflict;
+      var conflictFlagChanged=!!(old&&old.conflict)!==incomingConflict;
+      merged.conflict=details.length>0||(!resolved[Object.keys(resolved)[0]]&&!!(existing&&existing.conflict))||
+        (!old&&incomingConflict)||(conflictFlagChanged&&incomingConflict);
+      if(!merged.conflict)delete merged.conflictDetails;
+      if(candidate.deleteAll!==undefined&&(!old||!!candidate.deleteAll!==!!old.deleteAll))merged.deleteAll=!!candidate.deleteAll;
+      else if(existing&&existing.deleteAll)merged.deleteAll=true;
+      merged.savedAt=Math.max(Number(existing&&existing.savedAt)||0,Number(candidate.savedAt)||0);
+      if(!merged.savedAt)merged.savedAt=Date.now();
+      if(!merged.rows.length&&!merged.deleteStudentIds.length&&!merged.deleteAll&&!merged.conflict)delete map[key];
+      else map[key]=merged;
     });
     return Object.keys(map).map(function(key){return map[key];}).sort(function(a,b){return (Number(a.savedAt)||0)-(Number(b.savedAt)||0);});
   }
@@ -3988,7 +4071,12 @@ function removePendingAttendanceRows(classId,date,studentId,cancelDelete){
       if(cancelDelete)deleted=deleted.filter(function(id){return id!==sid;});
       var deleteExpected=Array.isArray(item.deleteExpected)?item.deleteExpected.filter(function(row){return !cancelDelete||String(row&&row.student_id)!==sid;}):[];
       var updated=Object.assign({},item,{rows:rows,deleteStudentIds:deleted,deleteExpected:deleteExpected,savedAt:Date.now()});
-      if(cancelDelete){updated.conflict=false;delete updated.conflictDetails;}
+      if(cancelDelete){
+        var remainingDetails=(Array.isArray(item.conflictDetails)?item.conflictDetails:[]).filter(function(detail){return !detail||String(detail.student_id)!==sid;});
+        updated.conflictDetails=remainingDetails;
+        updated.conflict=remainingDetails.length>0;
+        if(!remainingDetails.length)delete updated.conflictDetails;
+      }
       return updated;
     }).filter(function(item){return item&&((Array.isArray(item.rows)&&item.rows.length)||(Array.isArray(item.deleteStudentIds)&&item.deleteStudentIds.length)||item.deleteAll);});
     localStorage.setItem('dastyar_pending_attendance_v1',JSON.stringify(q));
@@ -8755,8 +8843,9 @@ function enqueuePendingAttendanceDelete(classId,date,studentId,baseRow){
       id:baseRow&&baseRow.id!=null?String(baseRow.id):classKey+'_'+dateKey+'_'+studentKey,
       student_id:studentKey,class_id:classKey,date:dateKey,expected_revision:revision
     });
-    item.conflict=false;
-    delete item.conflictDetails;
+    item.conflictDetails=(Array.isArray(item.conflictDetails)?item.conflictDetails:[]).filter(function(detail){return !detail||String(detail.student_id)!==studentKey;});
+    item.conflict=item.conflictDetails.length>0;
+    if(!item.conflictDetails.length)delete item.conflictDetails;
     item.savedAt=Date.now();
     localStorage.setItem('dastyar_pending_attendance_v1',JSON.stringify(q));
     return true;
@@ -9087,13 +9176,16 @@ function r18MarkAttendanceQueueConflict(classId,date,conflicts){
    if(!Array.isArray(queue))queue=[];
    queue=queue.map(function(item){
      if(!item||String(item.class_id)!==String(classId)||String(item.date)!==String(date))return item;
-     return Object.assign({},item,{conflict:true,conflictAt:Date.now(),conflictDetails:(Array.isArray(conflicts)?conflicts:[]).map(function(conflict){
+     var incomingDetails=(Array.isArray(conflicts)?conflicts:[]).map(function(conflict){
        var current=conflict&&conflict.current;
        var localRow=(item.rows||[]).find(function(row){return row&&String(row.student_id)===String(conflict&&conflict.student_id);});
        return {id:conflict&&conflict.id,student_id:conflict&&conflict.student_id,operation:conflict&&conflict.operation,
          expected_revision:conflict&&conflict.expected_revision,current_revision:current&&current.revision,
          current_status:current&&current.status,local_status:localRow&&localRow.status};
-     })});
+     });
+     var incomingIds=new Set(incomingDetails.map(function(detail){return String(detail&&detail.student_id||'');}));
+     var mergedDetails=(Array.isArray(item.conflictDetails)?item.conflictDetails:[]).filter(function(detail){return !detail||!incomingIds.has(String(detail.student_id||''));}).concat(incomingDetails);
+     return Object.assign({},item,{conflict:true,conflictAt:Date.now(),conflictDetails:mergedDetails});
    });
    localStorage.setItem(key,JSON.stringify(queue));
  }catch(error){console.warn('ثبت وضعیت تعارض صف حضور و غیاب ناموفق بود؛ صف اصلی حفظ شد.',error);}
