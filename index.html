@@ -11768,7 +11768,8 @@ async function loadSchoolDocuments(forceServerRefresh){
     documentCacheScope===String(currentSchoolTenantId()||'')+'|'+String(user&&user.role||'')+'|'+String(user&&(user.username||user.full_name)||'') &&
     Array.isArray(cache.documents)
   );
-  var localCacheOnly=!!(
+  var localCacheOnly=true; // Documents are baseline-hydrated into IndexedDB and updated only through Delta.
+  var legacyLocalCacheOnly=!!(
     !forceServerRefresh && (
       window.__dastyarLocalDocumentOnlyRefresh ||
       deltaDocumentCacheReady ||
@@ -21333,6 +21334,9 @@ async function ensureR18TableHydrated(table,allowDuringBaseline){
  if(!isCurrentR18SyncContext(context))return false;
  state.hydrated.push(table);state.updatedAt=Date.now();
  if(!saveR18TableSyncState(state,context))throw new Error('نشانگر تکمیل baseline جدول در حافظه محلی ذخیره نشد');
+ if(table==='sa_documents'){
+  try{localStorage.setItem('dastyar_delta_docs_hydrated_v1','1');localStorage.setItem('dastyar_documents_server_cache_at_v1',String(Date.now()));localStorage.setItem('dastyar_documents_server_cache_scope_v1',String(currentSchoolTenantId()||'')+'|'+String(user&&user.role||'')+'|'+String(user&&(user.username||user.full_name)||''));}catch(e){}
+ }
  return true;
 }
 async function hydrateR18InitialTables(context,allowDuringBaseline){
