@@ -127,10 +127,12 @@
     (Array.isArray(item&&item.deleteStudentIds)?item.deleteStudentIds:[]).forEach(function(id){if(id!=null)ids[String(id)]=true;});
     (Array.isArray(item&&item.deleteExpected)?item.deleteExpected:[]).forEach(function(row){if(row&&row.student_id!=null)ids[String(row.student_id)]=true;});
     (Array.isArray(item&&item.conflictDetails)?item.conflictDetails:[]).forEach(function(row){if(row&&row.student_id!=null)ids[String(row.student_id)]=true;});
+    (Array.isArray(item&&item.resolvedStudentIds)?item.resolvedStudentIds:[]).forEach(function(id){if(id!=null)ids[String(id)]=true;});
     return Object.keys(ids);
   }
   function attendanceQueueIntent(item,studentId){
     var sid=String(studentId),row=null;
+    if((Array.isArray(item&&item.resolvedStudentIds)?item.resolvedStudentIds:[]).some(function(id){return String(id)===sid;}))return {kind:'remove',student_id:sid};
     (Array.isArray(item&&item.rows)?item.rows:[]).forEach(function(candidate){if(candidate&&String(candidate.student_id)===sid)row=candidate;});
     if(row)return {kind:'row',row:clone(row)};
     var deleted=(Array.isArray(item&&item.deleteStudentIds)?item.deleteStudentIds:[]).some(function(id){return String(id)===sid;});
@@ -149,6 +151,7 @@
     item.rows=(Array.isArray(item.rows)?item.rows:[]).filter(function(row){return !row||String(row.student_id)!==sid;});
     item.deleteStudentIds=(Array.isArray(item.deleteStudentIds)?item.deleteStudentIds:[]).map(String).filter(function(id){return id!==sid;});
     item.deleteExpected=(Array.isArray(item.deleteExpected)?item.deleteExpected:[]).filter(function(row){return !row||String(row.student_id)!==sid;});
+    item.resolvedStudentIds=(Array.isArray(item.resolvedStudentIds)?item.resolvedStudentIds:[]).map(String).filter(function(id){return id!==sid;});
     if(intent&&intent.kind==='row')item.rows.push(clone(intent.row));
     else if(intent&&intent.kind==='delete'){
       item.deleteStudentIds.push(sid);
@@ -189,7 +192,7 @@
       Object.keys(ids).forEach(function(sid){
         var before=attendanceQueueIntent(old,sid),after=attendanceQueueIntent(candidate,sid),now=attendanceQueueIntent(existing,sid);
         if(attendanceQueueIntentEqual(before,after))return;
-        if(attendanceQueueIntentEqual(now,before)||attendanceQueueIntentEqual(now,after)){
+        if(attendanceQueueIntentEqual(now,before)||attendanceQueueIntentEqual(now,after)||(after&&after.kind==='remove'&&now==null)){
           attendanceQueueSetIntent(merged,sid,after);
           resolved[sid]=true;
           details=details.filter(function(detail){return !detail||String(detail.student_id)!==sid;});
@@ -203,6 +206,7 @@
         details.push(detail);
       });
       merged.rows=Array.isArray(merged.rows)?merged.rows:[];
+      delete merged.resolvedStudentIds;
       var hasDeleteList=Array.isArray(existing&&existing.deleteStudentIds)||Array.isArray(candidate.deleteStudentIds)||Array.isArray(old&&old.deleteStudentIds);
       var hasDeleteExpected=Array.isArray(existing&&existing.deleteExpected)||Array.isArray(candidate.deleteExpected)||Array.isArray(old&&old.deleteExpected);
       if(hasDeleteList)merged.deleteStudentIds=Array.isArray(merged.deleteStudentIds)?merged.deleteStudentIds.map(String):[];
@@ -4092,13 +4096,16 @@ function removePendingAttendanceRows(classId,date,studentId,cancelDelete){
       var deleteExpected=Array.isArray(item.deleteExpected)?item.deleteExpected.filter(function(row){return !cancelDelete||String(row&&row.student_id)!==sid;}):[];
       var updated=Object.assign({},item,{rows:rows,deleteStudentIds:deleted,deleteExpected:deleteExpected,savedAt:Date.now()});
       if(cancelDelete){
+        var resolvedIds=(Array.isArray(item.resolvedStudentIds)?item.resolvedStudentIds:[]).map(String);
+        if(resolvedIds.indexOf(sid)<0)resolvedIds.push(sid);
+        updated.resolvedStudentIds=resolvedIds;
         var remainingDetails=(Array.isArray(item.conflictDetails)?item.conflictDetails:[]).filter(function(detail){return !detail||String(detail.student_id)!==sid;});
         updated.conflictDetails=remainingDetails;
         updated.conflict=remainingDetails.length>0;
         if(!remainingDetails.length)delete updated.conflictDetails;
       }
       return updated;
-    }).filter(function(item){return item&&((Array.isArray(item.rows)&&item.rows.length)||(Array.isArray(item.deleteStudentIds)&&item.deleteStudentIds.length)||item.deleteAll);});
+    }).filter(function(item){return item&&((Array.isArray(item.rows)&&item.rows.length)||(Array.isArray(item.deleteStudentIds)&&item.deleteStudentIds.length)||(Array.isArray(item.resolvedStudentIds)&&item.resolvedStudentIds.length)||item.deleteAll);});
     localStorage.setItem('dastyar_pending_attendance_v1',JSON.stringify(q));
   }catch(e){console.warn('پاک‌سازی صف محلی حضور و غیاب ناموفق بود',e);}
 }
