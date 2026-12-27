@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const edge = fs.readFileSync('supabase/functions/student-photos/index.ts', 'utf8');
-const migration = fs.readFileSync('supabase/migrations/20261228100000_r18_student_photo_storage_bucket.sql', 'utf8');
+const migration = fs.readFileSync('supabase/migrations/20261227170000_r18_student_photo_storage_bucket.sql', 'utf8');
 
 test('student photo endpoint validates the existing short-lived tenant token', () => {
   assert.match(edge, /from\("sa_student_photo_tokens"\)/);
@@ -23,7 +23,7 @@ test('photo paths are server-derived from tenant, class and student IDs', () => 
 test('photo uploads are private JPEG files with a strict size cap', () => {
   assert.match(edge, /const BUCKET = "student-photos"/);
   assert.match(edge, /const MAX_FILE_BYTES = 256 \* 1024/);
-  assert.match(edge, /file\.type !== "image\/jpeg"/);
+  assert.match(edge, /file\.type !== "image\/jpeg"/);\n  assert.match(edge, /invalid_jpeg_signature/);
   assert.match(migration, /VALUES \('student-photos', 'student-photos', false, 262144/);
 });
 
