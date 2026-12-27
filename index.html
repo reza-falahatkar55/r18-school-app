@@ -21034,6 +21034,10 @@ async function refreshDeltaUi(result,context){
    try{if(typeof renderTeacherAdminList==='function')renderTeacherAdminList()}catch(e){}
    try{if(typeof fillTeacherSelect==='function')fillTeacherSelect()}catch(e){}
   }
+  if(changedTables.indexOf('sa_documents')>=0){
+   try{if(typeof refreshDashboardDocumentCache==='function')await refreshDashboardDocumentCache();}catch(e){}
+   if(pageId==='documents'&&typeof loadSchoolDocuments==='function'){try{await loadSchoolDocuments();}catch(e){}}
+  }
   if(context&&!isCurrentR18SyncContext(context))return false;
   try{if(typeof persistLocalSchoolCache==='function')persistLocalSchoolCache()}catch(e){}
   if(context&&!isCurrentR18SyncContext(context))return false;
