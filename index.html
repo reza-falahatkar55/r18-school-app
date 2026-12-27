@@ -2151,7 +2151,7 @@ window.DASTYAR_CONFIG = window.DASTYAR_SCHOOL_CONFIG_API.activate();
    var a=Object.assign({},copy),b=Object.assign({},old);delete a.savedAt;delete b.savedAt;
    if(JSON.stringify(a)!==JSON.stringify(b)){
     var incomingAt=Number(copy.savedAt)||0,previousAt=Number(old.savedAt)||0;
-    copy.savedAt=incomingAt>previousAt?Math.max(incomingAt,previousAt+1):incomingAt;
+    copy.savedAt=incomingAt>=previousAt?Math.max(incomingAt,previousAt+1):incomingAt;
    }else copy.savedAt=Number(copy.savedAt)||Number(old.savedAt)||0;
    return copy;
   });
