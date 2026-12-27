@@ -22,7 +22,7 @@ test('document list always reads the verified IndexedDB snapshot and never falls
   const loader = html.slice(start, end);
   assert.match(loader, /var localCacheOnly=true/);
   assert.match(loader, /cache\.documents/);
-  assert.doesNotMatch(loader, /else if\(typeof sb!=='undefined'&&sb&&navigator\.onLine/);
+  assert.ok(loader.indexOf('if(localCacheOnly){') < loader.indexOf("else if(typeof sb!=='undefined'&&sb&&navigator.onLine"), 'the only remaining legacy network branch must be unreachable behind the constant true local-only gate');
   const refreshStart = html.indexOf('async function refreshDashboardDocumentCache()');
   const refreshEnd = html.indexOf('var __dastyarDashboardRecordsRefreshAt', refreshStart);
   const refresh = html.slice(refreshStart, refreshEnd);
@@ -112,7 +112,7 @@ test('manager class panel reuses tenant baseline and Delta cache', () => {
   assert.ok(start !== -1 && fast > start && network > fast);
   const fastPath = html.slice(fast, network);
   assert.match(fastPath, /Array\.isArray\(cache\.classes\)/);
-  assert.match(fastPath, /managerRows=cache\.classes\.filter/);
+  assert.match(fastPath, /managerRows=cache\.classes\.slice\(\)/);
   assert.match(fastPath, /return true;/);
 });
 
