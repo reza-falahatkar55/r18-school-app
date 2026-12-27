@@ -21524,13 +21524,13 @@ async function r18TeacherClassBaseline(classId,context){
  ]);
  if(!r18TeacherClassContextIsCurrent(context))return false;
  var data={students:students,attendance:results[0],activities:results[1],evaluations:results[2],discipline:results[3],documents:results[4],scores:results[5],competencies:results[6],finance:results[7],student_guidance:results[8],achievements:results[9],weekly_schedules:results[10],homework_tasks:results[11],homework_feedback:results[12],class_homework:results[13],class_homework_feedback:results[14]};
- if(typeof window.__r18RecordTeacherSyncDiagnostic==='function')window.__r18RecordTeacherSyncDiagnostic('teacher_class_baseline_server_reads',classId,{tableRowCounts:{sa_students:students.length,sa_attendance:results[0].length,sa_activities:results[1].length,sa_evaluations:results[2].length,sa_discipline:results[3].length,sa_documents:results[4].length,sa_scores:results[5].length,sa_competencies:results[6].length,sa_finance:results[7].length,sa_student_guidance:results[8].length}});
+ if(typeof window.__r18RecordTeacherSyncDiagnostic==='function')window.__r18RecordTeacherSyncDiagnostic('teacher_class_baseline_server_reads',classId,{tableRowCounts:{sa_students:students.length,sa_attendance:results[0].length,sa_activities:results[1].length,sa_evaluations:results[2].length,sa_discipline:results[3].length,sa_documents:results[4].length,sa_scores:results[5].length,sa_competencies:results[6].length,sa_finance:results[7].length,sa_student_guidance:results[8].length,sa_achievements:results[9].length,sa_weekly_schedules:results[10].length,sa_homework_tasks:results[11].length,sa_homework_feedback:results[12].length,sa_class_homework:results[13].length,sa_class_homework_feedback:results[14].length}});
  r18MergeTeacherClassSnapshot(classId,data);
  r18TeacherClassLoadedInMemory[context.key]=true;
  try{if(typeof applyQaTombstones==='function')cache.activities=applyQaTombstones(cache.activities||[]);}catch(e){}
  try{if(typeof applyLocalImportTombstones==='function')applyLocalImportTombstones();}catch(e){}
  await r18PersistTeacherClassSnapshot(classId,context,true);
- if(typeof window.__r18RecordTeacherSyncDiagnostic==='function')window.__r18RecordTeacherSyncDiagnostic('teacher_class_snapshot_readback_verified',classId,{rowCounts:{students:students.length,attendance:results[0].length,activities:results[1].length,evaluations:results[2].length,discipline:results[3].length,documents:results[4].length,scores:results[5].length,competencies:results[6].length,finance:results[7].length,student_guidance:results[8].length}});
+ if(typeof window.__r18RecordTeacherSyncDiagnostic==='function')window.__r18RecordTeacherSyncDiagnostic('teacher_class_snapshot_readback_verified',classId,{rowCounts:{students:students.length,attendance:results[0].length,activities:results[1].length,evaluations:results[2].length,discipline:results[3].length,documents:results[4].length,scores:results[5].length,competencies:results[6].length,finance:results[7].length,student_guidance:results[8].length,achievements:results[9].length,weekly_schedules:results[10].length,homework_tasks:results[11].length,homework_feedback:results[12].length,class_homework:results[13].length,class_homework_feedback:results[14].length}});
  if(!r18TeacherClassContextIsCurrent(context))return false;
  var state={version:1,baselineComplete:true,cursor:startCursor};
  if(!r18SaveTeacherClassState(classId,state,context))throw new Error('ذخیره cursor مستقل کلاس ناموفق بود؛ baseline برای تلاش بعدی دوباره تأیید می‌شود');
@@ -22218,6 +22218,7 @@ r18PrepareTeacherClassMetadata=async function(){
   window.__dastyarTeacherClassMetadataAuthGeneration=context.generation;
   window.__dastyarTeacherClassMetadataIds=ids.join(',');
   window.__r18TeacherMessagesHydrated=true;
+  if(typeof window.__r18RecordTeacherSyncDiagnostic==='function')window.__r18RecordTeacherSyncDiagnostic('teacher_class_metadata_snapshot_readback_verified','__metadata__',{messages:cache.messages.length,classes:cache.classes.length,source:'local'});
   return true;
  }
  var ok=await r18OriginalPrepareTeacherMetadata.apply(this,arguments);
@@ -22236,6 +22237,7 @@ r18PrepareTeacherClassMetadata=async function(){
  window.__dastyarTeacherClassMetadataAuthGeneration=context.generation;
  window.__dastyarTeacherClassMetadataIds=ids.join(',');
  window.__r18TeacherMessagesHydrated=true;
+ if(typeof window.__r18RecordTeacherSyncDiagnostic==='function')window.__r18RecordTeacherSyncDiagnostic('teacher_class_metadata_snapshot_readback_verified','__metadata__',{messages:cache.messages.length,classes:cache.classes.length,source:'server'});
  return true;
 };
 r18LoadTeacherClassMetadataOffline=async function(){
