@@ -41,8 +41,9 @@ test('teacher attendance class changes never fall back to a full-school reload',
   assert.ok(teacherStart>=0&&teacherEnd>teacherStart);
   const teacherPath=load.slice(teacherStart,teacherEnd);
   assert.match(teacherPath,/renderAttendanceFromCache\(\)/);
-  assert.match(teacherPath,/refreshManagerAttendanceFromServer\(date,classId,true,true\)/);
-  assert.match(teacherPath,/Promise\.resolve\(teacherRefresh\)/);
+  assert.match(teacherPath,/r18EnsureTeacherClassHydrated\(classId\)/);
+  assert.match(teacherPath,/Promise\.resolve\(teacherClassSync\)/);
+  assert.doesNotMatch(teacherPath,/refreshManagerAttendanceFromServer/);
   assert.doesNotMatch(teacherPath,/await|reloadDastyarTables/);
 });
 
