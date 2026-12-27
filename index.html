@@ -21634,6 +21634,12 @@ function r18RefreshTeacherClassUi(classId,tables){
  else if(pageId==='students'&&typeof renderStudents==='function')renderStudents();
  else if(pageId==='charts'){loadChartStudents();renderChartView();}
  else if(pageId==='report'&&typeof loadReportStudents==='function')loadReportStudents(true);}catch(e){console.warn('به‌روزرسانی نمای کلاس از cache ناموفق بود.',e);}
+ if(Array.isArray(tables)&&tables.indexOf('sa_weekly_schedules')>=0&&typeof loadWeeklySchedules==='function'){try{Promise.resolve(loadWeeklySchedules(true)).catch(function(e){});}catch(e){}}
+ if(Array.isArray(tables)&&tables.some(function(t){return ['sa_homework_tasks','sa_homework_feedback','sa_class_homework','sa_class_homework_feedback'].indexOf(t)>=0;})){
+  window.__dastyarHomeworkCenterRefreshPending=true;window.__dastyarClasswideHomeworkRefreshPending=true;
+  if(pageId==='homework'){try{if(typeof window.dastyarLoadHomeworkCenter==='function')Promise.resolve(window.dastyarLoadHomeworkCenter(true)).catch(function(e){});if(typeof window.dastyarLoadClasswideHomework==='function')Promise.resolve(window.dastyarLoadClasswideHomework(true)).catch(function(e){});}catch(e){}}
+ }
+ if(Array.isArray(tables)&&tables.indexOf('sa_achievements')>=0&&typeof window.refreshStudentAchievements==='function'){try{Promise.resolve(window.refreshStudentAchievements()).catch(function(e){});}catch(e){}}
  try{refreshDash();}catch(e){}
 }
 async function r18EnsureTeacherClassHydrated(classId){
