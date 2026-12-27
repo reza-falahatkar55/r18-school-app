@@ -21253,21 +21253,29 @@ async function ensureR18TableHydrated(table){
   if(!isCurrentR18SyncContext(context))return false;
   resultData=[{id:'teacher',enabled:allowed===true,allowed_methods:teacherParentPortalMethods()}];
  }else{
-  var query=sb.from(table).select('*');
-  if(user.role==='teacher'){
-   var classIds=Array.isArray(user.class_ids)?Array.from(new Set(user.class_ids.map(String).filter(Boolean))):[];
-   if(!classIds.length){try{classIds=(typeof myClasses==='function'?myClasses():[]).map(function(c){return c&&c.id!=null?String(c.id):''}).filter(Boolean)}catch(e){}}
-   if(table==='sa_scores'||table==='sa_competencies'){
-    var studentIds=(cache.students||[]).map(function(row){return row&&row.id!=null?String(row.id):''}).filter(Boolean);
-    if(!studentIds.length)resultData=[];
-    else query=query.in('student_id',studentIds);
-   }else if(['sa_achievements','sa_weekly_schedules','sa_homework_tasks','sa_homework_feedback','sa_class_homework','sa_class_homework_feedback','sa_finance','sa_student_guidance'].indexOf(table)>=0){
-    if(!classIds.length)resultData=[];else query=query.in('class_id',classIds);
+  var buildQuery=function(){
+   var query=sb.from(table).select('*');
+   if(user.role==='teacher'){
+    var classIds=Array.isArray(user.class_ids)?Array.from(new Set(user.class_ids.map(String).filter(Boolean))):[];
+    if(!classIds.length){try{classIds=(typeof myClasses==='function'?myClasses():[]).map(function(c){return c&&c.id!=null?String(c.id):''}).filter(Boolean)}catch(e){}}
+    if(table==='sa_scores'||table==='sa_competencies'){
+     var studentIds=(cache.students||[]).map(function(row){return row&&row.id!=null?String(row.id):''}).filter(Boolean);
+     if(studentIds.length)query=query.in('student_id',studentIds);
+     else query=query.eq('student_id','__no_assigned_students__');
+    }else if(['sa_achievements','sa_weekly_schedules','sa_homework_tasks','sa_homework_feedback','sa_class_homework','sa_class_homework_feedback','sa_finance','sa_student_guidance'].indexOf(table)>=0){
+     if(classIds.length)query=query.in('class_id',classIds);
+     else query=query.eq('class_id','__no_assigned_classes__');
+    }
    }
-  }
-  if(resultData===null){
-   if(table==='sa_finance'||table==='sa_student_guidance')query=query.order('created_at',{ascending:false});
-   var response=await query;
+   return query;
+  };
+  if(table==='sa_teacher_parent_link_permission'){
+   var permissionResponse=await buildQuery();
+   if(!isCurrentR18SyncContext(context))return false;
+   if(!permissionResponse||permissionResponse.error||!Array.isArray(permissionResponse.data))throw new Error(permissionResponse&&permissionResponse.error&&permissionResponse.error.message||'بارگذاری تنظیمات ارتباط والدین ناموفق بود');
+   resultData=permissionResponse.data;
+  }else{
+   var response=await r18FetchAllTableRows(table,'*',buildQuery,context,function(){return isCurrentR18SyncContext(context);},'created_at',true);
    if(!isCurrentR18SyncContext(context))return false;
    if(!response||response.error||!Array.isArray(response.data))throw new Error(response&&response.error&&response.error.message||'بارگذاری اولیه '+table+' ناموفق بود');
    resultData=response.data;
@@ -21288,8 +21296,7 @@ async function ensureR18TableHydrated(table){
  return true;
 }
 
-function r18IsTableHydrated(table){var state=readR18TableSyncState(),cfg=TABLES[table];return !!(state&&state.hydrated&&state.hydrated.indexOf(table)>=0&&cfg&&Array.isArray(cache[cfg.key]));}
-window.__r18IsTableHydrated=r18IsTableHydrated;
+function r18IsTableHydrated(table){
 async function r18EnsureTeacherAccountScopedBaseline(context){
  context=context||captureR18SyncContext();if(!context||context.role!=='teacher'||!isCurrentR18SyncContext(context))return false;
  await ensureR18TableWatermarks(context);
