@@ -22592,7 +22592,6 @@ window.refreshManagerAttendanceFromServer=async function(date,classId,force,call
   if(accountWrites.length)throw new Error('در صف محلی '+accountWrites.length+' تغییر مربوط به حساب معلم/مدیر وجود دارد. چون رمزهای ورود عمداً در فایل پشتیبان ذخیره نمی‌شوند، ابتدا این تغییرات را با اتصال سرور همگام کنید و سپس پشتیبان بگیرید. صف و اطلاعات فعلی حذف نمی‌شوند.');
  }
  async function restoreCachedArrays(){
-  if(hasArrays())return true;
   if(!window.DastyarOffline||typeof window.DastyarOffline.loadSnapshot!=='function')return false;
   var snapshot=await window.DastyarOffline.loadSnapshot();
   if(!snapshot||typeof snapshot!=='object')return false;
