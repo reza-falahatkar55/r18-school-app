@@ -23416,7 +23416,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
    if(snap&&typeof snap==='object'){
     report.snapshot.available=true;
     var snapshotTime=Number(snapshotMeta&&snapshotMeta.updatedAt||snap.savedAt);if(Number.isFinite(snapshotTime)&&snapshotTime>0){report.snapshot.savedAt=new Date(snapshotTime).toISOString();report.snapshot.savedAtStatus='indexeddb_updated_at';}else if(typeof snap.savedAt==='string'&&Number.isFinite(Date.parse(snap.savedAt))){report.snapshot.savedAt=new Date(snap.savedAt).toISOString();report.snapshot.savedAtStatus='snapshot_field';}
-    ['users','classes','students','attendance','scores','competencies','activities','evaluations','discipline','finance','documents','parent_contacts','student_guidance'].forEach(function(key){
+    ['users','classes','students','attendance','scores','competencies','activities','evaluations','discipline','finance','documents','parent_contacts','student_guidance','achievements','weekly_schedules','homework_tasks','homework_feedback','class_homework','class_homework_feedback','messages','teacher_parent_link_permission','parent_portal_packages'].forEach(function(key){
      if(Array.isArray(snap[key]))report.snapshot.rowCounts[key]=snap[key].length;
     });
    }
@@ -23480,21 +23480,21 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
     report.sync.tableCursorCount=tableState.cursors&&typeof tableState.cursors==='object'?Object.keys(tableState.cursors).length:0;
    }
    if(typeof window.__dastyarIsDeltaCircuitOpen==='function')report.sync.circuitOpen=!!window.__dastyarIsDeltaCircuitOpen();
-   report.sync.globalCursorScopeMatches=typeof cursorScopeMatches==='function'?cursorScopeMatches():false;
-   report.sync.globalCursorValue=report.sync.globalCursorScopeMatches?Number(localStorage.getItem('dastyar_sync_cursor_v1'))||0:null;
+   report.sync.globalCursorScopeMatches=typeof window.__r18CursorScopeMatches==='function'?window.__r18CursorScopeMatches():false;
+   report.sync.globalCursorValue=report.sync.globalCursorScopeMatches&&typeof window.__r18CursorValue==='function'?window.__r18CursorValue():null;
   }catch(error){report.sync.readStatus='unavailable';}
   try{
    var managerRole=String(window.user&&window.user.role||'unknown');
    if(managerRole==='admin'||managerRole==='manager'){
     var ms=report.managerSync;ms.applicable=true;
-    ms.globalCursorScopeMatches=typeof cursorScopeMatches==='function'?cursorScopeMatches():false;
-    ms.globalCursorValue=ms.globalCursorScopeMatches?Number(localStorage.getItem('dastyar_sync_cursor_v1'))||0:null;
+    ms.globalCursorScopeMatches=typeof window.__r18CursorScopeMatches==='function'?window.__r18CursorScopeMatches():false;
+    ms.globalCursorValue=ms.globalCursorScopeMatches&&typeof window.__r18CursorValue==='function'?window.__r18CursorValue():null;
     ms.globalCursorValid=ms.globalCursorScopeMatches&&ms.globalCursorValue!==null&&Number.isFinite(ms.globalCursorValue)&&ms.globalCursorValue>=0;
     ms.snapshotAvailable=!!(report.snapshot&&report.snapshot.available);
-    var required=['users','classes','students','attendance','activities','evaluations','discipline'];
-    ms.coreSnapshotComplete=required.every(function(key){return Array.isArray(snap&&snap[key]);});
+    var required=['users','classes','students','attendance','activities','evaluations','discipline','documents','scores','competencies','finance','student_guidance','achievements','weekly_schedules','homework_tasks','homework_feedback','class_homework','class_homework_feedback','messages','teacher_parent_link_permission','parent_portal_packages'];
+    ms.coreSnapshotComplete=required.every(function(key){return Array.isArray(snap&&snap[key]);})&&String(snap&&snap.__r18TenantId||'')===String(typeof currentSchoolTenantId==='function'?currentSchoolTenantId():'');
     var state=JSON.parse(localStorage.getItem('dastyar_table_sync_state_v1')||'null');
-    var expectedScope=typeof r18TableSyncScope==='function'?r18TableSyncScope():'';
+    var expectedScope=typeof window.__r18TableSyncScope==='function'?window.__r18TableSyncScope():'';
     ms.tableStateScopeMatches=!!(expectedScope&&localStorage.getItem('dastyar_table_sync_scope_v1')===expectedScope);
     if(ms.tableStateScopeMatches&&state&&typeof state==='object'){
      ms.hydratedTables=Array.isArray(state.hydrated)?state.hydrated.map(function(x){return String(x);}):[];
@@ -23527,6 +23527,16 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
     var byClass=savedStates&&savedStates.byClass&&typeof savedStates.byClass==='object'?savedStates.byClass:{};
     report.teacherClasses.available=!!(window.DastyarOffline&&typeof window.DastyarOffline.loadClassSnapshot==='function');
     report.teacherClasses.count=Array.isArray(assignedClasses)?assignedClasses.length:0;
+    try{
+     var metadataKey=[tenant,account,'__metadata__'].map(encodeURIComponent).join('|');
+     var metadataPayload=await window.DastyarOffline.loadClassSnapshot(metadataKey);
+     report.teacherClasses.metadataSnapshotAvailable=!!metadataPayload;
+     report.teacherClasses.metadataIdentityValid=!!(metadataPayload&&metadataPayload.version===2&&String(metadataPayload.tenantId||'')===tenant&&String(metadataPayload.accountId||'')===account&&Array.isArray(metadataPayload.classIds)&&JSON.stringify(metadataPayload.classIds.map(String).sort())===JSON.stringify(assignedClasses.map(function(row){return String(row.id)}).sort())&&Array.isArray(metadataPayload.classes)&&Array.isArray(metadataPayload.messages));
+     report.teacherClasses.metadataMessageCount=metadataPayload&&Array.isArray(metadataPayload.messages)?metadataPayload.messages.length:null;
+     var metadataVerifyEvent=latestEvent('teacher_class_metadata_snapshot_readback_verified');
+     report.teacherClasses.metadataReadBackVerified=metadataVerifyEvent?true:null;
+     report.teacherClasses.metadataReadBackAt=metadataVerifyEvent?metadataVerifyEvent.at:null;
+    }catch(metadataError){report.teacherClasses.metadataReadStatus='unavailable';}
     for(var ci=0;ci<report.teacherClasses.count;ci++){
      var classRow=assignedClasses[ci]||{},classId=String(classRow.id||'');
      if(!classId)continue;
@@ -23538,9 +23548,9 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
       var payload=await window.DastyarOffline.loadClassSnapshot(snapshotKey);
       if(payload&&typeof payload==='object'){
        item.snapshotAvailable=true;
-       item.snapshotIdentityValid=payload.version===1&&String(payload.tenantId||'')===tenant&&String(payload.accountId||'')===account&&String(payload.classId||'')===classId&&!!payload.data;
+       item.snapshotIdentityValid=payload.version===2&&String(payload.tenantId||'')===tenant&&String(payload.accountId||'')===account&&String(payload.classId||'')===classId&&!!payload.data;
        var data=payload.data&&typeof payload.data==='object'?payload.data:{};
-       var expected=['students','attendance','activities','evaluations','discipline','documents','scores','competencies','finance','student_guidance','parent_contacts'];
+       var expected=['students','attendance','activities','evaluations','discipline','documents','scores','competencies','finance','student_guidance','parent_contacts','achievements','weekly_schedules','homework_tasks','homework_feedback','class_homework','class_homework_feedback'];
        item.snapshotDataComplete=expected.every(function(key){return Array.isArray(data[key]);});
        expected.forEach(function(key){if(Array.isArray(data[key]))item.localRowCounts[key]=data[key].length;});
        item.snapshotSavedAt=Number(payload.savedAt)>0?new Date(Number(payload.savedAt)).toISOString():null;
@@ -23602,6 +23612,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   line('زمان تهیه',faDate);line('نسخه برنامه',report.appVersion);line('شناسه عمومی مدرسه',report.schoolKey);line('نقش فعال',report.activeRole||t.activeRole);line('حالت گزارش','فقط‌خواندنی؛ بدون درخواست شبکه و بدون تغییر داده، cursor یا صف');
   section('۱) نسخه و سلامت حافظه محلی');
   line('وجود Snapshot',t.snapshot&&t.snapshot.available?'بله':'خیر/نامشخص');
+  line('تطابق محدوده Snapshot با مدرسه فعلی',t.snapshot&&t.snapshot.tenantScopeMatches===undefined?'نامشخص':(t.snapshot.tenantScopeMatches?'بله':'خیر'));
   line('زمان ذخیره Snapshot',t.snapshot&&t.snapshot.savedAt);
   line('وضعیت خواندن Snapshot',t.snapshot&&t.snapshot.readStatus||'خواندن انجام شد یا خطایی گزارش نشد');
   var counts=t.snapshot&&t.snapshot.rowCounts||{};
@@ -23619,7 +23630,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   var m=t.managerSync;
   if(m&&m.applicable){
    line('Snapshot مدرسه موجود',m.snapshotAvailable?'بله':'خیر');
-   line('وجود ساختار جدول‌های پایه در Snapshot',m.coreSnapshotComplete===null?'نامشخص':(m.coreSnapshotComplete?'بله':'خیر'));
+   line('تکمیل Snapshot همه جدول‌های اطلاعاتی',m.coreSnapshotComplete===null?'نامشخص':(m.coreSnapshotComplete?'بله':'خیر'));
    line('تطابق cursor با حساب/نقش',m.globalCursorScopeMatches?'بله':'خیر');
    line('cursor عمومی معتبر',m.globalCursorValid?'بله':'خیر');
    line('جدول‌های ثانویه baseline شده',m.hydratedTables&&m.hydratedTables.length?m.hydratedTables.join('، '):'هیچ‌کدام/ثبت نشده');
@@ -23638,6 +23649,10 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   var tc=t.teacherClasses||{};
   if(tc.role==='teacher'){
    line('تعداد کلاس‌های تخصیص‌یافته',tc.count);
+   line('Snapshot فهرست کلاس‌ها و پیام‌ها',tc.metadataSnapshotAvailable?'بله':'خیر');
+   line('تطابق هویت Snapshot پیام‌ها',tc.metadataIdentityValid?'بله':'خیر');
+   line('تعداد پیام‌های ذخیره‌شده',tc.metadataMessageCount);
+   line('تأیید read-back اطلاعات پیام‌ها',tc.metadataReadBackVerified===null?'ثبت نشده':(tc.metadataReadBackVerified?'بله':'خیر'));
    (tc.classes||[]).forEach(function(c,i){
     lines.push('کلاس '+(i+1)+' ['+c.classRef+']');
     line('  baseline کامل',c.baselineComplete?'بله':'خیر');
@@ -23682,7 +23697,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   if(button){button.disabled=true;button.textContent='در حال تهیه گزارش…';}
   try{
    var technicalSnapshot=await collectTechnicalSnapshot();
-   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.27.104.43',schoolKey:schoolKey,activeRole:technicalSnapshot.activeRole,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
+   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.27.104.44',schoolKey:schoolKey,activeRole:technicalSnapshot.activeRole,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
    var text=readableHealthReport(report);
    if(output){output.value=text;output.style.display='block';output.scrollTop=0;}
    if(copy)copy.disabled=false;
