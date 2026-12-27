@@ -35,7 +35,7 @@ test('returning login with a valid local snapshot and cursor uses Delta, not a f
 });
 
 test('first baseline hydrates every scoped table once and persists it before it is marked hydrated', () => {
-  assert.match(html, /var R18_TABLE_SCOPED_NAMES=\['sa_scores','sa_competencies','sa_finance','sa_student_guidance','sa_achievements','sa_weekly_schedules','sa_homework_tasks','sa_homework_feedback','sa_class_homework','sa_class_homework_feedback','sa_messages','sa_teacher_parent_link_permission'\]/);
+  assert.match(html, /var R18_TABLE_SCOPED_NAMES=\['sa_scores','sa_competencies','sa_finance','sa_student_guidance','sa_documents','sa_achievements','sa_weekly_schedules','sa_homework_tasks','sa_homework_feedback','sa_class_homework','sa_class_homework_feedback','sa_messages','sa_teacher_parent_link_permission'\]/);
   const helperStart = html.indexOf('async function hydrateR18InitialTables(context,allowDuringBaseline){');
   const helperEnd = html.indexOf('window.__r18HydrateInitialTables=hydrateR18InitialTables;', helperStart);
   assert.ok(helperStart >= 0 && helperEnd > helperStart);
