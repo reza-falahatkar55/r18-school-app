@@ -12099,12 +12099,16 @@ async function deleteSchoolMessage(id){
  if(user.role!=='admin')q=q.eq('sender_username',user.username);
  const {error}=await q;
  if(error){toast('حذف انجام نشد؛ مجوز حذف جدول پیام‌ها را بررسی کنید: '+error.message);return;}
+ cache.messages=(cache.messages||[]).filter(function(row){return String(row.id)!==String(id)});
+ if(user.role==='teacher'&&window.__r18PersistTeacherMessageMetadata)await window.__r18PersistTeacherMessageMetadata(captureR18SyncContext());else if(typeof persistR18SnapshotBeforeCursor==='function')await persistR18SnapshotBeforeCursor(cache);
  toast('پیام حذف شد');await loadSchoolMessages('mutation');
 }
 async function sendSchoolMessage(audioUrl=null){
  if(!user||!sb){toast('ابتدا وارد شوید');return;}const txt=document.getElementById('chat-text').value.trim();if(!txt&&!audioUrl){toast('متن یا پیام صوتی لازم است');return;}
- const row={id:uid(),sender_name:user.full_name||user.username,sender_username:user.username,sender_role:user.role,message_text:txt,audio_url:audioUrl};
+ const row={id:uid(),tenant_id:currentSchoolTenantId(),kind:'chat',created_at:new Date().toISOString(),sender_name:user.full_name||user.username,sender_username:user.username,sender_role:user.role,message_text:txt,audio_url:audioUrl};
  const {error}=await sb.from('sa_messages').insert(row);if(error){toast('خطا در ارسال پیام: '+error.message);return;}
+ cache.messages=Array.isArray(cache.messages)?cache.messages.filter(function(x){return String(x.id)!==String(row.id)}):[];cache.messages.push(row);
+ if(user.role==='teacher'&&window.__r18PersistTeacherMessageMetadata)await window.__r18PersistTeacherMessageMetadata(captureR18SyncContext());else if(typeof persistR18SnapshotBeforeCursor==='function')await persistR18SnapshotBeforeCursor(cache);
  document.getElementById('chat-text').value='';toast('پیام ارسال شد');loadSchoolMessages('mutation');
 }
 async function startVoiceMessage(){
@@ -13823,6 +13827,8 @@ async function saveWeekly(){
  const all=localRows.filter(function(x){return !(String(x.class_id)===cls&&String(x.owner)===String(owner));});
  all.push(row);
  if(!localWrite(weeklyKey(),all))return;
+ cache.weekly_schedules=weeklyMergeRecords(cache.weekly_schedules||[],[row]);
+ if(typeof window.__r18PersistLocalFirstCache==='function')Promise.resolve(window.__r18PersistLocalFirstCache([cls])).catch(function(e){console.warn('weekly schedule IndexedDB persist skipped',e);});
  renderWeeklyEditor();
  if(user.role==='teacher')renderTeacherTodaySchedule();
  if(!sb||!navigator.onLine){
@@ -13844,6 +13850,8 @@ async function saveWeekly(){
    return;
   }
   weeklyServerRecords=weeklyMergeRecords(weeklyServerRecords,[row]);
+  cache.weekly_schedules=weeklyMergeRecords(cache.weekly_schedules||[],[row]);
+  if(typeof window.__r18PersistLocalFirstCache==='function')await window.__r18PersistLocalFirstCache([cls]);
   weeklyLastLoadAt=Date.now();
   renderWeeklyEditor();
   if(user.role==='teacher')renderTeacherTodaySchedule();
@@ -18681,7 +18689,7 @@ window.addEventListener('focus',function(){setTimeout(function(){if(M()&&panelOp
 var KEY='dastyar_achievements_cache_v1',PAGE='page-achievements',busy=false,rows=[];
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function storageKey(){return KEY+'_'+String(currentSchoolTenantId()||'')+'_'+String(user&&(user.username||user.full_name)||'guest').toLowerCase().replace(/[^a-z0-9_-]/g,'_')}
-function read(){try{var a=JSON.parse(localStorage.getItem(storageKey())||'[]');return Array.isArray(a)?a:[]}catch(e){return []}}
+function read(){try{var raw=localStorage.getItem(storageKey()),a=raw?JSON.parse(raw):null;if(!Array.isArray(a)){var legacyKey=KEY+'_'+String(user&&(user.username||user.full_name)||'guest').toLowerCase().replace(/[^a-z0-9_-]/g,'_');a=JSON.parse(localStorage.getItem(legacyKey)||'[]');var allowed=new Set((cache.classes||[]).map(function(c){return String(c.id)}));a=Array.isArray(a)?a.filter(function(row){return row&&row.class_id!=null&&allowed.has(String(row.class_id))}):[];if(a.length)localStorage.setItem(storageKey(),JSON.stringify(a));}return Array.isArray(a)?a:[]}catch(e){return []}}
 function write(a){rows=Array.isArray(a)?a:[];window.__dastyarAchievementsRows=rows;if(typeof cache==='object'&&cache)cache.achievements=rows.slice();try{localStorage.setItem(storageKey(),JSON.stringify(rows));if(window.user&&window.user.role==='teacher'){var ids=Array.from(new Set(rows.map(function(r){return r&&r.class_id!=null?String(r.class_id):''}).filter(Boolean)));ids.forEach(function(id){Promise.resolve(r18PersistTeacherClassSnapshot(id,null,false)).catch(function(e){console.warn('achievement class snapshot persist skipped',e);});});}else if(typeof persistR18SnapshotBeforeCursor==='function')Promise.resolve(persistR18SnapshotBeforeCursor(cache)).catch(function(e){console.warn('achievement snapshot persist skipped',e);});return true}catch(e){return false}}
 function creds(){return {p_username:String(user&&(user.username||user.full_name)||''),p_password:''}}
 function isAdmin(){return !!(user&&user.role==='admin')}
