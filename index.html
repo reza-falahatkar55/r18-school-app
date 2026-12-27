@@ -21487,15 +21487,25 @@ async function r18TeacherClassBaseline(classId,context){
   studentIds.length?r18FetchTeacherClassStudentRows('sa_finance',studentIds,context):Promise.resolve([]),
   studentIds.length?r18FetchTeacherClassStudentRows('sa_student_guidance',studentIds,context):Promise.resolve([]),
   r18FetchTeacherClassRows('sa_achievements','class_id',String(classId),context),
+  studentIds.length?r18FetchTeacherClassStudentRows('sa_achievements',studentIds,context):Promise.resolve([]),
   r18FetchTeacherClassRows('sa_weekly_schedules','class_id',String(classId),context),
   r18FetchTeacherClassRows('sa_homework_tasks','class_id',String(classId),context),
+  studentIds.length?r18FetchTeacherClassStudentRows('sa_homework_tasks',studentIds,context):Promise.resolve([]),
   r18FetchTeacherClassRows('sa_homework_feedback','class_id',String(classId),context),
+  studentIds.length?r18FetchTeacherClassStudentRows('sa_homework_feedback',studentIds,context):Promise.resolve([]),
   r18FetchTeacherClassRows('sa_class_homework','class_id',String(classId),context),
-  r18FetchTeacherClassRows('sa_class_homework_feedback','class_id',String(classId),context)
+  r18FetchTeacherClassRows('sa_class_homework_feedback','class_id',String(classId),context),
+  studentIds.length?r18FetchTeacherClassStudentRows('sa_class_homework_feedback',studentIds,context):Promise.resolve([])
  ]);
  if(!r18TeacherClassContextIsCurrent(context))return false;
- var data={students:students,attendance:results[0],activities:results[1],evaluations:results[2],discipline:results[3],documents:results[4],scores:results[5],competencies:results[6],finance:results[7],student_guidance:results[8],achievements:results[9],weekly_schedules:results[10],homework_tasks:results[11],homework_feedback:results[12],class_homework:results[13],class_homework_feedback:results[14]};
- var counts={sa_students:students.length,sa_attendance:results[0].length,sa_activities:results[1].length,sa_evaluations:results[2].length,sa_discipline:results[3].length,sa_documents:results[4].length,sa_scores:results[5].length,sa_competencies:results[6].length,sa_finance:results[7].length,sa_student_guidance:results[8].length,sa_achievements:results[9].length,sa_weekly_schedules:results[10].length,sa_homework_tasks:results[11].length,sa_homework_feedback:results[12].length,sa_class_homework:results[13].length,sa_class_homework_feedback:results[14].length};
+ var data={
+  students:students,attendance:results[0],activities:results[1],evaluations:results[2],discipline:results[3],documents:results[4],
+  scores:results[5],competencies:results[6],finance:results[7],student_guidance:results[8],
+  achievements:mergeById(results[9],results[10]),weekly_schedules:results[11],
+  homework_tasks:mergeById(results[12],results[13]),homework_feedback:mergeById(results[14],results[15]),
+  class_homework:results[16],class_homework_feedback:mergeById(results[17],results[18])
+ };
+ var counts={sa_students:students.length,sa_attendance:results[0].length,sa_activities:results[1].length,sa_evaluations:results[2].length,sa_discipline:results[3].length,sa_documents:results[4].length,sa_scores:results[5].length,sa_competencies:results[6].length,sa_finance:results[7].length,sa_student_guidance:results[8].length,sa_achievements:data.achievements.length,sa_weekly_schedules:results[11].length,sa_homework_tasks:data.homework_tasks.length,sa_homework_feedback:data.homework_feedback.length,sa_class_homework:results[16].length,sa_class_homework_feedback:data.class_homework_feedback.length};
  if(typeof window.__r18RecordTeacherSyncDiagnostic==='function')window.__r18RecordTeacherSyncDiagnostic('teacher_class_baseline_server_reads',classId,{tableRowCounts:counts});
  r18MergeTeacherClassSnapshot(classId,data);r18TeacherClassLoadedInMemory[context.key]=true;
  try{if(typeof applyQaTombstones==='function')cache.activities=applyQaTombstones(cache.activities||[]);}catch(e){}
