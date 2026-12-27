@@ -88,7 +88,7 @@ test('baseline and Delta diagnostics are recorded only after successful read/per
 });
 
 test('report is local-only, excludes student identity/payload, and release metadata is synchronized', () => {
-  assert.match(html, /release-version: 2026\.12\.27\.104\.44/);
+  assert.match(html, /release-version: 2026\.12\.27\.104\.45/);
   assert.match(html, /release-build: 20261227-teacher-attendance-class-delta-only/);
   assert.equal(version.version, '2026.12.27.104.45');
   assert.equal(version.build, '20261227-teacher-attendance-class-delta-only');
