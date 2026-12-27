@@ -287,3 +287,54 @@ test('explicitly resaving one student resolves only that student conflict', () =
   assert.equal(final[0].conflict, false);
   assert.equal(final[0].conflictDetails, undefined);
 });
+
+test('two isolated browser tabs sharing IndexedDB retain independent student writes', async () => {
+  const merge = loadMergeHelper();
+  const start = html.indexOf('(function installDastyarAttendanceQueueBridge(){');
+  const end = html.indexOf('})();', start) + 4;
+  const bridge = html.slice(start, end);
+  let record = null;
+  const api = {
+    async read() { return record ? { queue: JSON.parse(JSON.stringify(record)) } : null; },
+    async write(incoming, previous) {
+      record = merge(record || [], incoming, previous || []);
+      return JSON.parse(JSON.stringify(record));
+    }
+  };
+  function makeTabStorage() {
+    return class TabStorage {
+      constructor(seed = {}) { this.map = new Map(Object.entries(seed)); }
+      getItem(name) { return this.map.has(String(name)) ? this.map.get(String(name)) : null; }
+      setItem(name, value) { this.map.set(String(name), String(value)); }
+      removeItem(name) { this.map.delete(String(name)); }
+    };
+  }
+  async function createTab(StorageClass, initial) {
+    const storage = new StorageClass({ [key]: JSON.stringify(initial) });
+    const window = { localStorage: storage, __dastyarAttendanceQueueIDB: api, console: { warn() {} } };
+    const context = { window, console, Promise, Date, JSON, Object, Array, String, Number };
+    vm.createContext(context);
+    vm.runInContext(bridge, context);
+    assert.equal(await window.DastyarAttendanceQueue.ready(), true);
+    return { window, storage };
+  }
+  const base = [{ class_id: 'class-a', date: 'day', savedAt: 10, rows: [], deleteStudentIds: [] }];
+  const tabA = await createTab(makeTabStorage(), base);
+  const tabB = await createTab(makeTabStorage(), base);
+  tabA.storage.setItem(key, JSON.stringify([{ ...base[0], savedAt: 11, rows: [{ student_id: 's1', status: 'present' }] }]));
+  tabB.storage.setItem(key, JSON.stringify([{ ...base[0], savedAt: 12, rows: [{ student_id: 's2', status: 'late' }] }]));
+  await Promise.all([
+    tabA.window.DastyarAttendanceQueue.flushWrites(),
+    tabB.window.DastyarAttendanceQueue.flushWrites()
+  ]);
+  const finalQueue = await tabA.window.DastyarAttendanceQueue.read();
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(finalQueue[0].rows.map(row => [row.student_id, row.status]).sort())),
+    [['s1', 'present'], ['s2', 'late']]
+  );
+});
+
+test('attendance queue resolution removes only the matching student conflict detail', () => {
+  assert.match(html, /remainingDetails=\(Array\.isArray\(item\.conflictDetails\)\?item\.conflictDetails:\[\]\)\.filter\(function\(detail\)\{return !detail\|\|String\(detail\.student_id\)!==sid;\}\)/);
+  assert.match(html, /incomingIds=new Set\(incomingDetails\.map/);
+});
