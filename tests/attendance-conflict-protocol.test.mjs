@@ -127,7 +127,7 @@ test('attendance RPC rejects an id paired with another student, class, or date b
 });
 
 test('attendance RPC rejects duplicate logical student/class/date operations in one batch', () => {
-  assert.match(naturalKeyMigration, /GROUP BY student_id,class_id,date\s+HAVING count\(\) > 1/);
+  assert.match(naturalKeyMigration, /GROUP BY student_id,class_id,date\s+HAVING count\(\*\) > 1/);
   assert.match(naturalKeyMigration, /JOIN jsonb_to_recordset\(p_deletes\) AS d\(student_id text,class_id text,date text\)\s+USING\(student_id,class_id,date\)/);
   assert.match(naturalKeyMigration, /duplicate or overlapping attendance operations/);
 });
