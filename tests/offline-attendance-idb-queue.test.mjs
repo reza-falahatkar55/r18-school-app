@@ -43,7 +43,7 @@ test('queue merge preserves another tab group, rejects stale overwrite, and appl
   assert.deepEqual(JSON.parse(JSON.stringify(result)), [],
     'a deletion may remove the exact queue snapshot it observed');
 
-  const sameTick = { ...newer, savedAt: 200, rows: [{ student_id: 's1', status: 'absent' }] };
+  const sameTick = { ...newer, savedAt: 201, rows: [{ student_id: 's1', status: 'absent' }] };
   result = merge([newer], [sameTick], [newer]);
   assert.equal(result[0].rows[0].status, 'absent',
     'a caller that marks an edit with a non-older savedAt can replace the prior snapshot');
