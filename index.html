@@ -4863,7 +4863,7 @@ async function doLogin(loginAttemptId){
       window.__dastyarAttendanceFetchWasRemote=false;
       const runLoginBaselineReload=async function(timeoutMessage){
         window.__r18LoginBaselineInProgress=role==='teacher';
-        try{return await withTimeout(reloadAll(),role==='teacher'?60000:30000,timeoutMessage);}
+        try{return await withTimeout(reloadAll(),role==='teacher'?60000:120000,timeoutMessage);}
         finally{window.__r18LoginBaselineInProgress=false;}
       };
       let initialReloadResult=await runLoginBaselineReload('مهلت دریافت اطلاعات مدرسه از سرور تمام شد.');
