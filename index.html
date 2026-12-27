@@ -2183,12 +2183,12 @@ window.DASTYAR_CONFIG = window.DASTYAR_SCHOOL_CONFIG_API.activate();
  }
  async function ready(){
   if(readyPromise)return readyPromise;
-  readyPromise=(async function(){
-   await writeTail;
+  var task=writeTail.then(async function(){
    var legacyRaw=raw(),legacy=parse(legacyRaw),record=await api.read();
    if(legacyRaw!==null&&legacy===null){
     if(record&&Array.isArray(record.queue)){
      baseSet.call(storage,KEY,JSON.stringify(record.queue));
+     lastError=null;
      return true;
     }
     throw new Error('صف قدیمی قابل‌خواندن نیست؛ از بازنویسی آن خودداری شد');
@@ -2202,7 +2202,9 @@ window.DASTYAR_CONFIG = window.DASTYAR_SCHOOL_CONFIG_API.activate();
     baseSet.call(storage,KEY,JSON.stringify(verified.queue));
    lastError=null;
    return true;
-  })().catch(function(error){lastError=error;readyPromise=null;try{console.warn('مهاجرت صف حضور و غیاب به IndexedDB انجام نشد؛ نسخه قدیمی حفظ شد.',error);}catch(e){}return false;});
+  });
+  readyPromise=task.catch(function(error){lastError=error;readyPromise=null;try{console.warn('مهاجرت صف حضور و غیاب به IndexedDB انجام نشد؛ نسخه قدیمی حفظ شد.',error);}catch(e){}return false;});
+  writeTail=readyPromise.then(function(){});
   return readyPromise;
  }
  async function read(){
