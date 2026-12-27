@@ -120,7 +120,7 @@
     });
     return attendanceDbPromise;
   }
-  function attendanceQueueGroupKey(item){return item&&item.class_id!=null&&item.date!=null?String(item.class_id)+'\\u0000'+String(item.date):'';}
+  function attendanceQueueGroupKey(item){return item&&item.class_id!=null&&item.date!=null?JSON.stringify([String(item.class_id),String(item.date)]):'';}
   function mergeAttendanceQueueSnapshots(current,incoming,previous){
     var map=Object.create(null),prior=Object.create(null),next=Object.create(null);
     (Array.isArray(current)?current:[]).forEach(function(item){var key=attendanceQueueGroupKey(item);if(key)map[key]=clone(item);});
@@ -2141,7 +2141,7 @@ window.DASTYAR_CONFIG = window.DASTYAR_SCHOOL_CONFIG_API.activate();
  var baseGet=proto.getItem,baseSet=proto.setItem,writeTail=Promise.resolve(),readyPromise=null,lastError=null;
  function raw(){try{return baseGet.call(storage,KEY);}catch(e){return null;}}
  function parse(value){if(value==null)return null;try{var q=JSON.parse(value);return Array.isArray(q)?q:null;}catch(e){return null;}}
- function keyOf(item){return item&&item.class_id!=null&&item.date!=null?String(item.class_id)+'\\u0000'+String(item.date):'';}
+ function keyOf(item){return item&&item.class_id!=null&&item.date!=null?JSON.stringify([String(item.class_id),String(item.date)]):'';}
  function normalize(next,previous){
   var prior=Object.create(null);
   (Array.isArray(previous)?previous:[]).forEach(function(item){var k=keyOf(item);if(k)prior[k]=item;});
