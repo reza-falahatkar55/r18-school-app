@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261227-teacher-attendance-class-delta-only -->
-<!-- release-version: 2026.12.27.104.45 -->
+<!-- release-build: 20261227-attendance-idb-queue-v1 -->
+<!-- release-version: 2026.12.27.104.46 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.27.104.45</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.27.104.46</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -94,6 +94,7 @@
 (function(global){
   'use strict';
   var DB_NAME='dastyar_offline_db', DB_VERSION=3, QUEUE='queue', SYNC_QUEUE='sync_queue', RESPONSES='responses', DOCS='pending_documents';
+  var ATTENDANCE_DB_NAME='dastyar_attendance_queue_db', ATTENDANCE_DB_VERSION=1, ATTENDANCE_QUEUE_STORE='queue', attendanceDbPromise=null;
   var dbPromise=null, syncRunning=false, syncRequested=false, forceLocal=false, activeEndpoint='', activeApiKey='', syncRetryTimer=null, syncRetryDelay=60000, serverRecoveryTimer=null, serverRecoveryDelay=60000, serverRecoveryRunning=false;
   global.isOffline=false;
   function openDB(){
@@ -107,6 +108,59 @@
     return dbPromise;
   }
   function store(mode,name,work){return openDB().then(function(db){return new Promise(function(resolve,reject){var tx=db.transaction(name,mode),s=tx.objectStore(name),out;try{out=work(s);}catch(e){reject(e);return;}tx.oncomplete=function(){resolve(out&&out.result!==undefined?out.result:out);};tx.onerror=function(){reject(tx.error||new Error('خطای ذخیره‌سازی محلی'));};tx.onabort=function(){reject(tx.error||new Error('ذخیره‌سازی محلی لغو شد'));};});});}
+  function openAttendanceQueueDB(){
+    if(attendanceDbPromise)return attendanceDbPromise;
+    attendanceDbPromise=new Promise(function(resolve,reject){
+      if(!global.indexedDB){reject(new Error('مرورگر از IndexedDB پشتیبانی نمی‌کند'));return;}
+      var req=global.indexedDB.open(ATTENDANCE_DB_NAME,ATTENDANCE_DB_VERSION);
+      req.onupgradeneeded=function(){var db=req.result;if(!db.objectStoreNames.contains(ATTENDANCE_QUEUE_STORE))db.createObjectStore(ATTENDANCE_QUEUE_STORE,{keyPath:'id'});};
+      req.onsuccess=function(){var db=req.result;db.onversionchange=function(){try{db.close();}catch(e){}attendanceDbPromise=null;};resolve(db);};
+      req.onerror=function(){attendanceDbPromise=null;reject(req.error||new Error('بازکردن پایگاه صف حضور و غیاب ناموفق بود'));};
+      req.onblocked=function(){attendanceDbPromise=null;reject(new Error('پایگاه صف حضور و غیاب در تب دیگری در حال ارتقا است'));};
+    });
+    return attendanceDbPromise;
+  }
+  function attendanceQueueGroupKey(item){return item&&item.class_id!=null&&item.date!=null?JSON.stringify([String(item.class_id),String(item.date)]):'';}
+  function mergeAttendanceQueueSnapshots(current,incoming,previous){
+    var map=Object.create(null),prior=Object.create(null),next=Object.create(null);
+    (Array.isArray(current)?current:[]).forEach(function(item){var key=attendanceQueueGroupKey(item);if(key)map[key]=clone(item);});
+    (Array.isArray(previous)?previous:[]).forEach(function(item){var key=attendanceQueueGroupKey(item);if(key)prior[key]=item;});
+    (Array.isArray(incoming)?incoming:[]).forEach(function(item){var key=attendanceQueueGroupKey(item);if(key)next[key]=item;});
+    Object.keys(prior).forEach(function(key){
+      if(Object.prototype.hasOwnProperty.call(next,key))return;
+      var existing=map[key],observed=Number(prior[key]&&prior[key].savedAt)||0;
+      if(existing&&(Number(existing.savedAt)||0)<=observed)delete map[key];
+    });
+    Object.keys(next).forEach(function(key){
+      var candidate=clone(next[key]),existing=map[key];
+      if(!existing||(Number(candidate.savedAt)||0)>(Number(existing.savedAt)||0))map[key]=candidate;
+    });
+    return Object.keys(map).map(function(key){return map[key];}).sort(function(a,b){return (Number(a.savedAt)||0)-(Number(b.savedAt)||0);});
+  }
+  function readAttendanceQueueSnapshot(){
+    return openAttendanceQueueDB().then(function(db){return new Promise(function(resolve,reject){
+      var tx=db.transaction(ATTENDANCE_QUEUE_STORE,'readonly'),req=tx.objectStore(ATTENDANCE_QUEUE_STORE).get('current');
+      req.onsuccess=function(){resolve(req.result&&Array.isArray(req.result.queue)?req.result:null);};
+      req.onerror=function(){reject(req.error||new Error('خواندن صف حضور و غیاب از حافظه محلی ناموفق بود'));};
+      tx.onerror=function(){reject(tx.error||new Error('تراکنش خواندن صف حضور و غیاب ناموفق بود'));};
+    });});
+  }
+  function writeAttendanceQueueSnapshot(incoming,previous){
+    if(!Array.isArray(incoming))return Promise.reject(new Error('ساختار صف حضور و غیاب معتبر نیست'));
+    return openAttendanceQueueDB().then(function(db){return new Promise(function(resolve,reject){
+      var tx=db.transaction(ATTENDANCE_QUEUE_STORE,'readwrite'),store=tx.objectStore(ATTENDANCE_QUEUE_STORE),req=store.get('current'),merged=null;
+      req.onsuccess=function(){
+        var current=req.result&&Array.isArray(req.result.queue)?req.result.queue:[];
+        merged=mergeAttendanceQueueSnapshots(current,incoming,previous);
+        store.put({id:'current',queue:merged,updatedAt:Date.now()});
+      };
+      req.onerror=function(){try{tx.abort();}catch(e){}reject(req.error||new Error('خواندن صف پیش از ذخیره ناموفق بود'));};
+      tx.oncomplete=function(){resolve(merged||[]);};
+      tx.onerror=function(){reject(tx.error||new Error('ذخیره صف حضور و غیاب در IndexedDB ناموفق بود'));};
+      tx.onabort=function(){reject(tx.error||new Error('ذخیره صف حضور و غیاب لغو شد'));};
+    });});
+  }
+
   function putQueue(item){return openDB().then(function(db){return new Promise(function(resolve,reject){var target=item.table==='sa_students'?SYNC_QUEUE:QUEUE;item._queueStore=target;var tx=db.transaction(target,'readwrite'),req=tx.objectStore(target).add(item);req.onsuccess=function(){item.qid=req.result;};tx.oncomplete=function(){resolve(item);};tx.onerror=function(){reject(tx.error||new Error('ذخیره درخواست آفلاین ناموفق بود'));};});});}
   function allQueue(){return openDB().then(function(db){return new Promise(function(resolve,reject){var names=[QUEUE];if(db.objectStoreNames.contains(SYNC_QUEUE))names.push(SYNC_QUEUE);var tx=db.transaction(names,'readonly'),pending=names.length,out=[];names.forEach(function(name){var req=tx.objectStore(name).getAll();req.onsuccess=function(){(req.result||[]).forEach(function(x){if(!x._queueStore)x._queueStore=name;out.push(x);});if(!--pending)resolve(out.sort(function(a,b){return (a.createdAt||0)-(b.createdAt||0)||(a.qid||0)-(b.qid||0);}));};req.onerror=function(){reject(req.error||new Error('خواندن صف همگام‌سازی ناموفق بود'));};});});});}
   function removeQueue(item){var qid=typeof item==='object'&&item?item.qid:item;var name=(typeof item==='object'&&item&&item._queueStore)||QUEUE;return store('readwrite',name,function(s){return s.delete(qid);});}
@@ -185,7 +239,7 @@
   function manualOfflineRequested(){try{return global.localStorage.getItem('dastyar_manual_offline')==='1';}catch(e){return false;}}
   async function hasPendingLocalOperations(){
     var queued=await allQueue().catch(function(){return [];});
-    var attendance=[];try{attendance=JSON.parse(global.localStorage.getItem('dastyar_pending_attendance_v1')||'[]')||[];}catch(e){}
+    var attendance=[];try{attendance=global.DastyarAttendanceQueue&&typeof global.DastyarAttendanceQueue.read==='function'?await global.DastyarAttendanceQueue.read():(JSON.parse(global.localStorage.getItem('dastyar_pending_attendance_v1')||'[]')||[]);}catch(e){try{attendance=JSON.parse(global.localStorage.getItem('dastyar_pending_attendance_v1')||'[]')||[];}catch(ignore){attendance=[];}}
     var docs=await allPendingDocuments().catch(function(){return [];});
     var archived=[];try{if(global.dastyarDocumentArchive&&typeof global.dastyarDocumentArchive.all==='function')archived=await global.dastyarDocumentArchive.all()||[];}catch(e){}
     var cachedPendingDocs=false;try{cachedPendingDocs=typeof cache!=='undefined'&&cache&&Array.isArray(cache.documents)&&cache.documents.some(function(row){return row&&row.pending_upload;});}catch(e){}
@@ -772,6 +826,7 @@ async function syncQueue(){if(!global.navigator.onLine)return;if(global.__r18Off
     networkOfflineTimer=setTimeout(function(){networkOfflineTimer=null;if(!global.navigator.onLine){networkOfflineConfirmed=true;global.isOffline=true;updateOfflineBadge();}},2200);
   });
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){installBadge();if(global.navigator.onLine)syncQueue();});else{installBadge();if(global.navigator.onLine)syncQueue();}
+  global.__dastyarAttendanceQueueIDB={read:readAttendanceQueueSnapshot,write:writeAttendanceQueueSnapshot,merge:mergeAttendanceQueueSnapshots};
 })(window);
 
 </script>
@@ -2077,6 +2132,108 @@ body.app-ready #dastyar-update-box.is-open { display:block !important; }
  window.__R18_EXPECTED_TENANT_ID=context.tenantId;window.__R18_EXPECTED_TENANT_KEY=context.tenantKey;
 })();
 window.DASTYAR_CONFIG = window.DASTYAR_SCHOOL_CONFIG_API.activate();
+(function installDastyarAttendanceQueueBridge(){
+ 'use strict';
+ var KEY='dastyar_pending_attendance_v1',storage=window.localStorage,api=window.__dastyarAttendanceQueueIDB;
+ if(!storage||!api||typeof api.read!=='function'||typeof api.write!=='function')return;
+ var proto=Object.getPrototypeOf(storage);
+ if(!proto||proto.__dastyarAttendanceQueueBridge)return;
+ var baseGet=proto.getItem,baseSet=proto.setItem,writeTail=Promise.resolve(),readyPromise=null,lastError=null;
+ function raw(){try{return baseGet.call(storage,KEY);}catch(e){return null;}}
+ function parse(value){if(value==null)return null;try{var q=JSON.parse(value);return Array.isArray(q)?q:null;}catch(e){return null;}}
+ function keyOf(item){return item&&item.class_id!=null&&item.date!=null?JSON.stringify([String(item.class_id),String(item.date)]):'';}
+ function normalize(next,previous){
+  var prior=Object.create(null);
+  (Array.isArray(previous)?previous:[]).forEach(function(item){var k=keyOf(item);if(k)prior[k]=item;});
+  return (Array.isArray(next)?next:[]).map(function(item){
+   var copy=JSON.parse(JSON.stringify(item)),key=keyOf(copy),old=prior[key];
+   if(!old){copy.savedAt=Math.max(Number(copy.savedAt)||0,Date.now());return copy;}
+   var a=Object.assign({},copy),b=Object.assign({},old);delete a.savedAt;delete b.savedAt;
+   if(JSON.stringify(a)!==JSON.stringify(b)){
+    var incomingAt=Number(copy.savedAt)||0,previousAt=Number(old.savedAt)||0;
+    copy.savedAt=incomingAt>=previousAt?Math.max(incomingAt,previousAt+1):incomingAt;
+   }else copy.savedAt=Number(copy.savedAt)||Number(old.savedAt)||0;
+   return copy;
+  });
+ }
+ function queueWrite(next,previous){
+  writeTail=writeTail.then(function(){return api.write(next,previous||[]);}).then(function(merged){
+   lastError=null;
+   var current=parse(raw());
+   if(current&&JSON.stringify(current)===JSON.stringify(next)&&JSON.stringify(current)!==JSON.stringify(merged)){
+    baseSet.call(storage,KEY,JSON.stringify(merged));
+   }
+   return merged;
+  }).catch(function(error){lastError=error;try{console.warn('پشتیبان IndexedDB صف حضور و غیاب در دسترس نیست؛ نسخه سازگار localStorage حفظ شد.',error);}catch(e){}return null;});
+  return writeTail;
+ }
+ function installSetBridge(){
+  proto.setItem=function(name,value){
+   var isQueue=this===storage&&String(name)===KEY,previous=isQueue?parse(raw()):null;
+   var result=baseSet.call(this,name,value);
+   if(isQueue){
+    var next=parse(String(value));
+    if(next){
+     var normalized=normalize(next,previous);
+     var normalizedText=JSON.stringify(normalized);
+     if(normalizedText!==String(value))baseSet.call(storage,KEY,normalizedText);
+     queueWrite(normalized,previous||[]);
+    }else lastError=new Error('ساختار صف حضور و غیاب معتبر نیست؛ نسخه محلی دست‌نخورده باقی ماند');
+   }
+   return result;
+  };
+ }
+ async function ready(){
+  if(readyPromise)return readyPromise;
+  var task=writeTail.then(async function(){
+   var legacyRaw=raw(),legacy=parse(legacyRaw),record=await api.read();
+   if(legacyRaw!==null&&legacy===null){
+    if(record&&Array.isArray(record.queue)){
+     baseSet.call(storage,KEY,JSON.stringify(record.queue));
+     lastError=null;
+     return true;
+    }
+    throw new Error('صف قدیمی قابل‌خواندن نیست؛ از بازنویسی آن خودداری شد');
+   }
+   var initial=legacy||((record&&Array.isArray(record.queue))?record.queue:[]);
+   var merged=await api.write(initial,[]);
+   var verified=await api.read();
+   if(!verified||!Array.isArray(verified.queue)||JSON.stringify(verified.queue)!==JSON.stringify(merged))
+    throw new Error('تأیید مجدد صف حضور و غیاب در IndexedDB ناموفق بود');
+   if(legacyRaw===null||JSON.stringify(legacy)!==JSON.stringify(verified.queue))
+    baseSet.call(storage,KEY,JSON.stringify(verified.queue));
+   lastError=null;
+   return true;
+  });
+  readyPromise=task.catch(function(error){lastError=error;readyPromise=null;try{console.warn('مهاجرت صف حضور و غیاب به IndexedDB انجام نشد؛ نسخه قدیمی حفظ شد.',error);}catch(e){}return false;});
+  writeTail=readyPromise.then(function(){});
+  return readyPromise;
+ }
+ async function read(){
+  var ok=await ready();
+  if(ok){
+   await writeTail;
+   if(!lastError){
+    var record=await api.read();
+    if(record&&Array.isArray(record.queue)){
+     var text=JSON.stringify(record.queue);
+     if(raw()!==text)baseSet.call(storage,KEY,text);
+     return record.queue;
+    }
+   }
+  }
+  return parse(raw())||[];
+ }
+ installSetBridge();
+ Object.defineProperty(proto,'__dastyarAttendanceQueueBridge',{value:true,configurable:false});
+ window.DastyarAttendanceQueue={
+  ready:ready,
+  read:read,
+  flushWrites:async function(){await writeTail;return !lastError;},
+  status:function(){return {ready:!!readyPromise&&!lastError,pendingWrite:!!lastError,error:lastError?String(lastError.message||lastError):null};}
+ };
+ window.DastyarAttendanceQueue.ready().then(function(ok){if(!ok)console.warn('صف حضور و غیاب فعلاً از نسخه محلی سازگار استفاده می‌کند.');});
+})();
 (function applySchoolPwaBranding(){
  try{
   var config=window.DASTYAR_CONFIG||{},school=config.school||{};
@@ -3829,7 +3986,7 @@ function removePendingAttendanceRows(classId,date,studentId,cancelDelete){
       var rows=(item.rows||[]).filter(function(r){return String(r&&r.student_id)!==sid;});
       var deleted=(item.deleteStudentIds||[]).map(String);
       if(cancelDelete)deleted=deleted.filter(function(id){return id!==sid;});
-      return Object.assign({},item,{rows:rows,deleteStudentIds:deleted});
+      return Object.assign({},item,{rows:rows,deleteStudentIds:deleted,savedAt:Date.now()});
     }).filter(function(item){return item&&((Array.isArray(item.rows)&&item.rows.length)||(Array.isArray(item.deleteStudentIds)&&item.deleteStudentIds.length)||item.deleteAll);});
     localStorage.setItem('dastyar_pending_attendance_v1',JSON.stringify(q));
   }catch(e){console.warn('پاک‌سازی صف محلی حضور و غیاب ناموفق بود',e);}
@@ -3852,7 +4009,7 @@ async function flushPendingAttendanceToServer(){
   if(!navigator.onLine||!(typeof SB_URL!=='undefined'?SB_URL:window.SB_URL))return {ok:false,msg:'آفلاین'};
   var manuallyOffline=false,quotaRestricted=false;try{manuallyOffline=localStorage.getItem('dastyar_manual_offline')==='1';quotaRestricted=localStorage.getItem('dastyar_server_restricted_v1')==='1';}catch(e){}
   if(manuallyOffline||quotaRestricted||(typeof isAppOfflineNow==='function'&&isAppOfflineNow())){try{if(window.DastyarOffline&&typeof window.DastyarOffline.scheduleRecovery==='function')window.DastyarOffline.scheduleRecovery();}catch(e){}return {ok:false,msg:'حالت ذخیره محلی؛ صف حضور و غیاب محفوظ است',left:null};}
-  var q=[];try{q=JSON.parse(localStorage.getItem('dastyar_pending_attendance_v1')||'[]')||[];}catch(e){}
+  var q=[];try{q=window.DastyarAttendanceQueue&&typeof window.DastyarAttendanceQueue.read==='function'?await window.DastyarAttendanceQueue.read():(JSON.parse(localStorage.getItem('dastyar_pending_attendance_v1')||'[]')||[]);}catch(e){try{q=JSON.parse(localStorage.getItem('dastyar_pending_attendance_v1')||'[]')||[];}catch(ignore){q=[];}}
   if(!Array.isArray(q)||!q.length)return {ok:true,msg:'صف خالی',count:0};
   var remain=[],processedSnapshots=[],sent=0,quotaBlocked=false,finalQueueLeft=q.length;
   for(var i=0;i<q.length;i++){
@@ -14096,8 +14253,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.27.104.45';
-    const CURRENT_BUILD = '20261227-teacher-attendance-class-delta-only';
+    const CURRENT_VERSION = '2026.12.27.104.46';
+    const CURRENT_BUILD = '20261227-attendance-idb-queue-v1';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -23172,7 +23329,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  'use strict';
  if(window.__r18LocalFreezeDiagnosticInstalled)return;
  window.__r18LocalFreezeDiagnosticInstalled=true;
- var BUILD='20261227-teacher-attendance-class-delta-only';
+ var BUILD='20261227-attendance-idb-queue-v1';
  var MAX_EVENTS=250;
  var schoolKey='unknown-school';
  try{
@@ -23249,7 +23406,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   var saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
   if(saved&&saved.build===BUILD&&Array.isArray(saved.events))events=saved.events.slice(-MAX_EVENTS);
  }catch(e){}
- record('diagnostic_started',{build:BUILD,version:'2026.12.27.104.45'},true);
+ record('diagnostic_started',{build:BUILD,version:'2026.12.27.104.46'},true);
  window.addEventListener('error',function(event){
   var err=event&&event.error;
   record('javascript_error',{message:clean(event&&event.message||err&&err.message),file:clean(event&&event.filename,240),line:Number(event&&event.lineno||0),column:Number(event&&event.colno||0),stack:clean(err&&err.stack,1600)},true);
@@ -23578,7 +23735,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   if(button){button.disabled=true;button.textContent='در حال تهیه گزارش…';}
   try{
    var technicalSnapshot=await collectTechnicalSnapshot();
-   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.27.104.45',schoolKey:schoolKey,activeRole:technicalSnapshot.activeRole,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
+   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.27.104.46',schoolKey:schoolKey,activeRole:technicalSnapshot.activeRole,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
    var text=readableHealthReport(report);
    if(output){output.value=text;output.style.display='block';output.scrollTop=0;}
    if(copy)copy.disabled=false;
@@ -23611,7 +23768,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   record('manual_report_export',{eventCount:events.length},true);
   try{
    var technicalSnapshot=await collectTechnicalSnapshot();
-   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.27.104.45',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
+   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.27.104.46',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
    var blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'});
    var url=URL.createObjectURL(blob),a=document.createElement('a');
    a.href=url;a.download='r18-diagnostic-'+schoolKey+'-'+Date.now()+'.json';
