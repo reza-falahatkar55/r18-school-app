@@ -56,6 +56,8 @@ test('manager report exposes local baseline, cursor scope, table hydration, and 
   assert.match(source, /json_wrapper_depth_exceeded/);
   assert.match(source, /componentLengths/);
   assert.match(source, /tableScopeInspection=inspectManagerTableScope/);
+  assert.match(source, /window\\.__r18GetManagerTableScopeDiagnostics\(storedTableScope\)/);
+  assert.match(html, /window\\.__r18GetManagerTableScopeDiagnostics=r18ManagerTableScopeDiagnostics/);
   assert.match(source, /coreSnapshotComplete/);
 });
 
