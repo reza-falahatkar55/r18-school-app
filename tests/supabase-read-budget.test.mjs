@@ -477,7 +477,10 @@ test('global cursor scope canonicalizes equivalent JSON without adopting another
   const start = html.indexOf('function cursorScopeDiagnostics()');
   const end = html.indexOf('function cursorValue()', start);
   assert.ok(start >= 0 && end > start, 'cursor scope helpers must exist');
-  const helpers = html.slice(start, end);
+  const parserStart = html.indexOf('function parseR18TableScopeTuple(payload)');
+  const parserEnd = html.indexOf('function cursorScopeDiagnostics()', parserStart);
+  const parser = html.slice(parserStart, parserEnd);
+  const helpers = parser + '\\n' + html.slice(start, end);
   assert.match(helpers, /function cursorScopeMatches\(\)[\s\S]*return normalizeEquivalentR18CursorScope\(\)/);
   function run(stored, expected) {
     const values = new Map([['scope', stored]]);
