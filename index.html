@@ -21276,6 +21276,17 @@ function cursorScopeValue(){
 function cursorScopeDiagnostics(){var stored=null,expected=null,present=false,valid=false;try{var raw=localStorage.getItem(CURSOR_SCOPE_KEY);present=raw!==null&&raw!=='';if(present)stored=JSON.parse(raw);expected=JSON.parse(cursorScopeValue());valid=Array.isArray(stored)&&stored.length===4&&Array.isArray(expected)&&expected.length===4;}catch(e){}return {storedScopePresent:present,storedShapeValid:valid,tenantMatches:!!(valid&&String(stored[0])===String(expected[0])),accountMatches:!!(valid&&String(stored[1])===String(expected[1])),roleMatches:!!(valid&&String(stored[2])===String(expected[2])),classScopeMatches:!!(valid&&String(stored[3])===String(expected[3])),overallMatches:!!(valid&&JSON.stringify(stored)===JSON.stringify(expected))};}
 window.__r18GetCursorScopeDiagnostics=cursorScopeDiagnostics;
 function cursorScopeMatches(){try{return localStorage.getItem(CURSOR_SCOPE_KEY)===cursorScopeValue()}catch(e){return false}}
+function normalizeEquivalentR18CursorScope(){
+ try{
+  var raw=localStorage.getItem(CURSOR_SCOPE_KEY),stored=raw?JSON.parse(raw):null,expected=JSON.parse(cursorScopeValue());
+  if(!Array.isArray(stored)||stored.length!==4||!Array.isArray(expected)||expected.length!==4)return false;
+  var equivalent=stored.every(function(value,index){return String(value==null?'':value)===String(expected[index]==null?'':expected[index]);});
+  if(!equivalent)return false;
+  var canonical=JSON.stringify(expected);
+  if(raw!==canonical)localStorage.setItem(CURSOR_SCOPE_KEY,canonical);
+  return localStorage.getItem(CURSOR_SCOPE_KEY)===canonical;
+ }catch(e){return false;}
+}
 function cursorValue(){if(!cursorScopeMatches())return 0;var n=Number(localStorage.getItem(CURSOR_KEY));return Number.isFinite(n)&&n>=0?n:0}
 function setCursor(n){
  var value=String(Math.max(0,Number(n)||0)),scope=cursorScopeValue();
@@ -21722,7 +21733,15 @@ async function syncR18TableScopedDelta(force){
   if(!state||!isCurrentR18SyncContext(context))return false;
   var roleTables=r18TablesForCurrentRole();
   var active=state.hydrated.filter(function(table){return roleTables.indexOf(table)>=0});
-  if(!active.length){recordR18SyncEvent('table_delta_completed',{ok:true,skipped:true,reason:'no_hydrated_tables',events:0,pages:0,durationMs:Math.round(performance.now()-tableSyncStartedAt)},'manager_table_delta_check_completed');return true;}
+  if(!active.length&&user&&(user.role==='admin'||user.role==='manager')){
+   recordR18SyncEvent('table_delta_hydration_recovery_started',{roleTableCount:roleTables.length},'manager_table_delta_hydration_recovery_started');
+   await hydrateR18InitialTables(context);
+   if(!isCurrentR18SyncContext(context))return false;
+   state=readR18TableSyncState();
+   active=state&&Array.isArray(state.hydrated)?state.hydrated.filter(function(table){return roleTables.indexOf(table)>=0;}):[];
+   recordR18SyncEvent('table_delta_hydration_recovery_completed',{hydratedCount:active.length,roleTableCount:roleTables.length},'manager_table_delta_hydration_recovery_completed');
+  }
+  if(!active.length){recordR18SyncEvent('table_delta_completed',{ok:false,skipped:true,reason:'no_hydrated_tables',events:0,pages:0,durationMs:Math.round(performance.now()-tableSyncStartedAt)},'manager_table_delta_check_completed');throw new Error('No secondary tables were hydrated; refusing to report a successful table Delta check');}
   var lastCheckAt=r18TableSyncLastCheckAt();
   if(!force&&lastCheckAt>0&&Date.now()-lastCheckAt<R18_TABLE_SYNC_MIN_INTERVAL_MS){recordR18SyncEvent('table_delta_completed',{ok:true,skipped:true,reason:'throttled',events:0,pages:0,durationMs:Math.round(performance.now()-tableSyncStartedAt)},'manager_table_delta_check_completed');return true;}
   var changed=false,allTables=Object.create(null),total=0,pages=0;
@@ -21904,22 +21923,31 @@ async function ensureR18TableHydrated(table,allowDuringBaseline){
 async function hydrateR18InitialTables(context,allowDuringBaseline){
  if(!context||!isCurrentR18SyncContext(context))return false;
  if(!navigator.onLine||window.isOffline)return false;
- // These four scoped tables are part of the device's first complete school snapshot.
- // Each table is fetched once, verified in IndexedDB, then marked hydrated; later logins
- // reuse the saved table data and receive only table-scoped Delta events.
- var roleTables=r18TablesForCurrentRole();
+ // Every role-eligible secondary table is hydrated once per device/school/account scope.
+ // Its IndexedDB snapshot is read back before the table is marked ready; later visits use Delta.
+ var hydrationStartedAt=performance.now(),roleTables=r18TablesForCurrentRole();
  var currentState=readR18TableSyncState();
  var pendingTables=(currentState&&Array.isArray(currentState.hydrated)?roleTables.filter(function(table){return currentState.hydrated.indexOf(table)<0;}):roleTables.slice()).filter(r18TableWillReadFromServer);
- var readProgress={started:0,total:pendingTables.length};
+ var readProgress={started:0,total:pendingTables.length},completed=[],skipped=[];
+ recordR18SyncEvent('table_baseline_started',{roleTableCount:roleTables.length,pendingTableCount:pendingTables.length,scopeMatches:localStorage.getItem(R18_TABLE_STATE_SCOPE_KEY)===r18TableSyncScope()},'manager_table_baseline_started');
  try{
   for(var i=0;i<roleTables.length;i++){
    if(!isCurrentR18SyncContext(context))return false;
+   var table=roleTables[i],wasHydrated=!!(currentState&&Array.isArray(currentState.hydrated)&&currentState.hydrated.indexOf(table)>=0);
    window.__r18ServerReadProgress=readProgress;
-   await ensureR18TableHydrated(roleTables[i],!!allowDuringBaseline);
+   await ensureR18TableHydrated(table,!!allowDuringBaseline);
+   if(wasHydrated)skipped.push(table);else completed.push(table);
+   currentState=readR18TableSyncState();
   }
   if(!isCurrentR18SyncContext(context))return false;
+  var finalState=readR18TableSyncState(),hydratedCount=finalState&&Array.isArray(finalState.hydrated)?finalState.hydrated.filter(function(table){return roleTables.indexOf(table)>=0;}).length:0;
+  if(hydratedCount!==roleTables.length)throw new Error('Secondary table baseline incomplete: '+hydratedCount+'/'+roleTables.length+' hydrated');
   window.__dastyarLocalFirstTablesReady=roleTables.slice();
+  recordR18SyncEvent('table_baseline_completed',{roleTableCount:roleTables.length,hydratedCount:hydratedCount,newlyHydrated:completed.length,alreadyHydrated:skipped.length,durationMs:Math.round(performance.now()-hydrationStartedAt)},'manager_table_baseline_completed');
   return true;
+ }catch(error){
+  recordR18SyncEvent('table_baseline_failed',{roleTableCount:roleTables.length,newlyHydrated:completed.length,alreadyHydrated:skipped.length,durationMs:Math.round(performance.now()-hydrationStartedAt),errorType:String(error&&error.name||'Error')},'manager_table_baseline_failed');
+  throw error;
  }finally{window.__r18ServerReadProgress=null;r18HideServerReadProgress();}
 }
 window.__r18HydrateInitialTables=hydrateR18InitialTables;
@@ -22490,6 +22518,10 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
  try{initialTableSyncState=await ensureR18TableWatermarks()}catch(watermarkError){if(window.__dastyarOpenDeltaCircuit)window.__dastyarOpenDeltaCircuit();console.warn('Table-scoped sync watermark unavailable; full baseline was not started.',watermarkError);return {ok:false,local:hasLocal,tableWatermarkDeferred:true};}
  var initialGlobalWatermark=Number(initialTableSyncState&&initialTableSyncState.globalWatermark);
  if(!Number.isFinite(initialGlobalWatermark)){var watermarkValues=Object.values(initialTableSyncState&&initialTableSyncState.cursors||{}).map(Number).filter(Number.isFinite);initialGlobalWatermark=watermarkValues.length?Math.min.apply(null,watermarkValues):0;}
+ // Old releases may have stored numeric IDs in the scope tuple while the current
+ // context uses strings. Normalize only when all four identity components match;
+ // never adopt a cursor from another tenant, account, role, or class set.
+ if(!cursorScopeMatches())normalizeEquivalentR18CursorScope();
  var cursorPresent=localStorage.getItem(CURSOR_KEY)!==null&&cursorScopeMatches();
  var managerSyncActive=!!(user&&(user.role==='admin'||user.role==='manager'));
  if(managerSyncActive&&!cursorPresent){var scopeAudit=cursorScopeDiagnostics();recordR18SyncEvent('cursor_scope_mismatch_detected',scopeAudit,'manager_cursor_scope_mismatch');if(typeof window.__r18RecordManagerSyncDiagnostic==='function')window.__r18RecordManagerSyncDiagnostic('manager_baseline_started',{localSnapshotAvailable:hasLocal,cursorScopeBreakdown:scopeAudit});}
@@ -23934,6 +23966,10 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
     var cursorEvent=latestEvent('manager_cursor_committed');
     var deltaEvent=latestEvent('manager_delta_check_completed');
     var tableDeltaEvent=latestEvent('manager_table_delta_check_completed');
+    var tableBaselineEvent=latestEvent('manager_table_baseline_completed');
+    var tableBaselineFailure=latestEvent('manager_table_baseline_failed');
+    ms.tableBaselineEvidence=tableBaselineEvent?('تکمیل شد در '+tableBaselineEvent.at+'؛ جدول آماده: '+Number(tableBaselineEvent.detail&&tableBaselineEvent.detail.hydratedCount||0)+' از '+Number(tableBaselineEvent.detail&&tableBaselineEvent.detail.roleTableCount||0)+'؛ جدول تازه‌خوانی‌شده: '+Number(tableBaselineEvent.detail&&tableBaselineEvent.detail.newlyHydrated||0)):null;
+    ms.tableBaselineFailure=tableBaselineFailure?('ناموفق در '+tableBaselineFailure.at+'؛ نوع خطا: '+String(tableBaselineFailure.detail&&tableBaselineFailure.detail.errorType||'نامشخص')):null;
     ms.baselineEvidence=baseEvent?('مشاهده شد در '+baseEvent.at):null;
     ms.snapshotReadBackEvidence=verifyEvent?('تأیید شد در '+verifyEvent.at):null;
     ms.cursorEvidence=cursorEvent?('ثبت شد در '+cursorEvent.at):null;
@@ -24050,6 +24086,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
    var scopeParts=m.cursorScopeBreakdown||{};
    line('جزئیات محدوده Cursor (مدرسه/حساب/نقش/کلاس‌ها)',[scopeParts.tenantMatches?'مطابق':'نامطابق',scopeParts.accountMatches?'مطابق':'نامطابق',scopeParts.roleMatches?'مطابق':'نامطابق',scopeParts.classScopeMatches?'مطابق':'نامطابق'].join(' / '));
    line('cursor عمومی معتبر',m.globalCursorValid?'بله':'خیر');
+   line('وضعیت baseline جدول‌های ثانویه',m.tableBaselineEvidence||m.tableBaselineFailure||'هنوز مدرک تکمیل یا خطا ثبت نشده');
    line('جدول‌های ثانویه baseline شده',m.hydratedTables&&m.hydratedTables.length?m.hydratedTables.join('، '):'هیچ‌کدام/ثبت نشده');
    line('تعداد cursorهای جدول ثانویه',m.tableCursorCount);
    line('تطابق محدوده state جدول‌ها',m.tableStateScopeMatches?'بله':'خیر');
