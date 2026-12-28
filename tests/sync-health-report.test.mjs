@@ -123,7 +123,7 @@ test('manager baseline evidence is bound to the current manager table scope', ()
 test('report is local-only, excludes student identity/payload, and release metadata is synchronized', () => {
   assert.match(html, /release-version: 2026.12.28.104.53/);
   assert.match(html, /release-build: 20261228-manager-diagnostic-scope-bound-v10453/);
-  assert.equal(version.version, '2026.12.28.104.52');
+  assert.equal(version.version, '2026.12.28.104.53');
   assert.equal(version.build, '20261228-manager-diagnostic-scope-bound-v10453');
   const diagnosticStart = html.indexOf('<script id="r18-local-freeze-diagnostic-v1">');
   const diagnosticEnd = html.indexOf('</script>', diagnosticStart);
