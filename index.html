@@ -23957,18 +23957,21 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
    var managerRole=String(window.user&&window.user.role||'unknown');
    if(managerRole==='admin'||managerRole==='manager'){
     var ms=report.managerSync;ms.applicable=true;
-    ms.globalCursorScopeMatches=typeof cursorScopeMatches==='function'?cursorScopeMatches():false;
+    ms.cursorScopeBreakdown=typeof window.__r18GetCursorScopeDiagnostics==='function'?window.__r18GetCursorScopeDiagnostics():null;
+    ms.globalCursorScopeExactMatch=typeof cursorScopeMatches==='function'?cursorScopeMatches():false;
+    ms.globalCursorScopeMatches=!!(ms.cursorScopeBreakdown&&(ms.cursorScopeBreakdown.overallMatches||ms.globalCursorScopeExactMatch));
     ms.globalCursorValue=ms.globalCursorScopeMatches?Number(localStorage.getItem('dastyar_sync_cursor_v1'))||0:null;
     ms.globalCursorValid=ms.globalCursorScopeMatches&&ms.globalCursorValue!==null&&Number.isFinite(ms.globalCursorValue)&&ms.globalCursorValue>=0;
-    ms.cursorScopeBreakdown=typeof window.__r18GetCursorScopeDiagnostics==='function'?window.__r18GetCursorScopeDiagnostics():null;
     ms.snapshotAvailable=!!(report.snapshot&&report.snapshot.available);
     var required=['users','classes','students','attendance','activities','evaluations','discipline'];
     ms.coreSnapshotComplete=required.every(function(key){return Array.isArray(snap&&snap[key]);});
     var state=JSON.parse(localStorage.getItem('dastyar_table_sync_state_v1')||'null');
     var expectedScope=typeof r18TableSyncScope==='function'?r18TableSyncScope():'';
-    ms.tableStateScopeMatches=!!(expectedScope&&localStorage.getItem('dastyar_table_sync_scope_v1')===expectedScope);
+    ms.tableStateScopeExactMatch=!!(expectedScope&&localStorage.getItem('dastyar_table_sync_scope_v1')===expectedScope);
     var storedTableScope=String(localStorage.getItem('dastyar_table_sync_scope_v1')||''),tableSep=storedTableScope.indexOf('|'),storedTableCursorScope=null,expectedTableCursorScope=null,expectedTenant='';
     try{expectedTenant=String(currentSchoolTenantId()||'');expectedTableCursorScope=JSON.parse(cursorScopeValue());if(tableSep>=0)storedTableCursorScope=JSON.parse(storedTableScope.slice(tableSep+1));}catch(e){}
+    var tableScopeIdentityEquivalent=!!(tableSep>=0&&storedTableScope.slice(0,tableSep)===expectedTenant&&Array.isArray(storedTableCursorScope)&&storedTableCursorScope.length===4&&Array.isArray(expectedTableCursorScope)&&expectedTableCursorScope.length===4&&storedTableCursorScope.every(function(value,index){return String(value==null?'':value)===String(expectedTableCursorScope[index]==null?'':expectedTableCursorScope[index]);}));
+    ms.tableStateScopeMatches=ms.tableStateScopeExactMatch||tableScopeIdentityEquivalent;
     ms.tableStateScopeBreakdown={tenantMatches:tableSep>=0&&storedTableScope.slice(0,tableSep)===expectedTenant,innerTenantMatches:Array.isArray(storedTableCursorScope)&&String(storedTableCursorScope[0])===String(expectedTableCursorScope&&expectedTableCursorScope[0]),accountMatches:Array.isArray(storedTableCursorScope)&&String(storedTableCursorScope[1])===String(expectedTableCursorScope&&expectedTableCursorScope[1]),roleMatches:Array.isArray(storedTableCursorScope)&&String(storedTableCursorScope[2])===String(expectedTableCursorScope&&expectedTableCursorScope[2]),classScopeMatches:Array.isArray(storedTableCursorScope)&&String(storedTableCursorScope[3])===String(expectedTableCursorScope&&expectedTableCursorScope[3]),storedScopeShapeValid:Array.isArray(storedTableCursorScope)&&storedTableCursorScope.length===4,exactScopeMatches:!!(expectedScope&&storedTableScope===expectedScope)};
     if(ms.tableStateScopeMatches&&state&&typeof state==='object'){
      ms.hydratedTables=Array.isArray(state.hydrated)?state.hydrated.map(function(x){return String(x);}):[];
