@@ -21572,7 +21572,7 @@ async function syncDelta(){
    recordR18SyncEvent('global_delta_request_started',{page:page+1,cursor:cursor});
    try{response=await fetchAuthorizedDeltaPage(cursor);}catch(requestError){recordR18SyncEvent('global_delta_request_failed',{page:page+1,durationMs:Math.round(performance.now()-requestStartedAt),errorType:String(requestError&&requestError.name||'Error')});throw requestError;}
    if(!isCurrentR18SyncContext(context))return false;
-   if(!response||response.error||!Array.isArray(response.data))throw new Error(response&&response.error&&response.error.message||'Incremental sync endpoint unavailable');
+   if(!response||response.error||!Array.isArray(response.data)){recordR18SyncEvent('global_delta_request_failed',{page:page+1,durationMs:Math.round(performance.now()-requestStartedAt),errorType:'invalid_or_error_response'});throw new Error(response&&response.error&&response.error.message||'Incremental sync endpoint unavailable');}
    var events=response.data;pages++;
    recordR18SyncEvent('global_delta_request_completed',{page:page+1,durationMs:Math.round(performance.now()-requestStartedAt),events:events.length,status:events.length?'events':'empty'});
    if(!events.length){
@@ -21733,7 +21733,7 @@ async function syncR18TableScopedDelta(force){
    var response;
    try{response=await r18TableSyncRpc('get_sa_sync_changes_by_table',{p_cursors:cursors,p_limit_per_table:100},context);}catch(tableRequestError){recordR18SyncEvent('table_delta_request_failed',{page:page+1,durationMs:Math.round(performance.now()-requestStartedAt),errorType:String(tableRequestError&&tableRequestError.name||'Error')});throw tableRequestError;}
    if(!isCurrentR18SyncContext(context))return false;
-   if(!response||response.error||!Array.isArray(response.data))throw new Error(response&&response.error&&response.error.message||'دریافت تغییرات جدول‌ها ناموفق بود');
+   if(!response||response.error||!Array.isArray(response.data)){recordR18SyncEvent('table_delta_request_failed',{page:page+1,durationMs:Math.round(performance.now()-requestStartedAt),errorType:'invalid_or_error_response'});throw new Error(response&&response.error&&response.error.message||'دریافت تغییرات جدول‌ها ناموفق بود');}
    var events=response.data;pages++;recordR18SyncEvent('table_delta_request_completed',{page:page+1,durationMs:Math.round(performance.now()-requestStartedAt),events:events.length,status:events.length?'events':'empty',activeTableCount:active.length});
    if(!events.length){r18HideServerReadProgress();break;}
    r18ShowServerReadTableList(events,'تغییرات دریافت‌شده از سرور');
