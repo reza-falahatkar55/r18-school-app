@@ -27,8 +27,8 @@ test('global Delta records request start, completion, page commit, and manager r
 test('successful empty Delta at sequence zero initializes only the current scoped cursor', () => {
   const source = between('async function syncDelta(){', '\nvar R18_TABLE_SCOPED_NAMES=');
   assert.ok(source.includes('if(!events.length){'));
-  assert.match(source, /if(!cursorScopeMatches()&&cursor===0)/);
-  assert.match(source, /if(!setCursor(0))throw new Error/);
+  assert.ok(source.includes('if(!cursorScopeMatches()&&cursor===0)'));
+  assert.ok(source.includes('if(!setCursor(0))throw new Error'));
   assert.match(source, /authenticated_empty_delta_at_origin/);
   assert.doesNotMatch(source, /localStorage\.clear\(|removeItem\(CURSOR_KEY\)/);
 });
