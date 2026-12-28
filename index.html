@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261228-manager-secondary-baseline-guard-v10456 -->
-<!-- release-version: 2026.12.28.104.56 -->
+<!-- release-build: 20261228-manager-report-scope-order-v10457 -->
+<!-- release-version: 2026.12.28.104.57 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.28.104.56</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.28.104.57</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -14510,8 +14510,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.28.104.56';
-    const CURRENT_BUILD = '20261228-manager-secondary-baseline-guard-v10456';
+    const CURRENT_VERSION = '2026.12.28.104.57';
+    const CURRENT_BUILD = '20261228-manager-report-scope-order-v10457';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -23801,7 +23801,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  'use strict';
  if(window.__r18LocalFreezeDiagnosticInstalled)return;
  window.__r18LocalFreezeDiagnosticInstalled=true;
- var BUILD='20261228-manager-secondary-baseline-guard-v10456';
+ var BUILD='20261228-manager-report-scope-order-v10457';
  var MAX_EVENTS=250;
  var schoolKey='unknown-school';
  try{
@@ -23902,7 +23902,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   var saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
   if(saved&&saved.build===BUILD&&Array.isArray(saved.events))events=saved.events.slice(-MAX_EVENTS);
  }catch(e){}
- record('diagnostic_started',{build:BUILD,version:'2026.12.28.104.56'},true);
+ record('diagnostic_started',{build:BUILD,version:'2026.12.28.104.57'},true);
  window.addEventListener('error',function(event){
   var err=event&&event.error;
   record('javascript_error',{message:clean(event&&event.message||err&&err.message),file:clean(event&&event.filename,240),line:Number(event&&event.lineno||0),column:Number(event&&event.colno||0),stack:clean(err&&err.stack,1600)},true);
@@ -24045,9 +24045,9 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
     var required=['users','classes','students','attendance','activities','evaluations','discipline'];
     ms.coreSnapshotComplete=required.every(function(key){return Array.isArray(snap&&snap[key]);});
     var state=JSON.parse(localStorage.getItem('dastyar_table_sync_state_v1')||'null');
-    ms.tableStateScopeExactMatch=!!tableScopeInspection.exactScopeMatches;
     var storedTableScope=String(localStorage.getItem('dastyar_table_sync_scope_v1')||'');
     var tableScopeInspection=typeof window.__r18GetManagerTableScopeDiagnostics==='function'?window.__r18GetManagerTableScopeDiagnostics(storedTableScope):{tenantMatches:false,innerTenantMatches:false,accountMatches:false,roleMatches:false,classScopeMatches:false,storedShapeValid:false,expectedShapeValid:false,reason:'diagnostic_bridge_unavailable',rawLength:storedTableScope.length,separatorCount:storedTableScope.split('|').length-1,innerLength:0,parsedType:'unavailable',parseDepth:0,tupleLength:0,expectedTupleLength:0,componentLengths:[]};
+    ms.tableStateScopeExactMatch=!!tableScopeInspection.exactScopeMatches;
     ms.tableStateScopeMatches=ms.tableStateScopeExactMatch||!!(tableScopeInspection.storedShapeValid&&tableScopeInspection.expectedShapeValid&&tableScopeInspection.tenantMatches&&tableScopeInspection.innerTenantMatches&&tableScopeInspection.accountMatches&&tableScopeInspection.roleMatches&&tableScopeInspection.classScopeMatches);
     ms.tableStateScopeBreakdown=Object.assign({},tableScopeInspection,{exactScopeMatches:ms.tableStateScopeExactMatch,equivalentLegacyFormat:!!(tableScopeInspection.reason==='valid'&&!ms.tableStateScopeExactMatch)});
     if(ms.tableStateScopeMatches&&state&&typeof state==='object'){
@@ -24260,7 +24260,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   if(button){button.disabled=true;button.textContent='در حال تهیه گزارش…';}
   try{
    var technicalSnapshot=await collectTechnicalSnapshot();
-   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.56',schoolKey:schoolKey,activeRole:technicalSnapshot.activeRole,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
+   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.57',schoolKey:schoolKey,activeRole:technicalSnapshot.activeRole,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
    var text=readableHealthReport(report);
    if(output){output.value=text;output.style.display='block';output.scrollTop=0;}
    if(copy)copy.disabled=false;
@@ -24293,7 +24293,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   record('manual_report_export',{eventCount:events.length},true);
   try{
    var technicalSnapshot=await collectTechnicalSnapshot();
-   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.56',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
+   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.57',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
    var blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'});
    var url=URL.createObjectURL(blob),a=document.createElement('a');
    a.href=url;a.download='r18-diagnostic-'+schoolKey+'-'+Date.now()+'.json';
