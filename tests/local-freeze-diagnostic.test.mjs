@@ -49,10 +49,10 @@ test('attendance pagination does not request an exact total count', () => {
 });
 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
-  assert.equal(metadata.version, '2026.12.28.104.50');
-  assert.equal(metadata.build, '20261228-table-scope-normalization');
-  assert.ok(html.includes('release-version: 2026.12.28.104.50'));
-  assert.ok(html.includes('release-build: 20261228-table-scope-normalization'));
+  assert.equal(metadata.version, '2026.12.28.104.51');
+  assert.equal(metadata.build, '20261228-table-scope-json-depth-6-parse');
+  assert.ok(html.includes('release-version: 2026.12.28.104.51'));
+  assert.ok(html.includes('release-build: 20261228-table-scope-json-depth-6-parse'));
   assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v137';/);
 });
 
