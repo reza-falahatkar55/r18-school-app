@@ -21670,21 +21670,29 @@ function saveR18TableSyncState(state,context){
 }
 async function r18TableSyncRpc(functionName,args,context){
  if(context&&!isCurrentR18SyncContext(context))throw new Error('Table sync belongs to an expired teacher session');
- var token=await ensureStudentPhotoSession();
- if(context&&!isCurrentR18SyncContext(context))throw new Error('Table sync belongs to an expired teacher session');
- if(!token)throw new Error('نشست همگام‌سازی جدول‌ها در دسترس نیست');
- var payload=Object.assign({},args||{},{p_token:token});
- var response=await sb.rpc(functionName,payload);
- if(context&&!isCurrentR18SyncContext(context))throw new Error('Table sync belongs to an expired teacher session');
- if(response&&response.error&&((response.error.code==='28000')||/SYNC_AUTH_(REQUIRED|INVALID_OR_EXPIRED)/.test(String(response.error.message||'')))){
-  studentPhotoSessionToken='';
-  token=await ensureStudentPhotoSession();
-  if(!token)throw new Error('تمدید نشست همگام‌سازی جدول‌ها ناموفق بود');
-  payload.p_token=token;
-  response=await sb.rpc(functionName,payload);
+ var rpcStartedAt=performance.now(),rpcName=String(functionName||'unknown').slice(0,80);
+ recordR18SyncEvent('table_sync_rpc_started',{functionName:rpcName});
+ try{
+  var token=await ensureStudentPhotoSession();
   if(context&&!isCurrentR18SyncContext(context))throw new Error('Table sync belongs to an expired teacher session');
+  if(!token)throw new Error('نشست همگام‌سازی جدول‌ها در دسترس نیست');
+  var payload=Object.assign({},args||{},{p_token:token});
+  var response=await sb.rpc(functionName,payload);
+  if(context&&!isCurrentR18SyncContext(context))throw new Error('Table sync belongs to an expired teacher session');
+  if(response&&response.error&&((response.error.code==='28000')||/SYNC_AUTH_(REQUIRED|INVALID_OR_EXPIRED)/.test(String(response.error.message||'')))){
+   studentPhotoSessionToken='';
+   token=await ensureStudentPhotoSession();
+   if(!token)throw new Error('تمدید نشست همگام‌سازی جدول‌ها ناموفق بود');
+   payload.p_token=token;
+   response=await sb.rpc(functionName,payload);
+   if(context&&!isCurrentR18SyncContext(context))throw new Error('Table sync belongs to an expired teacher session');
+  }
+  recordR18SyncEvent('table_sync_rpc_completed',{functionName:rpcName,durationMs:Math.round(performance.now()-rpcStartedAt),status:response&&response.error?'error':'success',rowCount:response&&Array.isArray(response.data)?response.data.length:null});
+  return response;
+ }catch(error){
+  recordR18SyncEvent('table_sync_rpc_failed',{functionName:rpcName,durationMs:Math.round(performance.now()-rpcStartedAt),errorType:String(error&&error.name||'Error')});
+  throw error;
  }
- return response;
 }
 async function ensureR18TableWatermarks(context){
  context=context||captureR18SyncContext();if(context&&!isCurrentR18SyncContext(context))return null;
@@ -23911,6 +23919,9 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
     var state=JSON.parse(localStorage.getItem('dastyar_table_sync_state_v1')||'null');
     var expectedScope=typeof r18TableSyncScope==='function'?r18TableSyncScope():'';
     ms.tableStateScopeMatches=!!(expectedScope&&localStorage.getItem('dastyar_table_sync_scope_v1')===expectedScope);
+    var storedTableScope=String(localStorage.getItem('dastyar_table_sync_scope_v1')||''),tableSep=storedTableScope.indexOf('|'),storedTableCursorScope=null,expectedTableCursorScope=null,expectedTenant='';
+    try{expectedTenant=String(currentSchoolTenantId()||'');expectedTableCursorScope=JSON.parse(cursorScopeValue());if(tableSep>=0)storedTableCursorScope=JSON.parse(storedTableScope.slice(tableSep+1));}catch(e){}
+    ms.tableStateScopeBreakdown={tenantMatches:tableSep>=0&&storedTableScope.slice(0,tableSep)===expectedTenant,accountMatches:Array.isArray(storedTableCursorScope)&&String(storedTableCursorScope[1])===String(expectedTableCursorScope&&expectedTableCursorScope[1]),roleMatches:Array.isArray(storedTableCursorScope)&&String(storedTableCursorScope[2])===String(expectedTableCursorScope&&expectedTableCursorScope[2]),classScopeMatches:Array.isArray(storedTableCursorScope)&&String(storedTableCursorScope[3])===String(expectedTableCursorScope&&expectedTableCursorScope[3])};
     if(ms.tableStateScopeMatches&&state&&typeof state==='object'){
      ms.hydratedTables=Array.isArray(state.hydrated)?state.hydrated.map(function(x){return String(x);}):[];
      ms.tableCursorCount=state.cursors&&typeof state.cursors==='object'?Object.keys(state.cursors).length:0;
@@ -24042,6 +24053,8 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
    line('جدول‌های ثانویه baseline شده',m.hydratedTables&&m.hydratedTables.length?m.hydratedTables.join('، '):'هیچ‌کدام/ثبت نشده');
    line('تعداد cursorهای جدول ثانویه',m.tableCursorCount);
    line('تطابق محدوده state جدول‌ها',m.tableStateScopeMatches?'بله':'خیر');
+   var tableScopeParts=m.tableStateScopeBreakdown||{};
+   line('جزئیات محدوده جدول‌ها (مدرسه/حساب/نقش/کلاس‌ها)',[tableScopeParts.tenantMatches?'مطابق':'نامطابق',tableScopeParts.accountMatches?'مطابق':'نامطابق',tableScopeParts.roleMatches?'مطابق':'نامطابق',tableScopeParts.classScopeMatches?'مطابق':'نامطابق'].join(' / '));
    line('شواهد baseline از این نسخه',m.baselineEvidence||'از زمان نصب این نسخه مشاهده نشده');
    line('تأیید read-back از این نسخه',m.snapshotReadBackEvidence||'از زمان نصب این نسخه مشاهده نشده');
    line('ثبت cursor پس از baseline',m.cursorEvidence||'از زمان نصب این نسخه مشاهده نشده');
