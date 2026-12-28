@@ -24201,6 +24201,10 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
    line('جزئیات محدوده Cursor (مدرسه/حساب/نقش/کلاس‌ها)',[scopeParts.tenantMatches?'مطابق':'نامطابق',scopeParts.accountMatches?'مطابق':'نامطابق',scopeParts.roleMatches?'مطابق':'نامطابق',scopeParts.classScopeMatches?'مطابق':'نامطابق'].join(' / '));
    line('cursor عمومی معتبر',m.globalCursorValid?'بله':'خیر');
    line('وضعیت baseline جدول‌های ثانویه',m.tableBaselineEvidence||m.tableBaselineFailure||'هنوز مدرک تکمیل یا خطا ثبت نشده');
+   line('جدول‌های تازه‌خوانی‌شده در این نوبت',m.tableBaselineNewlyHydratedTables&&m.tableBaselineNewlyHydratedTables.length?m.tableBaselineNewlyHydratedTables.join('، '):'هیچ‌کدام');
+   line('جدول‌های استفاده‌کننده از baseline تأییدشده قبلی',m.tableBaselineReusedVerifiedTables&&m.tableBaselineReusedVerifiedTables.length?m.tableBaselineReusedVerifiedTables.join('، '):'هیچ‌کدام/ثبت نشده');
+   line('تعداد جدول‌های دارای شاهد مستقل در این نوبت',Number(m.tableBaselineTableEvidenceCount||0));
+   if(Array.isArray(m.tableBaselineTableEvidence)&&m.tableBaselineTableEvidence.length){m.tableBaselineTableEvidence.forEach(function(item){line('شاهد جدول '+item.table,(item.verified?'تأییدشده':'تأییدنشده')+'؛ '+(item.newlyHydrated?'دریافت تازه':'baseline قبلی')+'؛ read-back این نوبت: '+(item.readBackPerformed?'بله':'خیر')+'؛ منبع: '+item.verificationSource+'؛ زمان: '+item.at);});}
    line('جدول‌های ثانویه baseline شده',m.hydratedTables&&m.hydratedTables.length?m.hydratedTables.join('، '):'هیچ‌کدام/ثبت نشده');
    line('تعداد cursorهای جدول ثانویه',m.tableCursorCount);
    line('تطابق محدوده state جدول‌ها',m.tableStateScopeMatches?'بله':'خیر');
