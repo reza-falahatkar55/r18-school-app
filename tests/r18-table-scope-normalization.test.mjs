@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+const app = fs.readFileSync('index.html', 'utf8');
+const start = app.indexOf('function parseR18TableScopeTuple(payload)');
+const end = app.indexOf('function readR18TableSyncState()', start);
+assert.ok(start >= 0 && end > start, 'table scope normalization helpers must exist');
+const helpers = app.slice(start, end);
+
+function run(stored, expected) {
+  const values = new Map([['table-scope', stored]]);
+  const canonical = 'school-a|' + JSON.stringify(expected);
+  const context = {
+    R18_TABLE_STATE_SCOPE_KEY: 'table-scope',
+    localStorage: {
+      getItem: key => values.has(key) ? values.get(key) : null,
+      setItem: (key, value) => values.set(key, String(value))
+    },
+    r18TableSyncScope: () => canonical
+  };
+  vm.runInNewContext(helpers + '\\nresult = normalizeEquivalentR18TableSyncScope();', context);
+  return { result: context.result, stored: values.get('table-scope'), canonical };
+}
+
+test('table cursor scope normalizes a legacy double-encoded tuple only when all identity fields match', () => {
+  const expected = ['school-a', 'account-7', 'admin', 'c1,c2'];
+  const legacy = 'school-a|' + JSON.stringify(JSON.stringify(expected));
+  const result = run(legacy, expected);
+  assert.equal(result.result, true);
+  assert.equal(result.stored, result.canonical);
+});
+
+test('table cursor scope never adopts a different account, role, or class scope', () => {
+  const expected = ['school-a', 'account-7', 'admin', 'c1,c2'];
+  const mismatch = ['school-a', 'account-other', 'admin', 'c1,c2'];
+  const legacy = 'school-a|' + JSON.stringify(JSON.stringify(mismatch));
+  const result = run(legacy, expected);
+  assert.equal(result.result, false);
+  assert.equal(result.stored, legacy);
+});
+
+test('read-only report uses the same legacy-aware table scope parser', () => {
+  assert.match(app, /expectedTableCursorScope=typeof parseR18TableScopeTuple==='function'\?parseR18TableScopeTuple\(cursorScopeValue\(\)\)/);
+  assert.match(app, /storedTableCursorScope=typeof parseR18TableScopeTuple==='function'\?parseR18TableScopeTuple\(storedTableScope\.slice\(tableSep\+1\)\)/);
+});
