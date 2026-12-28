@@ -21670,7 +21670,8 @@ function parseR18TableScopeTuple(payload){
   var parsed=payload,depth=0;
   // Legacy releases may have wrapped the serialized identity tuple more than once.
   // Unwrap JSON strings only; accept the result only when it is exactly a 4-part tuple.
-  // Five extra wrappers plus the original serialized tuple require six parses.\n  while(typeof parsed==='string'&&depth<6){
+  // Five extra wrappers plus the original serialized tuple require six parses.
+  while(typeof parsed==='string'&&depth<6){
    parsed=JSON.parse(parsed);
    depth++;
   }
