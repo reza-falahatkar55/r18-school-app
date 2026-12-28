@@ -23860,7 +23860,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
    network:{measurement:'PerformanceResourceTiming',supabaseResourceEntries:0,byCategory:{rest:0,rpc:0,auth:0,storage:0,other:0},transferBytesKnown:0,transferBytesKnownEntries:0,transferBytesZeroOrUnavailableEntries:0,encodedBodyBytesKnown:0,encodedBodyBytesKnownEntries:0,totalDurationMs:0,httpMethodAvailable:false,limitations:'این اعداد ورودی‌های Performance Resource Timing هستند، نه شمار قطعی درخواست‌های شبکه؛ روش HTTP و اندازه بدنه درخواست از این API قابل استخراج نیست. مقدار صفر بایت ممکن است ناشی از کش یا محدودیت دسترسی مرورگر باشد.'},
    browserStorage:{estimateAvailable:false,usageBytes:null,quotaBytes:null},
    teacherClasses:{available:false,role:'unknown',count:0,classes:[],readOnly:true,limitations:'ردیابی اجرای baseline و Delta فقط از زمان نصب این نسخه ثبت می‌شود؛ وجود snapshot قدیمی به‌تنهایی اثبات نمی‌کند در نسخه قبلی کدام درخواست سروری اجرا شده است.'},
-   managerSync:{applicable:false,snapshotAvailable:false,coreSnapshotComplete:null,globalCursorScopeMatches:false,globalCursorValid:false,globalCursorValue:null,hydratedTables:[],tableCursorCount:0,tableStateScopeMatches:false,baselineEvidence:null,snapshotReadBackEvidence:null,cursorEvidence:null,deltaEvidence:null,tableDeltaEvidence:null,baselineTableRowCounts:null,backupArchiveComplete:null,backupArchiveAt:null}
+   managerSync:{applicable:false,snapshotAvailable:false,coreSnapshotComplete:null,globalCursorScopeMatches:false,globalCursorValid:false,globalCursorValue:null,hydratedTables:[],tableCursorCount:0,tableStateScopeMatches:false,baselineEvidence:null,snapshotReadBackEvidence:null,cursorEvidence:null,deltaEvidence:null,tableDeltaEvidence:null,tableDeltaSkipped:null,tableDeltaSkipReason:null,tableDeltaActiveTableCount:null,tableBaselineEvidence:null,tableBaselineFailure:null,baselineTableRowCounts:null,backupArchiveComplete:null,backupArchiveAt:null}
   };
   try{
    var snap=window.DastyarOffline&&typeof window.DastyarOffline.loadSnapshot==='function'?await window.DastyarOffline.loadSnapshot():null;
@@ -23976,6 +23976,9 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
     ms.cursorEvidence=cursorEvent?('ثبت شد در '+cursorEvent.at):null;
     ms.deltaEvidence=deltaEvent?((deltaEvent.detail&&deltaEvent.detail.ok===true?'موفق':'ناموفق')+' در '+deltaEvent.at+(deltaEvent.detail&&Number.isFinite(Number(deltaEvent.detail.events))?'؛ رویداد: '+Number(deltaEvent.detail.events):'')+(deltaEvent.detail&&Number.isFinite(Number(deltaEvent.detail.durationMs))?'؛ مدت: '+Number(deltaEvent.detail.durationMs)+'ms':'')):null;
     ms.tableDeltaEvidence=tableDeltaEvent?((tableDeltaEvent.detail&&tableDeltaEvent.detail.ok===true?'موفق':'ناموفق')+' در '+tableDeltaEvent.at+(tableDeltaEvent.detail&&Number.isFinite(Number(tableDeltaEvent.detail.events))?'؛ رویداد: '+Number(tableDeltaEvent.detail.events):'')+(tableDeltaEvent.detail&&Number.isFinite(Number(tableDeltaEvent.detail.durationMs))?'؛ مدت: '+Number(tableDeltaEvent.detail.durationMs)+'ms':'')):null;
+    ms.tableDeltaSkipped=tableDeltaEvent&&tableDeltaEvent.detail?tableDeltaEvent.detail.skipped===true:null;
+    ms.tableDeltaSkipReason=tableDeltaEvent&&tableDeltaEvent.detail?String(tableDeltaEvent.detail.reason||'')||null:null;
+    ms.tableDeltaActiveTableCount=tableDeltaEvent&&tableDeltaEvent.detail&&Number.isFinite(Number(tableDeltaEvent.detail.activeTableCount))?Number(tableDeltaEvent.detail.activeTableCount):null;
     ms.baselineTableRowCounts=baseEvent&&baseEvent.detail?baseEvent.detail.tableRowCounts||null:null;
    }
   }catch(managerAuditError){report.managerSync.readStatus='unavailable';}
@@ -24098,6 +24101,11 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
    line('ثبت cursor پس از baseline',m.cursorEvidence||'از زمان نصب این نسخه مشاهده نشده');
    line('آخرین بررسی Delta عمومی از این نسخه',m.deltaEvidence||'از زمان نصب این نسخه مشاهده نشده');
    line('آخرین بررسی Delta جدول‌های ثانویه',m.tableDeltaEvidence||'از زمان نصب این نسخه مشاهده نشده');
+   line('تعداد جدول‌های فعال در آخرین بررسی Delta',m.tableDeltaActiveTableCount===null?'ثبت نشده':m.tableDeltaActiveTableCount);
+   line('آیا آخرین بررسی Delta رد شده بود؟',m.tableDeltaSkipped===null?'نامشخص':(m.tableDeltaSkipped?'بله':'خیر'));
+   line('علت رد شدن آخرین بررسی Delta',m.tableDeltaSkipReason||'ندارد/ثبت نشده');
+   line('نتیجه baseline جدول‌های ثانویه',m.tableBaselineEvidence||'ثبت نشده');
+   line('خطای baseline جدول‌های ثانویه',m.tableBaselineFailure||'ثبت نشده');
    if(m.baselineTableRowCounts)Object.keys(m.baselineTableRowCounts).sort().forEach(function(k){line('ردیف دریافتی baseline '+k,m.baselineTableRowCounts[k]);});
    line('آرشیو پشتیبان کامل',m.backupArchiveComplete===null?'نامشخص':(m.backupArchiveComplete?'بله':'خیر'));
    line('زمان تکمیل آرشیو',m.backupArchiveAt);
