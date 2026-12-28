@@ -21263,9 +21263,14 @@ function cursorScopeValue(){
  // One canonical identity source for global and table-scoped cursors.
  // This prevents subtle differences in fallback values or class ordering.
  var context=typeof captureR18SyncContext==='function'?captureR18SyncContext():null;
- if(context)return JSON.stringify([context.tenantId,context.userId,context.role,context.classIds]);
- var u=user||window.user||{},tenant='';try{tenant=String(currentSchoolTenantId()||'')}catch(e){}
- return JSON.stringify([tenant,String(u.account_id||u.id||u.username||''),String(u.role||''),Array.isArray(u.class_ids)?u.class_ids.map(function(id){return String(id).trim()}).filter(Boolean).sort().join(','):'']);
+ var tenant='',account='',role='',classes='';
+ if(context){tenant=context.tenantId;account=context.userId;role=context.role;classes=context.classIds;}
+ else{
+  var u=user||window.user||{};try{tenant=String(currentSchoolTenantId()||'')}catch(e){}
+  account=String(u.account_id||u.id||u.username||'');role=String(u.role||'');
+  classes=Array.isArray(u.class_ids)?u.class_ids.map(function(id){return String(id).trim()}).filter(Boolean).sort().join(','):'';
+ }
+ return JSON.stringify([tenant,account,role,classes]);
 }
 function cursorScopeMatches(){try{return localStorage.getItem(CURSOR_SCOPE_KEY)===cursorScopeValue()}catch(e){return false}}
 function cursorValue(){if(!cursorScopeMatches())return 0;var n=Number(localStorage.getItem(CURSOR_KEY));return Number.isFinite(n)&&n>=0?n:0}
@@ -21766,7 +21771,8 @@ function r18TableWillReadFromServer(table){
  if(!classIds.length){try{classIds=(typeof myClasses==='function'?myClasses():[]).map(function(row){return row&&row.id!=null?String(row.id):''}).filter(Boolean)}catch(e){}}
  return classIds.length>0;
 }
-async function ensureR18TableHydrated(table,allowDuringBaseline,readProgress){
+async function ensureR18TableHydrated(table,allowDuringBaseline){
+ var readProgress=window.__r18ServerReadProgress||null;
  var context=captureR18SyncContext();if(!context)return false;
  var keyMap={sa_scores:'scores',sa_competencies:'competencies',sa_finance:'finance',sa_student_guidance:'student_guidance',sa_documents:'documents',sa_achievements:'achievements',sa_weekly_schedules:'weekly_schedules',sa_homework_tasks:'homework_tasks',sa_homework_feedback:'homework_feedback',sa_class_homework:'class_homework',sa_class_homework_feedback:'class_homework_feedback',sa_messages:'messages',sa_teacher_parent_link_permission:'teacher_parent_link_permission'};
  var key=keyMap[table];
@@ -21852,12 +21858,13 @@ async function hydrateR18InitialTables(context,allowDuringBaseline){
  try{
   for(var i=0;i<roleTables.length;i++){
    if(!isCurrentR18SyncContext(context))return false;
-   await ensureR18TableHydrated(roleTables[i],!!allowDuringBaseline,readProgress);
+   window.__r18ServerReadProgress=readProgress;
+   await ensureR18TableHydrated(roleTables[i],!!allowDuringBaseline);
   }
   if(!isCurrentR18SyncContext(context))return false;
   window.__dastyarLocalFirstTablesReady=roleTables.slice();
   return true;
- }finally{r18HideServerReadProgress();}
+ }finally{window.__r18ServerReadProgress=null;r18HideServerReadProgress();}
 }
 window.__r18HydrateInitialTables=hydrateR18InitialTables;
 window.__r18IsLocalFirstTableReady=function(table,classId){
