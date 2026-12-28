@@ -49,11 +49,11 @@ test('attendance pagination does not request an exact total count', () => {
 });
 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
-  assert.equal(metadata.version, '2026.12.28.104.61');
-  assert.equal(metadata.build, '20261228-verified-idb-table-baseline-v10461');
-  assert.ok(html.includes('release-version: 2026.12.28.104.61'));
-  assert.ok(html.includes('release-build: 20261228-verified-idb-table-baseline-v10461'));
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v148';/);
+  assert.equal(metadata.version, '2026.12.28.104.62');
+  assert.equal(metadata.build, '20261228-single-indexeddb-read-baseline-v10462');
+  assert.ok(html.includes('release-version: 2026.12.28.104.62'));
+  assert.ok(html.includes('release-build: 20261228-single-indexeddb-read-baseline-v10462'));
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v149';/);
 });
 
 test('dashboard bulk expansion is frame-batched and diagnostic download clicks do not bubble', () => {
@@ -359,7 +359,7 @@ test('secondary table Delta checks are throttled while the primary Delta feed al
   assert.match(html, /var R18_TABLE_SYNC_MIN_INTERVAL_MS=60000/);
   assert.match(html, /var R18_TABLE_SYNC_LAST_CHECK_KEY='dastyar_table_sync_last_check_v1'/);
   const start = html.indexOf('async function syncR18TableScopedDelta(force){');
-  const end = html.indexOf('async function ensureR18TableHydrated(table,allowDuringBaseline){', start);
+  const end = html.indexOf('async function ensureR18TableHydrated(table,allowDuringBaseline,snapshotContext){', start);
   assert.ok(start >= 0 && end > start);
   const scoped = html.slice(start, end);
   assert.match(scoped, /r18TableSyncLastCheckAt\(\)/);

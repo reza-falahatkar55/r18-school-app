@@ -88,7 +88,7 @@ test('Delta keeps queued offline writes and attendance-specific queued edits fro
 });
 
 test('table baseline is paginated and cursor is saved only after IndexedDB read-back', () => {
-  const start = html.indexOf('async function ensureR18TableHydrated(table,allowDuringBaseline)');
+  const start = html.indexOf('async function ensureR18TableHydrated(table,allowDuringBaseline,snapshotContext)');
   const end = html.indexOf('async function hydrateR18InitialTables(context,allowDuringBaseline)', start);
   const body = html.slice(start, end);
   assert.match(body, /pageSize=500/);
@@ -143,19 +143,31 @@ test('manager table Delta cannot report success until all scoped secondary table
   assert.ok(source.indexOf('managerBaselineComplete(state)') < source.indexOf('get_sa_sync_changes_by_table'));
 });
 
-test('reused manager table markers require the exact durable IndexedDB table payload', () => {
-  const start = html.indexOf('async function ensureR18TableHydrated(table,allowDuringBaseline)');
+test('reused manager table markers require the durable IndexedDB table payload', () => {
+  const start = html.indexOf('async function ensureR18TableHydrated(table,allowDuringBaseline,snapshotContext)');
   const end = html.indexOf('async function hydrateR18InitialTables(context,allowDuringBaseline)', start);
   assert.ok(start >= 0 && end > start);
   const body = html.slice(start, end);
   assert.match(body, /await window\.DastyarOffline\.loadSnapshot\(\)/);
-  assert.match(body, /Array\.isArray\(persistedTableSnapshot\[key\]\)/);
-  assert.match(body, /Array\.isArray\(persistedTableSnapshot\[key\]\)/);
+  assert.match(body, /Array\.isArray\(activeSnapshotContext\.snapshot\[key\]\)/);
   assert.match(body, /Missing table payload means the old marker is stale/);
   assert.match(html, /newlyHydrated:!!didHydrate,readBackPerformed:!!didHydrate/);
   assert.match(html, /persisted_verified_marker_and_indexeddb_table_present/);
   assert.match(html, /newlyHydrated:!!didHydrate,readBackPerformed:!!didHydrate/);
   assert.match(html, /persisted_verified_marker_and_indexeddb_table_present/);
-  assert.ok(body.indexOf('if(persistedTableSnapshot&&Array.isArray(persistedTableSnapshot[key]))') < body.indexOf('// Missing table payload means the old marker is stale'));
+  assert.ok(body.indexOf('if(!tableWasMissing&&activeSnapshotContext.snapshot&&Array.isArray(activeSnapshotContext.snapshot[key]))') < body.indexOf('// Missing table payload means the old marker is stale'));
   assert.match(body, /داده پایدار جدول .* در IndexedDB موجود نیست/);
+});
+
+test('manager baseline reads IndexedDB snapshot once and keeps initially missing tables pending', () => {
+  const start = html.indexOf('async function hydrateR18InitialTables(context,allowDuringBaseline)');
+  const end = html.indexOf('window.__r18HydrateInitialTables=hydrateR18InitialTables;', start);
+  assert.ok(start >= 0 && end > start);
+  const body = html.slice(start, end);
+  assert.match(body, /var snapshotContext=\{loaded:false,snapshot:null,missingTables:\{\}\}/);
+  assert.match(body, /window\.DastyarOffline\.loadSnapshot\(\)/);
+  assert.match(body, /snapshotContext\.missingTables\[table\]=true/);
+  assert.match(body, /ensureR18TableHydrated\(roleTables\[i\],!!allowDuringBaseline,snapshotContext\)/);
+  assert.match(body, /delete snapshotContext\.missingTables\[roleTables\[i\]\]/);
+  assert.match(body, /snapshotContext\.snapshot=cache/);
 });

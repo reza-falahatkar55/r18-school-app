@@ -244,12 +244,12 @@ test('per-table watermark is captured before baseline and legacy global Delta ca
 });
 
 test('already hydrated table navigation does not issue repeated table RPCs', () => {
-  const start = html.indexOf('async function ensureR18TableHydrated(table,allowDuringBaseline)');
+  const start = html.indexOf('async function ensureR18TableHydrated(table,allowDuringBaseline,snapshotContext)');
   const end = html.indexOf('var r18LegacySyncDelta=syncDelta;', start);
   const section = html.slice(start, end);
   assert.match(section, /if\(state\.hydrated\.indexOf\(table\)>=0&&state\.verified&&state\.verified\[table\]===true&&Array\.isArray\(cache\[key\]\)\)\{/);
   assert.match(section, /await window\.DastyarOffline\.loadSnapshot\(\)/);
-  assert.match(section, /Array\.isArray\(persistedTableSnapshot\[key\]\)/);
+  assert.match(section, /Array\.isArray\(activeSnapshotContext\.snapshot\[key\]\)/);
   assert.match(html, /function r18WrapLazyLoader\(name,tables,after\)/);
   assert.match(html, /var didHydrate=false/);
   assert.match(html, /if\(didHydrate\)await syncR18TableScopedDelta\(true\)/);
@@ -277,7 +277,7 @@ test('new per-table state always starts from a fresh watermark, never an old glo
 });
 
 test('deferred baseline preserves pending local edits without merging every stale snapshot row', () => {
-  const start = html.indexOf('async function ensureR18TableHydrated(table,allowDuringBaseline)');
+  const start = html.indexOf('async function ensureR18TableHydrated(table,allowDuringBaseline,snapshotContext)');
   const end = html.indexOf('var r18LegacySyncDelta=syncDelta;', start);
   const section = html.slice(start, end);
   assert.match(section, /pendingLocalRows=previousRows\.filter/);
