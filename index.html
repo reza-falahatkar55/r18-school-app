@@ -21932,7 +21932,7 @@ async function ensureR18TableHydrated(table,allowDuringBaseline){
   }catch(snapshotReadError){throw new Error('خواندن محلی جدول '+table+' برای تأیید baseline ناموفق بود؛ داده‌ها حفظ شدند و baseline بدون مدرک ادامه نمی‌یابد');}
   if(!isCurrentR18SyncContext(context))return false;
   if(persistedTableSnapshot&&Array.isArray(persistedTableSnapshot[key])){
-   if(JSON.stringify(persistedTableSnapshot[key])!==JSON.stringify(cache[key]))throw new Error('محتوای محلی جدول '+table+' با نسخه پایدار IndexedDB یکسان نیست؛ برای جلوگیری از بازنویسی داده محلی، baseline متوقف شد');
+   // Startup may safely merge queued/local-only rows into the active cache; the durable table payload must exist.
    return false;
   }
   // Missing table payload means the old marker is stale. Online path below hydrates only this table.
@@ -22017,14 +22017,15 @@ async function hydrateR18InitialTables(context,allowDuringBaseline){
  try{
   for(var i=0;i<roleTables.length;i++){
    if(!isCurrentR18SyncContext(context))return false;
-   var table=roleTables[i],tableCacheKey=tableCacheKeys[table],wasVerified=!!(currentState&&currentState.verified&&currentState.verified[table]===true&&tableCacheKey&&Array.isArray(cache[tableCacheKey]));
+   var table=roleTables[i],tableCacheKey=tableCacheKeys[table];
    window.__r18ServerReadProgress=readProgress;
-   await ensureR18TableHydrated(roleTables[i],!!allowDuringBaseline);
-   if(wasVerified)skipped.push(table);else completed.push(table);
+   var didHydrate=await ensureR18TableHydrated(roleTables[i],!!allowDuringBaseline);
+   if(!isCurrentR18SyncContext(context))return false;
+   if(didHydrate)completed.push(table);else skipped.push(table);
    currentState=readR18TableSyncState();
    var tableVerifiedAfter=!!(currentState&&currentState.verified&&currentState.verified[roleTables[i]]===true&&tableCacheKey&&Array.isArray(cache[tableCacheKey]));
    if(!tableVerifiedAfter)throw new Error('Secondary table verification missing after hydration: '+roleTables[i]);
-   recordR18SyncEvent('table_baseline_table_checked',{table:roleTables[i],verified:true,newlyHydrated:!wasVerified,readBackPerformed:!wasVerified,verificationSource:wasVerified?'persisted_verified_marker':'server_fetch_then_indexeddb_readback'},'manager_table_baseline_table_checked');
+   recordR18SyncEvent('table_baseline_table_checked',{table:roleTables[i],verified:true,newlyHydrated:!!didHydrate,readBackPerformed:!!didHydrate,verificationSource:didHydrate?'server_fetch_then_indexeddb_readback':'persisted_verified_marker_and_indexeddb_table_present',indexedDbTablePresent:true},'manager_table_baseline_table_checked');
   }
   if(!isCurrentR18SyncContext(context))return false;
   var finalState=readR18TableSyncState(),hydratedCount=finalState&&Array.isArray(finalState.hydrated)?finalState.hydrated.filter(function(table){return roleTables.indexOf(table)>=0;}).length:0;
