@@ -71,7 +71,7 @@ test('equivalent legacy cursor identity values are normalized only when all scop
   assert.match(helper, /function normalizeEquivalentR18CursorScope\(\)/);
   assert.match(helper, /stored\.every\(function\(value,index\)/);
   assert.match(helper, /localStorage\.setItem\(CURSOR_SCOPE_KEY,canonical\)/);
-  assert.match(helper, /if\(!cursorScopeMatches\(\)\)normalizeEquivalentR18CursorScope\(\)/);
+  assert.match(html, /if\(!cursorScopeMatches\(\)\)normalizeEquivalentR18CursorScope\(\)/);
 });
 
 test('manager secondary-table Delta cannot report success while no table is hydrated', () => {
@@ -86,9 +86,10 @@ test('manager secondary-table Delta cannot report success while no table is hydr
 test('secondary-table baseline is read-back verified and its completion or failure is reportable', () => {
   const source = between('async function hydrateR18InitialTables(context,allowDuringBaseline){', '\nwindow.__r18HydrateInitialTables=');
   for (const token of ['table_baseline_started', 'table_baseline_completed', 'table_baseline_failed',
-    'persistR18SnapshotBeforeCursor', 'hydratedCount!==roleTables.length']) {
+    'hydratedCount!==roleTables.length']) {
     assert.ok(source.includes(token), 'missing hydration guarantee: ' + token);
   }
+  assert.match(html, /await persistR18SnapshotBeforeCursor\(cache/);
   const report = between('var tableBaselineEvent=latestEvent(', 'ms.baselineEvidence=');
   assert.match(report, /tableBaselineFailure/);
   assert.match(report, /tableBaselineEvidence/);
