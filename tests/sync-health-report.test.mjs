@@ -92,5 +92,5 @@ test('report is local-only, excludes student identity/payload, and release metad
   assert.match(html, /release-build: 20261227-attendance-row-merge/);
   assert.equal(version.version, '2026.12.27.104.49');
   assert.equal(version.build, '20261227-attendance-row-merge');
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v135';/);
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v136';/);
 });

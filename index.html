@@ -21275,7 +21275,11 @@ function cursorScopeValue(){
 }
 function cursorScopeDiagnostics(){var stored=null,expected=null,present=false,valid=false,exact=false,equivalent=false;try{var raw=localStorage.getItem(CURSOR_SCOPE_KEY);present=raw!==null&&raw!=='';if(present)stored=JSON.parse(raw);expected=JSON.parse(cursorScopeValue());valid=Array.isArray(stored)&&stored.length===4&&Array.isArray(expected)&&expected.length===4;exact=!!(valid&&JSON.stringify(stored)===JSON.stringify(expected));equivalent=!!(valid&&stored.every(function(value,index){return String(value==null?'':value)===String(expected[index]==null?'':expected[index]);}));}catch(e){}return {storedScopePresent:present,storedShapeValid:valid,tenantMatches:!!(valid&&String(stored[0])===String(expected[0])),accountMatches:!!(valid&&String(stored[1])===String(expected[1])),roleMatches:!!(valid&&String(stored[2])===String(expected[2])),classScopeMatches:!!(valid&&String(stored[3])===String(expected[3])),exactMatch:exact,equivalentMatch:equivalent,overallMatches:exact||equivalent,reason:!present?'missing_scope':(!valid?'malformed_scope':(!equivalent?'identity_mismatch':(!exact?'equivalent_legacy_format':'valid')))};}
 window.__r18GetCursorScopeDiagnostics=cursorScopeDiagnostics;
-function cursorScopeMatches(){try{var diagnostics=cursorScopeDiagnostics();if(diagnostics&&diagnostics.storedShapeValid)return diagnostics.overallMatches===true;return false}catch(e){return false}}
+function cursorScopeMatches(){
+ // Canonicalize only after all four parsed identity components match.
+ // A different tenant, account, role, or class scope must remain invalid.
+ return normalizeEquivalentR18CursorScope();
+}
 function normalizeEquivalentR18CursorScope(){
  try{
   var raw=localStorage.getItem(CURSOR_SCOPE_KEY),stored=raw?JSON.parse(raw):null,expected=JSON.parse(cursorScopeValue());
