@@ -21693,7 +21693,7 @@ function r18ManagerTableScopeDiagnostics(raw){
  var tenantMatches=separator>=0&&tenantPart===expectedTenant;
  var innerTenantMatches=same(0),accountMatches=same(1),roleMatches=same(2),classScopeMatches=same(3),reason='valid';
  if(!raw)reason='missing_scope';else if(separator<0)reason='missing_separator';else if(parseError)reason='invalid_json';else if(depthExceeded)reason='json_wrapper_depth_exceeded';else if(!shape)reason='tuple_shape_mismatch';else if(!expectedShape)reason='expected_tuple_unavailable';else if(!tenantMatches)reason='tenant_mismatch';else if(!innerTenantMatches)reason='inner_tenant_mismatch';else if(!accountMatches)reason='account_mismatch';else if(!roleMatches)reason='role_mismatch';else if(!classScopeMatches)reason='class_mismatch';
- return {tenantMatches:tenantMatches,innerTenantMatches:innerTenantMatches,accountMatches:accountMatches,roleMatches:roleMatches,classScopeMatches:classScopeMatches,storedShapeValid:shape,expectedShapeValid:expectedShape,reason:reason,rawLength:raw.length,separatorCount:raw.split('|').length-1,innerLength:inner.length,parsedType:Array.isArray(parsed)?'array':typeof parsed,parseDepth:depth,tupleLength:tuple?tuple.length:0,expectedTupleLength:expectedTuple?expectedTuple.length:0,componentLengths:shape?tuple.map(function(value){return String(value==null?'':value).length;}):[]};
+ return {tenantMatches:tenantMatches,innerTenantMatches:innerTenantMatches,accountMatches:accountMatches,roleMatches:roleMatches,classScopeMatches:classScopeMatches,storedShapeValid:shape,expectedShapeValid:expectedShape,exactScopeMatches:!!(expectedShape&&separator>=0&&raw===expectedTenant+'|'+JSON.stringify(expectedTuple)),reason:reason,rawLength:raw.length,separatorCount:raw.split('|').length-1,innerLength:inner.length,parsedType:Array.isArray(parsed)?'array':typeof parsed,parseDepth:depth,tupleLength:tuple?tuple.length:0,expectedTupleLength:expectedTuple?expectedTuple.length:0,componentLengths:shape?tuple.map(function(value){return String(value==null?'':value).length;}):[]};
 }
 window.__r18GetManagerTableScopeDiagnostics=r18ManagerTableScopeDiagnostics;
 function normalizeEquivalentR18TableSyncScope(){
@@ -24035,12 +24035,11 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
     var required=['users','classes','students','attendance','activities','evaluations','discipline'];
     ms.coreSnapshotComplete=required.every(function(key){return Array.isArray(snap&&snap[key]);});
     var state=JSON.parse(localStorage.getItem('dastyar_table_sync_state_v1')||'null');
-    var expectedScope=typeof r18TableSyncScope==='function'?r18TableSyncScope():'';
-    ms.tableStateScopeExactMatch=!!(expectedScope&&localStorage.getItem('dastyar_table_sync_scope_v1')===expectedScope);
+    ms.tableStateScopeExactMatch=!!tableScopeInspection.exactScopeMatches;
     var storedTableScope=String(localStorage.getItem('dastyar_table_sync_scope_v1')||'');
     var tableScopeInspection=typeof window.__r18GetManagerTableScopeDiagnostics==='function'?window.__r18GetManagerTableScopeDiagnostics(storedTableScope):{tenantMatches:false,innerTenantMatches:false,accountMatches:false,roleMatches:false,classScopeMatches:false,storedShapeValid:false,expectedShapeValid:false,reason:'diagnostic_bridge_unavailable',rawLength:storedTableScope.length,separatorCount:storedTableScope.split('|').length-1,innerLength:0,parsedType:'unavailable',parseDepth:0,tupleLength:0,expectedTupleLength:0,componentLengths:[]};
     ms.tableStateScopeMatches=ms.tableStateScopeExactMatch||!!(tableScopeInspection.storedShapeValid&&tableScopeInspection.expectedShapeValid&&tableScopeInspection.tenantMatches&&tableScopeInspection.innerTenantMatches&&tableScopeInspection.accountMatches&&tableScopeInspection.roleMatches&&tableScopeInspection.classScopeMatches);
-    ms.tableStateScopeBreakdown=Object.assign({},tableScopeInspection,{exactScopeMatches:!!(expectedScope&&storedTableScope===expectedScope),equivalentLegacyFormat:!!(tableScopeInspection.reason==='valid'&&storedTableScope!==expectedScope)});
+    ms.tableStateScopeBreakdown=Object.assign({},tableScopeInspection,{exactScopeMatches:ms.tableStateScopeExactMatch,equivalentLegacyFormat:!!(tableScopeInspection.reason==='valid'&&!ms.tableStateScopeExactMatch)});
     if(ms.tableStateScopeMatches&&state&&typeof state==='object'){
      ms.hydratedTables=Array.isArray(state.hydrated)?state.hydrated.map(function(x){return String(x);}):[];
      ms.tableCursorCount=state.cursors&&typeof state.cursors==='object'?Object.keys(state.cursors).length:0;
