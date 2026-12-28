@@ -23841,16 +23841,15 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   raw=String(raw||'');expectedTenant=String(expectedTenant||'');
   var separator=raw.indexOf('|'),tenantPart=separator>=0?raw.slice(0,separator):'',inner=separator>=0?raw.slice(separator+1):'';
   var parsed=inner,depth=0,parseError=false,depthExceeded=false;
-  while(typeof parsed==='string'&&depth<32){
-   try{parsed=JSON.parse(parsed);depth++;}catch(e){parseError=true;break;}
-  }
+  while(typeof parsed==='string'&&depth<32){try{parsed=JSON.parse(parsed);depth++;}catch(e){parseError=true;break;}}
   if(typeof parsed==='string'&&depth>=32)depthExceeded=true;
   var tuple=Array.isArray(parsed)?parsed:null,expected=Array.isArray(expectedTuple)?expectedTuple:null;
   var shape=!!(tuple&&tuple.length===4),expectedShape=!!(expected&&expected.length===4);
   var same=function(index){return !!(shape&&expectedShape&&String(tuple[index]==null?'':tuple[index])===String(expected[index]==null?'':expected[index]));};
   var tenantMatches=separator>=0&&tenantPart===expectedTenant;
   var innerTenantMatches=same(0),accountMatches=same(1),roleMatches=same(2),classScopeMatches=same(3);
-  var reason=!raw?'missing_scope':(separator<0?'missing_separator':(parseError?'invalid_json':(depthExceeded?'json_wrapper_depth_exceeded':(!shape?'tuple_shape_mismatch':(!expectedShape?'expected_tuple_unavailable':(!tenantMatches?'tenant_mismatch':(!innerTenantMatches?'inner_tenant_mismatch':(!accountMatches?'account_mismatch':(!roleMatches?'role_mismatch':(!classScopeMatches?'class_mismatch':'valid')))))))));
+  var reason='valid';
+  if(!raw)reason='missing_scope';else if(separator<0)reason='missing_separator';else if(parseError)reason='invalid_json';else if(depthExceeded)reason='json_wrapper_depth_exceeded';else if(!shape)reason='tuple_shape_mismatch';else if(!expectedShape)reason='expected_tuple_unavailable';else if(!tenantMatches)reason='tenant_mismatch';else if(!innerTenantMatches)reason='inner_tenant_mismatch';else if(!accountMatches)reason='account_mismatch';else if(!roleMatches)reason='role_mismatch';else if(!classScopeMatches)reason='class_mismatch';
   return {tenantMatches:tenantMatches,innerTenantMatches:innerTenantMatches,accountMatches:accountMatches,roleMatches:roleMatches,classScopeMatches:classScopeMatches,storedShapeValid:shape,expectedShapeValid:expectedShape,reason:reason,rawLength:raw.length,separatorCount:raw.split('|').length-1,innerLength:inner.length,parsedType:Array.isArray(parsed)?'array':typeof parsed,parseDepth:depth,tupleLength:tuple?tuple.length:0,expectedTupleLength:expected?expected.length:0,componentLengths:shape?tuple.map(function(value){return String(value==null?'':value).length;}):[]};
  }
  function latestEvent(type,classRef,scopeFingerprint){
