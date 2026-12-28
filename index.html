@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261228-manager-baseline-evidence-cursor-report-v10458 -->
-<!-- release-version: 2026.12.28.104.58 -->
+<!-- release-build: 20261228-manager-baseline-report-semantics-v10459 -->
+<!-- release-version: 2026.12.28.104.59 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.28.104.58</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.28.104.59</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -14510,8 +14510,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.28.104.58';
-    const CURRENT_BUILD = '20261228-manager-baseline-evidence-cursor-report-v10458';
+    const CURRENT_VERSION = '2026.12.28.104.59';
+    const CURRENT_BUILD = '20261228-manager-baseline-report-semantics-v10459';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -23804,7 +23804,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  'use strict';
  if(window.__r18LocalFreezeDiagnosticInstalled)return;
  window.__r18LocalFreezeDiagnosticInstalled=true;
- var BUILD='20261228-manager-baseline-evidence-cursor-report-v10458';
+ var BUILD='20261228-manager-baseline-report-semantics-v10459';
  var MAX_EVENTS=250;
  var schoolKey='unknown-school';
  try{
@@ -23905,7 +23905,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   var saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
   if(saved&&saved.build===BUILD&&Array.isArray(saved.events))events=saved.events.slice(-MAX_EVENTS);
  }catch(e){}
- record('diagnostic_started',{build:BUILD,version:'2026.12.28.104.58'},true);
+ record('diagnostic_started',{build:BUILD,version:'2026.12.28.104.59'},true);
  window.addEventListener('error',function(event){
   var err=event&&event.error;
   record('javascript_error',{message:clean(event&&event.message||err&&err.message),file:clean(event&&event.filename,240),line:Number(event&&event.lineno||0),column:Number(event&&event.colno||0),stack:clean(err&&err.stack,1600)},true);
@@ -24070,15 +24070,23 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
     var cursorEvent=managerScopeFingerprintNow?latestEvent('manager_cursor_committed',null,managerScopeFingerprintNow):null;
     var deltaEvent=managerScopeFingerprintNow?latestEvent('manager_delta_check_completed',null,managerScopeFingerprintNow):null;
     var tableDeltaEvent=managerScopeFingerprintNow?latestEvent('manager_table_delta_check_completed',null,managerScopeFingerprintNow):null;
+    var tableBaselineStartedEvent=managerScopeFingerprintNow?latestEvent('manager_table_baseline_started',null,managerScopeFingerprintNow):null;
     var tableBaselineEvent=managerScopeFingerprintNow?latestEvent('manager_table_baseline_completed',null,managerScopeFingerprintNow):null;
     var tableBaselineFailure=managerScopeFingerprintNow?latestEvent('manager_table_baseline_failed',null,managerScopeFingerprintNow):null;
-    ms.tableBaselineEvidence=tableBaselineEvent?('تکمیل شد در '+tableBaselineEvent.at+'؛ جدول آماده: '+Number(tableBaselineEvent.detail&&tableBaselineEvent.detail.hydratedCount||0)+' از '+Number(tableBaselineEvent.detail&&tableBaselineEvent.detail.roleTableCount||0)+'؛ تأییدشده با read-back: '+Number(tableBaselineEvent.detail&&tableBaselineEvent.detail.verifiedCount||0)+'؛ دریافت تازه در این نوبت: '+Number(tableBaselineEvent.detail&&tableBaselineEvent.detail.newlyHydrated||0)+'؛ استفاده از baseline تأییدشده قبلی: '+Number(tableBaselineEvent.detail&&tableBaselineEvent.detail.alreadyHydrated||0)):null;
     ms.tableBaselineNewlyHydratedTables=tableBaselineEvent&&Array.isArray(tableBaselineEvent.detail&&tableBaselineEvent.detail.newlyHydratedTables)?tableBaselineEvent.detail.newlyHydratedTables.slice():[];
     ms.tableBaselineReusedVerifiedTables=tableBaselineEvent&&Array.isArray(tableBaselineEvent.detail&&tableBaselineEvent.detail.reusedVerifiedTables)?tableBaselineEvent.detail.reusedVerifiedTables.slice():[];
-    var tableEvidenceEvents=events.filter(function(item){return item&&item.type==='manager_table_baseline_table_checked'&&item.detail&&item.detail.scopeFingerprint===managerScopeFingerprintNow;});
+    var baselineStartAt=tableBaselineStartedEvent&&Date.parse(tableBaselineStartedEvent.at);
+    var baselineEndAt=tableBaselineEvent&&Date.parse(tableBaselineEvent.at);
+    var tableEvidenceEvents=events.filter(function(item){
+     if(!item||item.type!=='manager_table_baseline_table_checked'||!item.detail||item.detail.scopeFingerprint!==managerScopeFingerprintNow)return false;
+     var at=Date.parse(item.at);
+     return Number.isFinite(baselineStartAt)&&Number.isFinite(baselineEndAt)&&Number.isFinite(at)&&at>=baselineStartAt&&at<=baselineEndAt;
+    });
     var latestTableEvidence={};tableEvidenceEvents.forEach(function(item){var table=String(item.detail.table||'');if(table)latestTableEvidence[table]=item;});
     ms.tableBaselineTableEvidence=Object.keys(latestTableEvidence).sort().map(function(table){var item=latestTableEvidence[table];return {table:table,at:item.at,verified:item.detail.verified===true,newlyHydrated:item.detail.newlyHydrated===true,readBackPerformed:item.detail.readBackPerformed===true,verificationSource:String(item.detail.verificationSource||'unknown')};});
     ms.tableBaselineTableEvidenceCount=ms.tableBaselineTableEvidence.length;
+    ms.tableBaselineReadBackCount=ms.tableBaselineTableEvidence.filter(function(item){return item.readBackPerformed===true;}).length;
+    ms.tableBaselineEvidence=tableBaselineEvent?('تکمیل شد در '+tableBaselineEvent.at+'؛ جدول آماده: '+Number(tableBaselineEvent.detail&&tableBaselineEvent.detail.hydratedCount||0)+' از '+Number(tableBaselineEvent.detail&&tableBaselineEvent.detail.roleTableCount||0)+'؛ دارای نشانگر تأیید محلی: '+Number(tableBaselineEvent.detail&&tableBaselineEvent.detail.verifiedCount||0)+'؛ read-back انجام‌شده در همین baseline: '+ms.tableBaselineReadBackCount+'؛ دریافت تازه: '+Number(tableBaselineEvent.detail&&tableBaselineEvent.detail.newlyHydrated||0)+'؛ استفاده از نشانگر تأیید قبلی: '+Number(tableBaselineEvent.detail&&tableBaselineEvent.detail.alreadyHydrated||0)):null;
     ms.tableBaselineFailure=tableBaselineFailure?('ناموفق در '+tableBaselineFailure.at+'؛ نوع خطا: '+String(tableBaselineFailure.detail&&tableBaselineFailure.detail.errorType||'نامشخص')):null;
     ms.baselineEvidence=baseEvent?('مشاهده شد در '+baseEvent.at):null;
     ms.snapshotReadBackEvidence=verifyEvent?('تأیید شد در '+verifyEvent.at):null;
@@ -24203,7 +24211,8 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
    line('وضعیت baseline جدول‌های ثانویه',m.tableBaselineEvidence||m.tableBaselineFailure||'هنوز مدرک تکمیل یا خطا ثبت نشده');
    line('جدول‌های تازه‌خوانی‌شده در این نوبت',m.tableBaselineNewlyHydratedTables&&m.tableBaselineNewlyHydratedTables.length?m.tableBaselineNewlyHydratedTables.join('، '):'هیچ‌کدام');
    line('جدول‌های استفاده‌کننده از baseline تأییدشده قبلی',m.tableBaselineReusedVerifiedTables&&m.tableBaselineReusedVerifiedTables.length?m.tableBaselineReusedVerifiedTables.join('، '):'هیچ‌کدام/ثبت نشده');
-   line('تعداد جدول‌های دارای شاهد مستقل در این نوبت',Number(m.tableBaselineTableEvidenceCount||0));
+   line('تعداد جدول‌های دارای شاهد بررسی در آخرین baseline',Number(m.tableBaselineTableEvidenceCount||0));
+   line('تعداد جدول‌های دارای read-back در همان baseline',Number(m.tableBaselineReadBackCount||0));
    if(Array.isArray(m.tableBaselineTableEvidence)&&m.tableBaselineTableEvidence.length){m.tableBaselineTableEvidence.forEach(function(item){line('شاهد جدول '+item.table,(item.verified?'تأییدشده':'تأییدنشده')+'؛ '+(item.newlyHydrated?'دریافت تازه':'baseline قبلی')+'؛ read-back این نوبت: '+(item.readBackPerformed?'بله':'خیر')+'؛ منبع: '+item.verificationSource+'؛ زمان: '+item.at);});}
    line('جدول‌های ثانویه baseline شده',m.hydratedTables&&m.hydratedTables.length?m.hydratedTables.join('، '):'هیچ‌کدام/ثبت نشده');
    line('تعداد cursorهای جدول ثانویه',m.tableCursorCount);
@@ -24275,7 +24284,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   if(button){button.disabled=true;button.textContent='در حال تهیه گزارش…';}
   try{
    var technicalSnapshot=await collectTechnicalSnapshot();
-   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.58',schoolKey:schoolKey,activeRole:technicalSnapshot.activeRole,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
+   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.59',schoolKey:schoolKey,activeRole:technicalSnapshot.activeRole,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
    var text=readableHealthReport(report);
    if(output){output.value=text;output.style.display='block';output.scrollTop=0;}
    if(copy)copy.disabled=false;
@@ -24308,7 +24317,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   record('manual_report_export',{eventCount:events.length},true);
   try{
    var technicalSnapshot=await collectTechnicalSnapshot();
-   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.58',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
+   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.59',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
    var blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'});
    var url=URL.createObjectURL(blob),a=document.createElement('a');
    a.href=url;a.download='r18-diagnostic-'+schoolKey+'-'+Date.now()+'.json';
