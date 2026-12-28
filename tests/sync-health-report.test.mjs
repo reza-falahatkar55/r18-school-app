@@ -123,18 +123,18 @@ test('manager baseline evidence is bound to the current manager table scope', ()
   assert.match(source, /function latestEvent\(type,classRef,scopeFingerprint\)/);
   assert.match(source, /managerScopeFingerprintNow\?latestEvent\('manager_table_baseline_completed',null,managerScopeFingerprintNow\):null/);
   assert.match(source, /managerScopeFingerprintNow\?latestEvent\('manager_table_baseline_failed',null,managerScopeFingerprintNow\):null/);
-  assert.match(source, /var BUILD='20261228-manager-scope-diagnostic-bridge-v10455'/);
+  assert.match(source, /var BUILD='20261228-manager-secondary-baseline-guard-v10456'/);
 });
 
 test('report is local-only, excludes student identity/payload, and release metadata is synchronized', () => {
-  assert.match(html, /release-version: 2026.12.28.104.55/);
-  assert.match(html, /release-build: 20261228-manager-scope-diagnostic-bridge-v10455/);
-  assert.equal(version.version, '2026.12.28.104.55');
-  assert.equal(version.build, '20261228-manager-scope-diagnostic-bridge-v10455');
+  assert.match(html, /release-version: 2026.12.28.104.56/);
+  assert.match(html, /release-build: 20261228-manager-secondary-baseline-guard-v10456/);
+  assert.equal(version.version, '2026.12.28.104.56');
+  assert.equal(version.build, '20261228-manager-secondary-baseline-guard-v10456');
   const diagnosticStart = html.indexOf('<script id="r18-local-freeze-diagnostic-v1">');
   const diagnosticEnd = html.indexOf('</script>', diagnosticStart);
   const diagnostic = html.slice(diagnosticStart, diagnosticEnd);
   assert.equal((diagnostic.match(/appVersion:'([^']+)'/g) || []).length, 2);
   assert.ok(diagnostic.includes("appVersion:'" + version.version + "'"));
-  assert.ok(sw.includes("var CACHE = CACHE_PREFIX + 'v142';"));
+  assert.ok(sw.includes("var CACHE = CACHE_PREFIX + 'v143';"));
 });

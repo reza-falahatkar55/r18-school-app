@@ -129,3 +129,16 @@ test('teacher Delta excludes manager-only message and permission rows, and secre
   assert.doesNotMatch(migration, /'sa_student_photo_tokens'|'sa_shared_inbox_tokens'|'sa_shared_inbox_bootstrap'|'sa_parent_portal_packages'/);
   assert.doesNotMatch(html, /sa_parent_portal_packages:\{key:/);
 });
+
+test('manager table Delta cannot report success until all scoped secondary tables have verified local baselines', () => {
+  const start = html.indexOf('async function syncR18TableScopedDelta(force)');
+  const end = html.indexOf('var R18_SERVER_READ_LABELS=', start);
+  assert.ok(start >= 0 && end > start);
+  const source = html.slice(start, end);
+  assert.match(source, /var managerBaselineComplete=function\(candidate\)/);
+  assert.match(source, /candidate\.verified\[table\]===true/);
+  assert.match(source, /localStorage\.getItem\(R18_TABLE_STATE_SCOPE_KEY\)!==r18TableSyncScope\(\)/);
+  assert.match(source, /await hydrateR18InitialTables\(context\)/);
+  assert.match(source, /Manager secondary-table baseline is incomplete/);
+  assert.ok(source.indexOf('managerBaselineComplete(state)') < source.indexOf('get_sa_sync_changes_by_table'));
+});
