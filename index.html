@@ -4288,7 +4288,7 @@ async function reloadAll(){
     teacherClassIds=Array.from(new Set(teacherClassIds));
   }
   var u,c,s,a,sc,co,ac,ev,di,fi,sg;
-  var baselineReadProgress={started:0,total:teacherScope?(teacherClassIds.length?6:0):7};
+  var baselineReadProgress={started:0,total:teacherScope?(teacherClassIds.length?6:0):7,tables:[]};
   if(teacherScope){
     var localUsers=Array.isArray(cache.users)?cache.users.slice():[];
     var currentUser=user;
@@ -21760,7 +21760,15 @@ function r18HideServerReadProgress(){
  try{var node=document.getElementById('r18-server-read-progress');if(node&&node.parentNode)node.parentNode.removeChild(node);}catch(e){}
 }
 function r18TrackServerRead(table,request,progress){
- if(progress){progress.started++;r18SetServerReadProgress(table,progress.started,progress.total);}
+ if(progress){
+  progress.started++;if(!Array.isArray(progress.tables))progress.tables=[];
+  progress.tables.push(table);
+  r18SetServerReadProgress(table,progress.started,progress.total);
+  try{
+   var node=document.getElementById('r18-server-read-progress');
+   if(node)node.textContent='در حال خواندن جدول‌ها از سرور ('+progress.started+' از '+progress.total+' درخواست آغاز شده): '+progress.tables.map(function(name){return R18_SERVER_READ_LABELS[name]||name;}).join('، ');
+  }catch(e){}
+ }
  return Promise.resolve(request);
 }
 function r18TableWillReadFromServer(table){
