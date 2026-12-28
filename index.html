@@ -4288,6 +4288,7 @@ async function reloadAll(){
     teacherClassIds=Array.from(new Set(teacherClassIds));
   }
   var u,c,s,a,sc,co,ac,ev,di,fi,sg;
+  var baselineReadProgress={started:0,total:teacherScope?(teacherClassIds.length?6:0):7};
   if(teacherScope){
     var localUsers=Array.isArray(cache.users)?cache.users.slice():[];
     var currentUser=user;
@@ -4295,9 +4296,9 @@ async function reloadAll(){
     localUsers.push(currentUser);
     u={data:localUsers,error:null,local:true};
     const [classResult,studentResult]=await Promise.all([
-      teacherClassIds.length?sb.from('sa_classes').select('*').in('id',teacherClassIds).order('grade'):Promise.resolve({data:null,error:{message:'Teacher class scope is unavailable.'}}),
-      teacherClassIds.length?sb.from('sa_students').select('*').in('class_id',teacherClassIds):Promise.resolve({data:null,error:{message:'Teacher class scope is unavailable.'}})
-    ]);
+      teacherClassIds.length?r18TrackServerRead('sa_classes',sb.from('sa_classes').select('*').in('id',teacherClassIds).order('grade'),baselineReadProgress):Promise.resolve({data:null,error:{message:'Teacher class scope is unavailable.'}}),
+      teacherClassIds.length?r18TrackServerRead('sa_students',sb.from('sa_students').select('*').in('class_id',teacherClassIds),baselineReadProgress):Promise.resolve({data:null,error:{message:'Teacher class scope is unavailable.'}})
+    ]).finally(r18HideServerReadProgress);
     if(!fullReloadContextIsCurrent())return false;
     c=classResult;s=studentResult;
     var studentIds=Array.isArray(s&&s.data)?s.data.map(function(row){return row&&row.id!=null?String(row.id):'';}).filter(Boolean):[];
@@ -4305,7 +4306,7 @@ async function reloadAll(){
       if(!teacherClassIds.length)return Promise.resolve({data:null,error:{message:'Teacher class scope is unavailable.'}});
       var q=sb.from(table).select('*').in('class_id',teacherClassIds);
       if(order)q=q.order(order,{ascending:false});
-      return q;
+      return r18TrackServerRead(table,q,baselineReadProgress);
     }
     function studentRows(table){
       if(s&&s.error)return Promise.resolve({data:null,error:s.error});
@@ -4313,7 +4314,7 @@ async function reloadAll(){
       return sb.from(table).select('*').in('student_id',studentIds);
     }
     [a,sc,co,ac,ev,di,fi,sg]=await Promise.all([
-      fetchAllAttendanceRows(teacherClassIds),
+      r18TrackServerRead('sa_attendance',fetchAllAttendanceRows(teacherClassIds),baselineReadProgress),
       Promise.resolve({data:null,error:null,deferred:true}),
       Promise.resolve({data:null,error:null,deferred:true}),
       classRows('sa_activities','created_at'),
@@ -4321,21 +4322,21 @@ async function reloadAll(){
       classRows('sa_discipline','created_at'),
       Promise.resolve({data:null,error:null,deferred:true}),
       Promise.resolve({data:null,error:null,deferred:true})
-    ]);
+    ]).finally(r18HideServerReadProgress);
   }else{
     [u,c,s,a,sc,co,ac,ev,di,fi,sg]=await Promise.all([
-      sb.from('sa_users').select('tenant_id,id,username,full_name,role,class_ids'),
-      sb.from('sa_classes').select('*').order('grade'),
-      sb.from('sa_students').select('*'),
-      fetchAllAttendanceRows(),
+      r18TrackServerRead('sa_users',sb.from('sa_users').select('tenant_id,id,username,full_name,role,class_ids'),baselineReadProgress),
+      r18TrackServerRead('sa_classes',sb.from('sa_classes').select('*').order('grade'),baselineReadProgress),
+      r18TrackServerRead('sa_students',sb.from('sa_students').select('*'),baselineReadProgress),
+      r18TrackServerRead('sa_attendance',fetchAllAttendanceRows(),baselineReadProgress),
       Promise.resolve({data:null,error:null,deferred:true}),
       Promise.resolve({data:null,error:null,deferred:true}),
-      sb.from('sa_activities').select('*').order('created_at',{ascending:false}),
-      sb.from('sa_evaluations').select('*').order('created_at',{ascending:false}),
-      sb.from('sa_discipline').select('*').order('created_at',{ascending:false}),
+      r18TrackServerRead('sa_activities',sb.from('sa_activities').select('*').order('created_at',{ascending:false}),baselineReadProgress),
+      r18TrackServerRead('sa_evaluations',sb.from('sa_evaluations').select('*').order('created_at',{ascending:false}),baselineReadProgress),
+      r18TrackServerRead('sa_discipline',sb.from('sa_discipline').select('*').order('created_at',{ascending:false}),baselineReadProgress),
       Promise.resolve({data:null,error:null,deferred:true}),
       Promise.resolve({data:null,error:null,deferred:true})
-    ]);
+    ]).finally(r18HideServerReadProgress);
   }
   if(a&&!a.error&&Array.isArray(a.data)) window.__dastyarAttendanceAuthoritative=true;
   const previous={users:cache.users,classes:cache.classes,students:cache.students,attendance:cache.attendance,scores:cache.scores,competencies:cache.competencies,activities:cache.activities,evaluations:cache.evaluations,discipline:cache.discipline,finance:cache.finance,parent_contacts:cache.parent_contacts,student_guidance:cache.student_guidance};
@@ -21750,6 +21751,10 @@ function r18SetServerReadProgress(table,index,total){
 }
 function r18HideServerReadProgress(){
  try{var node=document.getElementById('r18-server-read-progress');if(node&&node.parentNode)node.parentNode.removeChild(node);}catch(e){}
+}
+function r18TrackServerRead(table,request,progress){
+ if(progress){progress.started++;r18SetServerReadProgress(table,progress.started,progress.total);}
+ return Promise.resolve(request);
 }
 function r18TableWillReadFromServer(table){
  if(!(user&&user.role==='teacher'))return true;
