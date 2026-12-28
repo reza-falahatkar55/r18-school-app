@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261227-attendance-row-merge -->
-<!-- release-version: 2026.12.27.104.49 -->
+<!-- release-build: 20261228-table-scope-normalization -->
+<!-- release-version: 2026.12.28.104.50 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -21665,6 +21665,15 @@ function markR18TableSyncLastCheck(context){
   return true;
  }catch(e){return false}
 }
+function parseR18TableScopeTuple(payload){
+ try{
+  var parsed=JSON.parse(String(payload||''));
+  // Older builds may have JSON-stringified the already serialized identity tuple.
+  // Accept that legacy encoding only when the decoded value is still a 4-part tuple.
+  if(typeof parsed==='string')parsed=JSON.parse(parsed);
+  return Array.isArray(parsed)&&parsed.length===4?parsed:null;
+ }catch(e){return null;}
+}
 function normalizeEquivalentR18TableSyncScope(){
  try{
   var raw=localStorage.getItem(R18_TABLE_STATE_SCOPE_KEY),expected=r18TableSyncScope();
@@ -21672,8 +21681,8 @@ function normalizeEquivalentR18TableSyncScope(){
   if(raw===expected)return true;
   var storedSep=raw.indexOf('|'),expectedSep=expected.indexOf('|');
   if(storedSep<0||expectedSep<0||raw.slice(0,storedSep)!==expected.slice(0,expectedSep))return false;
-  var stored=JSON.parse(raw.slice(storedSep+1)),wanted=JSON.parse(expected.slice(expectedSep+1));
-  if(!Array.isArray(stored)||stored.length!==4||!Array.isArray(wanted)||wanted.length!==4)return false;
+  var stored=parseR18TableScopeTuple(raw.slice(storedSep+1)),wanted=parseR18TableScopeTuple(expected.slice(expectedSep+1));
+  if(!stored||!wanted)return false;
   var equivalent=stored.every(function(value,index){return String(value==null?'':value)===String(wanted[index]==null?'':wanted[index]);});
   if(!equivalent)return false;
   localStorage.setItem(R18_TABLE_STATE_SCOPE_KEY,expected);
@@ -23973,7 +23982,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
     var expectedScope=typeof r18TableSyncScope==='function'?r18TableSyncScope():'';
     ms.tableStateScopeExactMatch=!!(expectedScope&&localStorage.getItem('dastyar_table_sync_scope_v1')===expectedScope);
     var storedTableScope=String(localStorage.getItem('dastyar_table_sync_scope_v1')||''),tableSep=storedTableScope.indexOf('|'),storedTableCursorScope=null,expectedTableCursorScope=null,expectedTenant='';
-    try{expectedTenant=String(currentSchoolTenantId()||'');expectedTableCursorScope=JSON.parse(cursorScopeValue());if(tableSep>=0)storedTableCursorScope=JSON.parse(storedTableScope.slice(tableSep+1));}catch(e){}
+    try{expectedTenant=String(currentSchoolTenantId()||'');expectedTableCursorScope=typeof parseR18TableScopeTuple==='function'?parseR18TableScopeTuple(cursorScopeValue()):JSON.parse(cursorScopeValue());if(tableSep>=0)storedTableCursorScope=typeof parseR18TableScopeTuple==='function'?parseR18TableScopeTuple(storedTableScope.slice(tableSep+1)):JSON.parse(storedTableScope.slice(tableSep+1));}catch(e){}
     var tableScopeIdentityEquivalent=!!(tableSep>=0&&storedTableScope.slice(0,tableSep)===expectedTenant&&Array.isArray(storedTableCursorScope)&&storedTableCursorScope.length===4&&Array.isArray(expectedTableCursorScope)&&expectedTableCursorScope.length===4&&storedTableCursorScope.every(function(value,index){return String(value==null?'':value)===String(expectedTableCursorScope[index]==null?'':expectedTableCursorScope[index]);}));
     ms.tableStateScopeMatches=ms.tableStateScopeExactMatch||tableScopeIdentityEquivalent;
     ms.tableStateScopeBreakdown={tenantMatches:tableSep>=0&&storedTableScope.slice(0,tableSep)===expectedTenant,innerTenantMatches:Array.isArray(storedTableCursorScope)&&String(storedTableCursorScope[0])===String(expectedTableCursorScope&&expectedTableCursorScope[0]),accountMatches:Array.isArray(storedTableCursorScope)&&String(storedTableCursorScope[1])===String(expectedTableCursorScope&&expectedTableCursorScope[1]),roleMatches:Array.isArray(storedTableCursorScope)&&String(storedTableCursorScope[2])===String(expectedTableCursorScope&&expectedTableCursorScope[2]),classScopeMatches:Array.isArray(storedTableCursorScope)&&String(storedTableCursorScope[3])===String(expectedTableCursorScope&&expectedTableCursorScope[3]),storedScopeShapeValid:Array.isArray(storedTableCursorScope)&&storedTableCursorScope.length===4,exactScopeMatches:!!(expectedScope&&storedTableScope===expectedScope),reason:!storedTableScope?'missing_scope':(tableSep<0||!Array.isArray(storedTableCursorScope)||storedTableCursorScope.length!==4?'malformed_scope':(storedTableScope.slice(0,tableSep)!==expectedTenant?'tenant_mismatch':(!ms.tableStateScopeBreakdown.innerTenantMatches?'inner_tenant_mismatch':(!ms.tableStateScopeBreakdown.accountMatches?'account_mismatch':(!ms.tableStateScopeBreakdown.roleMatches?'role_mismatch':(!ms.tableStateScopeBreakdown.classScopeMatches?'class_mismatch':(storedTableScope!==expectedScope?'equivalent_legacy_format':'valid')))))))};
