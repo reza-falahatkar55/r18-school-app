@@ -133,18 +133,18 @@ test('manager baseline evidence is bound to the current manager table scope', ()
   assert.match(source, /manager_table_baseline_started/);
   assert.match(source, /baselineStartAt/);
   assert.match(source, /read-back انجام‌شده در همین baseline/);
-  assert.match(source, /var BUILD='20261228-verified-idb-table-baseline-v10461'/);
+  assert.match(source, /var BUILD='20261228-single-indexeddb-read-baseline-v10462'/);
 });
 
 test('report is local-only, excludes student identity/payload, and release metadata is synchronized', () => {
-  assert.match(html, /release-version: 2026.12.28.104.61/);
-  assert.match(html, /release-build: 20261228-verified-idb-table-baseline-v10461/);
-  assert.equal(version.version, '2026.12.28.104.61');
-  assert.equal(version.build, '20261228-verified-idb-table-baseline-v10461');
+  assert.match(html, /release-version: 2026.12.28.104.62/);
+  assert.match(html, /release-build: 20261228-single-indexeddb-read-baseline-v10462/);
+  assert.equal(version.version, '2026.12.28.104.62');
+  assert.equal(version.build, '20261228-single-indexeddb-read-baseline-v10462');
   const diagnosticStart = html.indexOf('<script id="r18-local-freeze-diagnostic-v1">');
   const diagnosticEnd = html.indexOf('</script>', diagnosticStart);
   const diagnostic = html.slice(diagnosticStart, diagnosticEnd);
   assert.equal((diagnostic.match(/appVersion:'([^']+)'/g) || []).length, 2);
   assert.ok(diagnostic.includes("appVersion:'" + version.version + "'"));
-  assert.ok(sw.includes("var CACHE = CACHE_PREFIX + 'v148';"));
+  assert.ok(sw.includes("var CACHE = CACHE_PREFIX + 'v149';"));
 });
