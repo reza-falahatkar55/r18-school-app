@@ -90,8 +90,8 @@ test('database RPCs require a live teacher token and exact assigned class member
 });
 
 test('release metadata matches per-class teacher local-first implementation', () => {
-  assert.equal(version.version, '2026.12.28.104.50');
-  assert.equal(version.build, '20261228-table-scope-normalization');
+  assert.equal(version.version, '2026.12.28.104.51');
+  assert.equal(version.build, '20261228-table-scope-json-depth-6-parse');
   assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v137';/);
 });
 
