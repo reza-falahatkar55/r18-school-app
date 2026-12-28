@@ -14510,8 +14510,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.28.104.51';
-    const CURRENT_BUILD = '20261228-table-scope-json-depth-6-parse';
+    const CURRENT_VERSION = '2026.12.28.104.52';
+    const CURRENT_BUILD = '20261228-verified-baseline-scope-depth-16';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -21273,6 +21273,20 @@ function cursorScopeValue(){
  }
  return JSON.stringify([tenant,account,role,classes]);
 }
+function parseR18TableScopeTuple(payload){
+ try{
+  var parsed=payload,depth=0;
+  // Legacy releases may have wrapped the serialized identity tuple more than once.
+  // Unwrap JSON strings only; accept the result only when it is exactly a 4-part tuple.
+  // Older clients could persist multiple nested JSON string wrappers. Bound parsing
+  // to a small fixed depth and accept only the exact four-component identity tuple.
+  while(typeof parsed==='string'&&depth<16){
+   parsed=JSON.parse(parsed);
+   depth++;
+  }
+  return Array.isArray(parsed)&&parsed.length===4?parsed:null;
+ }catch(e){return null;}
+}
 function cursorScopeDiagnostics(){var stored=null,expected=null,present=false,valid=false,exact=false,equivalent=false;try{var raw=localStorage.getItem(CURSOR_SCOPE_KEY);present=raw!==null&&raw!=='';if(present)stored=parseR18TableScopeTuple(raw);expected=parseR18TableScopeTuple(cursorScopeValue());valid=Array.isArray(stored)&&stored.length===4&&Array.isArray(expected)&&expected.length===4;exact=!!(valid&&JSON.stringify(stored)===JSON.stringify(expected));equivalent=!!(valid&&stored.every(function(value,index){return String(value==null?'':value)===String(expected[index]==null?'':expected[index]);}));}catch(e){}return {storedScopePresent:present,storedShapeValid:valid,tenantMatches:!!(valid&&String(stored[0])===String(expected[0])),accountMatches:!!(valid&&String(stored[1])===String(expected[1])),roleMatches:!!(valid&&String(stored[2])===String(expected[2])),classScopeMatches:!!(valid&&String(stored[3])===String(expected[3])),exactMatch:exact,equivalentMatch:equivalent,overallMatches:exact||equivalent,reason:!present?'missing_scope':(!valid?'malformed_scope':(!equivalent?'identity_mismatch':(!exact?'equivalent_legacy_format':'valid')))};}
 window.__r18GetCursorScopeDiagnostics=cursorScopeDiagnostics;
 function cursorScopeMatches(){
@@ -21664,20 +21678,6 @@ function markR18TableSyncLastCheck(context){
   localStorage.setItem(R18_TABLE_SYNC_LAST_CHECK_KEY,JSON.stringify(value));
   return true;
  }catch(e){return false}
-}
-function parseR18TableScopeTuple(payload){
- try{
-  var parsed=payload,depth=0;
-  // Legacy releases may have wrapped the serialized identity tuple more than once.
-  // Unwrap JSON strings only; accept the result only when it is exactly a 4-part tuple.
-  // Older clients could persist multiple nested JSON string wrappers. Bound parsing
-  // to a small fixed depth and accept only the exact four-component identity tuple.
-  while(typeof parsed==='string'&&depth<16){
-   parsed=JSON.parse(parsed);
-   depth++;
-  }
-  return Array.isArray(parsed)&&parsed.length===4?parsed:null;
- }catch(e){return null;}
 }
 function normalizeEquivalentR18TableSyncScope(){
  try{
