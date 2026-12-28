@@ -85,6 +85,7 @@ test('manager scope report bridge reads the expected tuple inside the core sync 
   const result = context.window.__r18GetManagerTableScopeDiagnostics(stored);
   assert.equal(result.reason, 'valid');
   assert.equal(result.expectedShapeValid, true);
+  assert.equal(result.exactScopeMatches, true);
   assert.equal(result.tenantMatches, true);
   assert.equal(result.accountMatches, true);
   assert.equal(result.roleMatches, true);
@@ -94,5 +95,6 @@ test('manager scope report bridge reads the expected tuple inside the core sync 
   const mismatchResult = context.window.__r18GetManagerTableScopeDiagnostics('tenant-1|' + JSON.stringify(mismatch));
   assert.equal(mismatchResult.reason, 'account_mismatch');
   assert.equal(mismatchResult.accountMatches, false);
+  assert.equal(mismatchResult.exactScopeMatches, false);
   assert.doesNotMatch(JSON.stringify(result), /tenant-1|account-1/);
 });
