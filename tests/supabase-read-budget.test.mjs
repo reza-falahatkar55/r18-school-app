@@ -490,7 +490,7 @@ test('global cursor scope canonicalizes equivalent JSON without adopting another
       cursorScopeValue: () => JSON.stringify(expected),
       window: {}
     };
-    vm.runInNewContext(helpers + '\\nresult = cursorScopeMatches();', context);
+    vm.runInNewContext(helpers + '\nresult = cursorScopeMatches();', context);
     return { result: context.result, stored: values.get('scope') };
   }
   const equivalent = run('[ "school-a", 42, "admin", "c1,c2" ]', ['school-a', '42', 'admin', 'c1,c2']);
