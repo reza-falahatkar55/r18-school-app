@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261228-table-scope-json-depth-6-parse -->
-<!-- release-version: 2026.12.28.104.51 -->
+<!-- release-build: 20261228-verified-secondary-table-baseline -->
+<!-- release-version: 2026.12.28.104.52 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -21741,7 +21741,12 @@ async function ensureR18TableWatermarks(context){
  context=context||captureR18SyncContext();if(context&&!isCurrentR18SyncContext(context))return null;
  var existing=readR18TableSyncState();
  var roleTables=r18TablesForCurrentRole();
- if(existing&&roleTables.every(function(table){return Number.isFinite(Number(existing.cursors[table]));})&&Number.isFinite(Number(existing.globalWatermark)))return existing;
+ if(existing&&roleTables.every(function(table){return Number.isFinite(Number(existing.cursors[table]));})&&Number.isFinite(Number(existing.globalWatermark))){
+  if(Number(existing.version)>=3&&existing.verified&&typeof existing.verified==='object')return existing;
+  var upgraded={version:3,globalWatermark:Math.max(0,Number(existing.globalWatermark)||0),cursors:Object.assign({},existing.cursors),hydrated:Array.isArray(existing.hydrated)?existing.hydrated.slice():[],verified:Object.assign({},existing.verified||{}),updatedAt:Date.now()};
+  if(!saveR18TableSyncState(upgraded,context))throw new Error('ارتقای وضعیت تأیید جدول‌ها در حافظه محلی ناموفق بود');
+  return upgraded;
+ }
  var cursors=Object.assign({},existing&&existing.cursors||{}),hydrated=(existing&&Array.isArray(existing.hydrated)?existing.hydrated:[]).filter(function(table){return roleTables.indexOf(table)>=0;});
  var response=await r18TableSyncRpc('get_sa_sync_table_watermarks',{},context);
  if(context&&!isCurrentR18SyncContext(context))return null;
@@ -21750,7 +21755,7 @@ async function ensureR18TableWatermarks(context){
  if(!Number.isFinite(globalWatermark))throw new Error('نقطه شروع عمومی همگام‌سازی دریافت نشد');
  response.data.forEach(function(row){if(row&&roleTables.indexOf(String(row.table_name))>=0){var table=String(row.table_name);if(!Number.isFinite(Number(cursors[table])))cursors[table]=Math.max(0,Number(row.high_watermark)||0);}});
  roleTables.forEach(function(table){if(!Number.isFinite(Number(cursors[table])))throw new Error('نقطه شروع جدول '+table+' دریافت نشد')});
- var state={version:2,globalWatermark:globalWatermark,cursors:cursors,hydrated:hydrated,updatedAt:Date.now()};
+ var state={version:3,globalWatermark:globalWatermark,cursors:cursors,hydrated:hydrated,verified:{},updatedAt:Date.now()};
  if(!saveR18TableSyncState(state,context))throw new Error('ذخیره نقطه شروع جدول‌ها در حافظه محلی تأیید نشد');
  return state;
 }
@@ -21890,7 +21895,7 @@ async function ensureR18TableHydrated(table,allowDuringBaseline){
  if(window.__dastyarDeltaBaselinePending&&!allowDuringBaseline)throw new Error('بارگذاری اصلی مدرسه هنوز کامل نشده است؛ دریافت جدول به نوبت بعد موکول شد');
  var state=await ensureR18TableWatermarks(context);
  if(!state||!isCurrentR18SyncContext(context))return false;
- if(state.hydrated.indexOf(table)>=0)return false;
+ if(state.hydrated.indexOf(table)>=0&&state.verified&&state.verified[table]===true&&Array.isArray(cache[key]))return false;
  var fetchedRows=[],pageSize=500;
  if(table==='sa_messages'&&user.role==='teacher'){
   if(readProgress){readProgress.started++;r18SetServerReadProgress(table,readProgress.started,readProgress.total);}
@@ -21907,16 +21912,18 @@ async function ensureR18TableHydrated(table,allowDuringBaseline){
     var studentIds=(cache.students||[]).map(function(row){return row&&row.id!=null?String(row.id):''}).filter(Boolean);
     if(!studentIds.length){
      cache[key]=[];await persistR18SnapshotBeforeCursor(cache,function(){return isCurrentR18SyncContext(context);});
-     state.hydrated.push(table);state.updatedAt=Date.now();
-     if(!saveR18TableSyncState(state,context))throw new Error('نشانگر بارگذاری جدول در حافظه محلی ذخیره نشد');
+     if(state.hydrated.indexOf(table)<0)state.hydrated.push(table);
+     state.verified=Object.assign({},state.verified||{});state.verified[table]=true;state.version=3;state.updatedAt=Date.now();
+     if(!saveR18TableSyncState(state,context))throw new Error('نشانگر بارگذاری و تأیید جدول در حافظه محلی ذخیره نشد');
      return true;
     }
     query=query.in('student_id',studentIds);
    }else{
     if(!classIds.length){
      cache[key]=[];await persistR18SnapshotBeforeCursor(cache,function(){return isCurrentR18SyncContext(context);});
-     state.hydrated.push(table);state.updatedAt=Date.now();
-     if(!saveR18TableSyncState(state,context))throw new Error('نشانگر بارگذاری جدول در حافظه محلی ذخیره نشد');
+     if(state.hydrated.indexOf(table)<0)state.hydrated.push(table);
+     state.verified=Object.assign({},state.verified||{});state.verified[table]=true;state.version=3;state.updatedAt=Date.now();
+     if(!saveR18TableSyncState(state,context))throw new Error('نشانگر بارگذاری و تأیید جدول در حافظه محلی ذخیره نشد');
      return true;
     }
     query=query.in('class_id',classIds);
@@ -21945,8 +21952,9 @@ async function ensureR18TableHydrated(table,allowDuringBaseline){
  try{if(typeof mergeLocalImportedRows==='function'){var previous={};previous[key]=previousRows;mergeLocalImportedRows(previous)}}catch(e){}
  await persistR18SnapshotBeforeCursor(cache,function(){return isCurrentR18SyncContext(context);});
  if(!isCurrentR18SyncContext(context))return false;
- state.hydrated.push(table);state.updatedAt=Date.now();
- if(!saveR18TableSyncState(state,context))throw new Error('نشانگر تکمیل baseline جدول در حافظه محلی ذخیره نشد');
+ if(state.hydrated.indexOf(table)<0)state.hydrated.push(table);
+ state.verified=Object.assign({},state.verified||{});state.verified[table]=true;state.version=3;state.updatedAt=Date.now();
+ if(!saveR18TableSyncState(state,context))throw new Error('نشانگر تکمیل و تأیید baseline جدول در حافظه محلی ذخیره نشد');
  if(table==='sa_documents'){
   try{localStorage.setItem('dastyar_delta_docs_hydrated_v1','1');localStorage.setItem('dastyar_documents_server_cache_at_v1',String(Date.now()));localStorage.setItem('dastyar_documents_server_cache_scope_v1',String(currentSchoolTenantId()||'')+'|'+String(user&&user.role||'')+'|'+String(user&&(user.username||user.full_name)||''));}catch(e){}
  }
@@ -21966,17 +21974,18 @@ async function hydrateR18InitialTables(context,allowDuringBaseline){
  try{
   for(var i=0;i<roleTables.length;i++){
    if(!isCurrentR18SyncContext(context))return false;
-   var table=roleTables[i],wasHydrated=!!(currentState&&Array.isArray(currentState.hydrated)&&currentState.hydrated.indexOf(table)>=0);
+   var table=roleTables[i],wasVerified=!!(currentState&&currentState.verified&&currentState.verified[table]===true);
    window.__r18ServerReadProgress=readProgress;
    await ensureR18TableHydrated(roleTables[i],!!allowDuringBaseline);
-   if(wasHydrated)skipped.push(table);else completed.push(table);
+   if(wasVerified)skipped.push(table);else completed.push(table);
    currentState=readR18TableSyncState();
   }
   if(!isCurrentR18SyncContext(context))return false;
   var finalState=readR18TableSyncState(),hydratedCount=finalState&&Array.isArray(finalState.hydrated)?finalState.hydrated.filter(function(table){return roleTables.indexOf(table)>=0;}).length:0;
-  if(hydratedCount!==roleTables.length)throw new Error('Secondary table baseline incomplete: '+hydratedCount+'/'+roleTables.length+' hydrated');
+  var verifiedCount=finalState&&finalState.verified&&typeof finalState.verified==='object'?roleTables.filter(function(table){return finalState.verified[table]===true;}).length:0;
+  if(hydratedCount!==roleTables.length||verifiedCount!==roleTables.length)throw new Error('Secondary table baseline/read-back verification incomplete: hydrated '+hydratedCount+'/'+roleTables.length+', verified '+verifiedCount+'/'+roleTables.length);
   window.__dastyarLocalFirstTablesReady=roleTables.slice();
-  recordR18SyncEvent('table_baseline_completed',{roleTableCount:roleTables.length,hydratedCount:hydratedCount,newlyHydrated:completed.length,alreadyHydrated:skipped.length,durationMs:Math.round(performance.now()-hydrationStartedAt)},'manager_table_baseline_completed');
+  recordR18SyncEvent('table_baseline_completed',{roleTableCount:roleTables.length,hydratedCount:hydratedCount,verifiedCount:verifiedCount,newlyHydrated:completed.length,alreadyHydrated:skipped.length,durationMs:Math.round(performance.now()-hydrationStartedAt)},'manager_table_baseline_completed');
   return true;
  }catch(error){
   recordR18SyncEvent('table_baseline_failed',{roleTableCount:roleTables.length,newlyHydrated:completed.length,alreadyHydrated:skipped.length,durationMs:Math.round(performance.now()-hydrationStartedAt),errorType:String(error&&error.name||'Error')},'manager_table_baseline_failed');
