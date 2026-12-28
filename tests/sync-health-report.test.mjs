@@ -57,6 +57,7 @@ test('manager report exposes local baseline, cursor scope, table hydration, and 
   assert.match(source, /componentLengths/);
   assert.ok(source.includes('window.__r18GetManagerTableScopeDiagnostics(storedTableScope'));
   assert.ok(source.includes('ms.tableStateScopeExactMatch=!!tableScopeInspection.exactScopeMatches'));
+  assert.ok(source.indexOf('var tableScopeInspection=') < source.indexOf('ms.tableStateScopeExactMatch=!!tableScopeInspection.exactScopeMatches'), 'table scope diagnostics must be initialized before reading exactScopeMatches');
   assert.ok(html.includes('window.__r18GetManagerTableScopeDiagnostics=r18ManagerTableScopeDiagnostics'));
   assert.match(source, /coreSnapshotComplete/);
 });
@@ -123,18 +124,18 @@ test('manager baseline evidence is bound to the current manager table scope', ()
   assert.match(source, /function latestEvent\(type,classRef,scopeFingerprint\)/);
   assert.match(source, /managerScopeFingerprintNow\?latestEvent\('manager_table_baseline_completed',null,managerScopeFingerprintNow\):null/);
   assert.match(source, /managerScopeFingerprintNow\?latestEvent\('manager_table_baseline_failed',null,managerScopeFingerprintNow\):null/);
-  assert.match(source, /var BUILD='20261228-manager-secondary-baseline-guard-v10456'/);
+  assert.match(source, /var BUILD='20261228-manager-report-scope-order-v10457'/);
 });
 
 test('report is local-only, excludes student identity/payload, and release metadata is synchronized', () => {
-  assert.match(html, /release-version: 2026.12.28.104.56/);
-  assert.match(html, /release-build: 20261228-manager-secondary-baseline-guard-v10456/);
-  assert.equal(version.version, '2026.12.28.104.56');
-  assert.equal(version.build, '20261228-manager-secondary-baseline-guard-v10456');
+  assert.match(html, /release-version: 2026.12.28.104.57/);
+  assert.match(html, /release-build: 20261228-manager-report-scope-order-v10457/);
+  assert.equal(version.version, '2026.12.28.104.57');
+  assert.equal(version.build, '20261228-manager-report-scope-order-v10457');
   const diagnosticStart = html.indexOf('<script id="r18-local-freeze-diagnostic-v1">');
   const diagnosticEnd = html.indexOf('</script>', diagnosticStart);
   const diagnostic = html.slice(diagnosticStart, diagnosticEnd);
   assert.equal((diagnostic.match(/appVersion:'([^']+)'/g) || []).length, 2);
   assert.ok(diagnostic.includes("appVersion:'" + version.version + "'"));
-  assert.ok(sw.includes("var CACHE = CACHE_PREFIX + 'v143';"));
+  assert.ok(sw.includes("var CACHE = CACHE_PREFIX + 'v144';"));
 });
