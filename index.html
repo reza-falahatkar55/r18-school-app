@@ -21970,12 +21970,13 @@ async function hydrateR18InitialTables(context,allowDuringBaseline){
  var roleTables=r18TablesForCurrentRole();
  var currentState=readR18TableSyncState();
  var pendingTables=(currentState&&Array.isArray(currentState.hydrated)?roleTables.filter(function(table){return currentState.hydrated.indexOf(table)<0;}):roleTables.slice()).filter(r18TableWillReadFromServer);
+ var tableCacheKeys={sa_scores:'scores',sa_competencies:'competencies',sa_finance:'finance',sa_student_guidance:'student_guidance',sa_documents:'documents',sa_achievements:'achievements',sa_weekly_schedules:'weekly_schedules',sa_homework_tasks:'homework_tasks',sa_homework_feedback:'homework_feedback',sa_class_homework:'class_homework',sa_class_homework_feedback:'class_homework_feedback',sa_messages:'messages',sa_teacher_parent_link_permission:'teacher_parent_link_permission'};
  var readProgress={started:0,total:pendingTables.length},completed=[],skipped=[];
  recordR18SyncEvent('table_baseline_started',{roleTableCount:roleTables.length,pendingTableCount:pendingTables.length,scopeMatches:localStorage.getItem(R18_TABLE_STATE_SCOPE_KEY)===r18TableSyncScope()},'manager_table_baseline_started');
  try{
   for(var i=0;i<roleTables.length;i++){
    if(!isCurrentR18SyncContext(context))return false;
-   var table=roleTables[i],wasVerified=!!(currentState&&currentState.verified&&currentState.verified[table]===true);
+   var table=roleTables[i],tableCacheKey=tableCacheKeys[table],wasVerified=!!(currentState&&currentState.verified&&currentState.verified[table]===true&&tableCacheKey&&Array.isArray(cache[tableCacheKey]));
    window.__r18ServerReadProgress=readProgress;
    await ensureR18TableHydrated(roleTables[i],!!allowDuringBaseline);
    if(wasVerified)skipped.push(table);else completed.push(table);
@@ -21983,7 +21984,7 @@ async function hydrateR18InitialTables(context,allowDuringBaseline){
   }
   if(!isCurrentR18SyncContext(context))return false;
   var finalState=readR18TableSyncState(),hydratedCount=finalState&&Array.isArray(finalState.hydrated)?finalState.hydrated.filter(function(table){return roleTables.indexOf(table)>=0;}).length:0;
-  var verifiedCount=finalState&&finalState.verified&&typeof finalState.verified==='object'?roleTables.filter(function(table){return finalState.verified[table]===true;}).length:0;
+  var verifiedCount=finalState&&finalState.verified&&typeof finalState.verified==='object'?roleTables.filter(function(table){var key=tableCacheKeys[table];return finalState.verified[table]===true&&!!key&&Array.isArray(cache[key]);}).length:0;
   if(hydratedCount!==roleTables.length||verifiedCount!==roleTables.length)throw new Error('Secondary table baseline/read-back verification incomplete: hydrated '+hydratedCount+'/'+roleTables.length+', verified '+verifiedCount+'/'+roleTables.length);
   window.__dastyarLocalFirstTablesReady=roleTables.slice();
   recordR18SyncEvent('table_baseline_completed',{roleTableCount:roleTables.length,hydratedCount:hydratedCount,verifiedCount:verifiedCount,newlyHydrated:completed.length,alreadyHydrated:skipped.length,durationMs:Math.round(performance.now()-hydrationStartedAt)},'manager_table_baseline_completed');
