@@ -83,6 +83,7 @@ test('manager secondary-table baseline requires per-table IndexedDB read-back ev
   const baselineEnd = html.indexOf('window.__r18HydrateInitialTables=', baselineStart);
   const baseline = html.slice(baselineStart, baselineEnd);
   assert.match(baseline, /verifiedCount!==roleTables\.length/);
+  assert.match(baseline, /finalState\.verified\[table\]===true&&!!key&&Array\.isArray\(cache\[key\]\)/);
   assert.match(baseline, /verifiedCount:verifiedCount/);
   const reportStart = html.indexOf('<script id="r18-local-freeze-diagnostic-v1">');
   const reportEnd = html.indexOf('</script>', reportStart);
