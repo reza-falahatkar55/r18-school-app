@@ -14,6 +14,7 @@ function run(stored, expected) {
   const canonical = 'school-a|' + JSON.stringify(expected);
   const context = {
     R18_TABLE_STATE_SCOPE_KEY: 'table-scope',
+    window: {},
     localStorage: {
       getItem: key => values.has(key) ? values.get(key) : null,
       setItem: (key, value) => values.set(key, String(value))
