@@ -20,7 +20,7 @@ function run(stored, expected) {
     },
     r18TableSyncScope: () => canonical
   };
-  vm.runInNewContext(helpers + '\\nresult = normalizeEquivalentR18TableSyncScope();', context);
+  vm.runInNewContext(helpers + '\nresult = normalizeEquivalentR18TableSyncScope();', context);
   return { result: context.result, stored: values.get('table-scope'), canonical };
 }
 
