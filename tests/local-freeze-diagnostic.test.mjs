@@ -49,11 +49,11 @@ test('attendance pagination does not request an exact total count', () => {
 });
 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
-  assert.equal(metadata.version, '2026.12.28.104.59');
-  assert.equal(metadata.build, '20261228-manager-baseline-report-semantics-v10459');
-  assert.ok(html.includes('release-version: 2026.12.28.104.59'));
-  assert.ok(html.includes('release-build: 20261228-manager-baseline-report-semantics-v10459'));
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v146';/);
+  assert.equal(metadata.version, '2026.12.28.104.60');
+  assert.equal(metadata.build, '20261228-table-delta-skip-report-v10460');
+  assert.ok(html.includes('release-version: 2026.12.28.104.60'));
+  assert.ok(html.includes('release-build: 20261228-table-delta-skip-report-v10460'));
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v147';/);
 });
 
 test('dashboard bulk expansion is frame-batched and diagnostic download clicks do not bubble', () => {
