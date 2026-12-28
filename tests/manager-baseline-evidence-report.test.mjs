@@ -16,7 +16,8 @@ test('104.58 release metadata and worker cache are synchronized', () => {
 
 test('manager baseline records a scoped result for every secondary table', () => {
   assert.ok(html.includes("recordR18SyncEvent('table_baseline_table_checked'"));
-  assert.ok(html.includes("verificationSource:wasVerified?'persisted_verified_marker':'server_fetch_then_indexeddb_readback'"));
+  assert.ok(html.includes("verificationSource:didHydrate?'server_fetch_then_indexeddb_readback':'persisted_verified_marker_and_indexeddb_table_present'"));
+  assert.ok(html.includes('indexedDbTablePresent:true'));
   assert.ok(html.includes('newlyHydratedTables:completed.slice()'));
   assert.ok(html.includes('reusedVerifiedTables:skipped.slice()'));
   assert.ok(html.includes('tableBaselineTableEvidenceCount'));
