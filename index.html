@@ -14510,8 +14510,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.28.104.53';
-    const CURRENT_BUILD = '20261228-manager-diagnostic-scope-bound-v10453';
+    const CURRENT_VERSION = '2026.12.28.104.54';
+    const CURRENT_BUILD = '20261228-table-scope-forensics-v10454';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -23876,7 +23876,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   var saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
   if(saved&&saved.build===BUILD&&Array.isArray(saved.events))events=saved.events.slice(-MAX_EVENTS);
  }catch(e){}
- record('diagnostic_started',{build:BUILD,version:'2026.12.28.104.53'},true);
+ record('diagnostic_started',{build:BUILD,version:'2026.12.28.104.54'},true);
  window.addEventListener('error',function(event){
   var err=event&&event.error;
   record('javascript_error',{message:clean(event&&event.message||err&&err.message),file:clean(event&&event.filename,240),line:Number(event&&event.lineno||0),column:Number(event&&event.colno||0),stack:clean(err&&err.stack,1600)},true);
