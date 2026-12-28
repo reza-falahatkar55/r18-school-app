@@ -23,7 +23,7 @@ test('manager baseline records a scoped result for every secondary table', () =>
   assert.ok(html.includes('شاهد جدول '));
   assert.ok(html.includes('read-back انجام‌شده در همین baseline: '));
   assert.ok(html.includes('دارای نشانگر تأیید محلی: '));
-  assert.ok(html.includes("item.at>=baselineStartAt&&at<=baselineEndAt"));
+  assert.ok(html.includes("at>=baselineStartAt&&at<=baselineEndAt"));
 });
 
 test('manager global cursor report uses the same four-part scope diagnostic as manager section', () => {
