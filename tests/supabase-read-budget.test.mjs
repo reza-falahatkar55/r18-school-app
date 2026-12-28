@@ -247,7 +247,7 @@ test('already hydrated table navigation does not issue repeated table RPCs', () 
   const start = html.indexOf('async function ensureR18TableHydrated(table,allowDuringBaseline)');
   const end = html.indexOf('var r18LegacySyncDelta=syncDelta;', start);
   const section = html.slice(start, end);
-  assert.match(section, /if\(state\.hydrated\.indexOf\(table\)>=0\)return false;/);
+  assert.match(section, /if\(state\.hydrated\.indexOf\(table\)>=0&&state\.verified&&state\.verified\[table\]===true&&Array\.isArray\(cache\[key\]\)\)return false;/);
   assert.match(html, /function r18WrapLazyLoader\(name,tables,after\)/);
   assert.match(html, /var didHydrate=false/);
   assert.match(html, /if\(didHydrate\)await syncR18TableScopedDelta\(true\)/);
@@ -477,7 +477,10 @@ test('global cursor scope canonicalizes equivalent JSON without adopting another
   const start = html.indexOf('function cursorScopeDiagnostics()');
   const end = html.indexOf('function cursorValue()', start);
   assert.ok(start >= 0 && end > start, 'cursor scope helpers must exist');
-  const helpers = html.slice(start, end);
+  const parserStart = html.indexOf('function parseR18TableScopeTuple(payload)');
+  const parserEnd = html.indexOf('function normalizeEquivalentR18TableSyncScope()', parserStart);
+  const parser = html.slice(parserStart, parserEnd);
+  const helpers = parser + '\n' + html.slice(start, end);
   assert.match(helpers, /function cursorScopeMatches\(\)[\s\S]*return normalizeEquivalentR18CursorScope\(\)/);
   function run(stored, expected) {
     const values = new Map([['scope', stored]]);

@@ -49,11 +49,11 @@ test('attendance pagination does not request an exact total count', () => {
 });
 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
-  assert.equal(metadata.version, '2026.12.28.104.51');
-  assert.equal(metadata.build, '20261228-table-scope-json-depth-6-parse');
-  assert.ok(html.includes('release-version: 2026.12.28.104.51'));
-  assert.ok(html.includes('release-build: 20261228-table-scope-json-depth-6-parse'));
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v138';/);
+  assert.equal(metadata.version, '2026.12.28.104.52');
+  assert.equal(metadata.build, '20261228-verified-baseline-scope-depth-16');
+  assert.ok(html.includes('release-version: 2026.12.28.104.52'));
+  assert.ok(html.includes('release-build: 20261228-verified-baseline-scope-depth-16'));
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v139';/);
 });
 
 test('dashboard bulk expansion is frame-batched and diagnostic download clicks do not bubble', () => {
@@ -270,9 +270,10 @@ test('table-scoped Delta and lazy hydration persist rows before saving their cur
   const save = delta.indexOf('if(!saveR18TableSyncState(state,context))', persist);
   assert.ok(apply >= 0 && persist > apply && save > persist);
   const hydrate = source.slice(deltaEnd);
-  const mark = hydrate.indexOf('state.hydrated.push(table)');
+  const mark = hydrate.indexOf("state.verified[table]=true");
   const hydratePersist = hydrate.indexOf('await persistR18SnapshotBeforeCursor(cache,function(){return isCurrentR18SyncContext(context);})');
-  assert.ok(hydratePersist >= 0 && mark > hydratePersist);
+  assert.ok(hydratePersist >= 0 && mark > hydratePersist, 'a table may be marked verified only after IndexedDB read-back');
+  assert.match(hydrate, /state\.hydrated\.indexOf\(table\)>=0&&state\.verified&&state\.verified\[table\]===true/);
   assert.ok(hydrate.includes('if(!saveR18TableSyncState(state,context))throw'));
 });
 
