@@ -159,3 +159,16 @@ test('reused manager table markers require the exact durable IndexedDB table pay
   assert.ok(body.indexOf('if(persistedTableSnapshot&&Array.isArray(persistedTableSnapshot[key]))') < body.indexOf('// Missing table payload means the old marker is stale'));
   assert.match(body, /داده پایدار جدول .* در IndexedDB موجود نیست/);
 });
+
+test('manager baseline reads IndexedDB snapshot once and keeps initially missing tables pending', () => {
+  const start = html.indexOf('async function hydrateR18InitialTables(context,allowDuringBaseline)');
+  const end = html.indexOf('window.__r18HydrateInitialTables=hydrateR18InitialTables;', start);
+  assert.ok(start >= 0 && end > start);
+  const body = html.slice(start, end);
+  assert.match(body, /var snapshotContext=\{loaded:false,snapshot:null,missingTables:\{\}\}/);
+  assert.match(body, /window\.DastyarOffline\.loadSnapshot\(\)/);
+  assert.match(body, /snapshotContext\.missingTables\[table\]=true/);
+  assert.match(body, /ensureR18TableHydrated\(roleTables\[i\],!!allowDuringBaseline,snapshotContext\)/);
+  assert.match(body, /delete snapshotContext\.missingTables\[roleTables\[i\]\]/);
+  assert.match(body, /snapshotContext\.snapshot=JSON\.parse\(JSON\.stringify\(cache\)\)/);
+});
