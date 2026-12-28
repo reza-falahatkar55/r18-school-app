@@ -9,21 +9,21 @@ const version = JSON.parse(fs.readFileSync('version.json', 'utf8'));
 test('104.58 release metadata and worker cache are synchronized', () => {
   assert.equal(version.version, '2026.12.28.104.58');
   assert.equal(version.build, '20261228-manager-baseline-evidence-cursor-report-v10458');
-  assert.match(html, /release-version: 2026\\.12\\.28\\.104\\.58/);
-  assert.match(html, /release-build: 20261228-manager-baseline-evidence-cursor-report-v10458/);
-  assert.match(sw, /var CACHE = CACHE_PREFIX \\+ 'v145';/);
+  assert.ok(html.includes('release-version: 2026.12.28.104.58'));
+  assert.ok(html.includes('release-build: 20261228-manager-baseline-evidence-cursor-report-v10458'));
+  assert.ok(sw.includes("var CACHE = CACHE_PREFIX + 'v145';"));
 });
 
 test('manager baseline records a scoped result for every secondary table', () => {
-  assert.match(html, /table_baseline_table_checked/);
-  assert.match(html, /verificationSource:wasVerified\?'persisted_verified_marker':'server_fetch_then_indexeddb_readback'/);
-  assert.match(html, /newlyHydratedTables:completed\\.slice\\(\\)/);
-  assert.match(html, /reusedVerifiedTables:skipped\\.slice\\(\\)/);
-  assert.match(html, /tableBaselineTableEvidenceCount/);
-  assert.match(html, /شاهد جدول /);
+  assert.ok(html.includes("recordR18SyncEvent('table_baseline_table_checked'"));
+  assert.ok(html.includes("verificationSource:wasVerified?'persisted_verified_marker':'server_fetch_then_indexeddb_readback'"));
+  assert.ok(html.includes('newlyHydratedTables:completed.slice()'));
+  assert.ok(html.includes('reusedVerifiedTables:skipped.slice()'));
+  assert.ok(html.includes('tableBaselineTableEvidenceCount'));
+  assert.ok(html.includes('شاهد جدول '));
 });
 
 test('manager global cursor report uses the same four-part scope diagnostic as manager section', () => {
-  assert.match(html, /var globalCursorDiagnostics=typeof window\\.__r18GetCursorScopeDiagnostics==='function'\\?window\\.__r18GetCursorScopeDiagnostics\\(\\):null/);
-  assert.match(html, /report\\.sync\\.globalCursorScopeMatches=\\(reportRole==='admin'\\|\\|reportRole==='manager'\\)&&globalCursorDiagnostics\\?\\!\\!globalCursorDiagnostics\\.overallMatches/);
+  assert.ok(html.includes("var globalCursorDiagnostics=typeof window.__r18GetCursorScopeDiagnostics==='function'?window.__r18GetCursorScopeDiagnostics():null;"));
+  assert.ok(html.includes("report.sync.globalCursorScopeMatches=(reportRole==='admin'||reportRole==='manager')&&globalCursorDiagnostics?!!globalCursorDiagnostics.overallMatches"));
 });
