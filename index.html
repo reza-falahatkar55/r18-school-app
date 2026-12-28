@@ -21936,7 +21936,7 @@ async function hydrateR18InitialTables(context,allowDuringBaseline){
    if(!isCurrentR18SyncContext(context))return false;
    var table=roleTables[i],wasHydrated=!!(currentState&&Array.isArray(currentState.hydrated)&&currentState.hydrated.indexOf(table)>=0);
    window.__r18ServerReadProgress=readProgress;
-   await ensureR18TableHydrated(table,!!allowDuringBaseline);
+   await ensureR18TableHydrated(roleTables[i],!!allowDuringBaseline);
    if(wasHydrated)skipped.push(table);else completed.push(table);
    currentState=readR18TableSyncState();
   }
