@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261228-table-delta-skip-report-v10460 -->
-<!-- release-version: 2026.12.28.104.60 -->
+<!-- release-build: 20261228-verified-idb-table-baseline-v10461 -->
+<!-- release-version: 2026.12.28.104.61 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.28.104.60</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.28.104.61</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -14510,8 +14510,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.28.104.60';
-    const CURRENT_BUILD = '20261228-table-delta-skip-report-v10460';
+    const CURRENT_VERSION = '2026.12.28.104.61';
+    const CURRENT_BUILD = '20261228-verified-idb-table-baseline-v10461';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -21923,7 +21923,21 @@ async function ensureR18TableHydrated(table,allowDuringBaseline){
  if(window.__dastyarDeltaBaselinePending&&!allowDuringBaseline)throw new Error('بارگذاری اصلی مدرسه هنوز کامل نشده است؛ دریافت جدول به نوبت بعد موکول شد');
  var state=await ensureR18TableWatermarks(context);
  if(!state||!isCurrentR18SyncContext(context))return false;
- if(state.hydrated.indexOf(table)>=0&&state.verified&&state.verified[table]===true&&Array.isArray(cache[key]))return false;
+ if(state.hydrated.indexOf(table)>=0&&state.verified&&state.verified[table]===true&&Array.isArray(cache[key])){
+  // A legacy marker is not proof that this table still exists in the durable IndexedDB snapshot.
+  // Verify the exact table payload locally before reusing it; this adds no Supabase request.
+  var persistedTableSnapshot=null;
+  try{
+   if(window.DastyarOffline&&typeof window.DastyarOffline.loadSnapshot==='function')persistedTableSnapshot=await window.DastyarOffline.loadSnapshot();
+  }catch(snapshotReadError){throw new Error('خواندن محلی جدول '+table+' برای تأیید baseline ناموفق بود؛ داده‌ها حفظ شدند و baseline بدون مدرک ادامه نمی‌یابد');}
+  if(!isCurrentR18SyncContext(context))return false;
+  if(persistedTableSnapshot&&Array.isArray(persistedTableSnapshot[key])){
+   if(JSON.stringify(persistedTableSnapshot[key])!==JSON.stringify(cache[key]))throw new Error('محتوای محلی جدول '+table+' با نسخه پایدار IndexedDB یکسان نیست؛ برای جلوگیری از بازنویسی داده محلی، baseline متوقف شد');
+   return false;
+  }
+  // Missing table payload means the old marker is stale. Online path below hydrates only this table.
+  if(!navigator.onLine||window.isOffline)throw new Error('داده پایدار جدول '+table+' در IndexedDB موجود نیست و اتصال برای بازیابی baseline در دسترس نیست؛ داده‌های موجود پاک نشدند');
+ }
  var fetchedRows=[],pageSize=500;
  if(table==='sa_messages'&&user.role==='teacher'){
   if(readProgress){readProgress.started++;r18SetServerReadProgress(table,readProgress.started,readProgress.total);}
@@ -23804,7 +23818,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  'use strict';
  if(window.__r18LocalFreezeDiagnosticInstalled)return;
  window.__r18LocalFreezeDiagnosticInstalled=true;
- var BUILD='20261228-table-delta-skip-report-v10460';
+ var BUILD='20261228-verified-idb-table-baseline-v10461';
  var MAX_EVENTS=250;
  var schoolKey='unknown-school';
  try{
@@ -23905,7 +23919,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   var saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
   if(saved&&saved.build===BUILD&&Array.isArray(saved.events))events=saved.events.slice(-MAX_EVENTS);
  }catch(e){}
- record('diagnostic_started',{build:BUILD,version:'2026.12.28.104.60'},true);
+ record('diagnostic_started',{build:BUILD,version:'2026.12.28.104.61'},true);
  window.addEventListener('error',function(event){
   var err=event&&event.error;
   record('javascript_error',{message:clean(event&&event.message||err&&err.message),file:clean(event&&event.filename,240),line:Number(event&&event.lineno||0),column:Number(event&&event.colno||0),stack:clean(err&&err.stack,1600)},true);
@@ -24284,7 +24298,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   if(button){button.disabled=true;button.textContent='در حال تهیه گزارش…';}
   try{
    var technicalSnapshot=await collectTechnicalSnapshot();
-   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.60',schoolKey:schoolKey,activeRole:technicalSnapshot.activeRole,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
+   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.61',schoolKey:schoolKey,activeRole:technicalSnapshot.activeRole,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
    var text=readableHealthReport(report);
    if(output){output.value=text;output.style.display='block';output.scrollTop=0;}
    if(copy)copy.disabled=false;
@@ -24317,7 +24331,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   record('manual_report_export',{eventCount:events.length},true);
   try{
    var technicalSnapshot=await collectTechnicalSnapshot();
-   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.60',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
+   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.61',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
    var blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'});
    var url=URL.createObjectURL(blob),a=document.createElement('a');
    a.href=url;a.download='r18-diagnostic-'+schoolKey+'-'+Date.now()+'.json';
