@@ -23,6 +23,8 @@ test('manager baseline records a scoped result for every secondary table', () =>
   assert.ok(html.includes('شاهد جدول '));
   assert.ok(html.includes('read-back انجام‌شده در همین baseline: '));
   assert.ok(html.includes('دارای نشانگر تأیید محلی: '));
+  assert.ok(html.includes('read-back انجام‌شده در همین baseline: '));
+  assert.ok(html.includes("return Number.isFinite(baselineStartAt)&&Number.isFinite(baselineEndAt)"));
   assert.ok(html.includes("at>=baselineStartAt&&at<=baselineEndAt"));
 });
 
