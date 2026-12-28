@@ -41,15 +41,18 @@ test('table cursor scope never adopts a different account, role, or class scope'
   assert.equal(result.stored, legacy);
 });
 
-test('table scope parser accepts up to five JSON string wrappers but still requires a four-part tuple', () => {
+test('table scope parser accepts up to fifteen JSON string wrappers but still requires a four-part tuple', () => {
   const expected = ['school-a', 'account-7', 'admin', 'c1,c2'];
-  for (let depth = 1; depth <= 5; depth++) {
+  for (let depth = 1; depth <= 15; depth++) {
     let encoded = JSON.stringify(expected);
     for (let i = 0; i < depth; i++) encoded = JSON.stringify(encoded);
     const result = run('school-a|' + encoded, expected);
     assert.equal(result.result, true, 'depth ' + depth + ' should normalize');
     assert.equal(result.stored, result.canonical);
   }
+  let tooDeep = JSON.stringify(expected);
+  for (let i = 0; i < 16; i++) tooDeep = JSON.stringify(tooDeep);
+  assert.equal(run('school-a|' + tooDeep, expected).result, false, 'depth beyond the fixed safety bound must fail closed');
   const malformed = run('school-a|' + JSON.stringify(JSON.stringify({tenant:'school-a'})), expected);
   assert.equal(malformed.result, false);
 });
