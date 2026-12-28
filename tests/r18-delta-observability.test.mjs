@@ -65,3 +65,32 @@ test('manager readable report displays Delta outcomes, event counts, durations, 
   }
   assert.doesNotMatch(source, /\bfetch\s*\(|sendBeacon|XMLHttpRequest/);
 });
+
+test('equivalent legacy cursor identity values are normalized only when all scope components match', () => {
+  const helper = between('function cursorScopeMatches(){', 'function cursorValue(){');
+  assert.match(helper, /function normalizeEquivalentR18CursorScope\(\)/);
+  assert.match(helper, /stored\.every\(function\(value,index\)/);
+  assert.match(helper, /localStorage\.setItem\(CURSOR_SCOPE_KEY,canonical\)/);
+  assert.match(helper, /if\(!cursorScopeMatches\(\)\)normalizeEquivalentR18CursorScope\(\)/);
+});
+
+test('manager secondary-table Delta cannot report success while no table is hydrated', () => {
+  const source = between('async function syncR18TableScopedDelta(force){', '\nvar R18_SERVER_READ_LABELS=');
+  assert.match(source, /if\(!active\.length&&user&&\(user\.role==='admin'\|\|user\.role==='manager'\)\)/);
+  assert.match(source, /await hydrateR18InitialTables\(context\)/);
+  assert.match(source, /reason:'no_hydrated_tables'/);
+  assert.match(source, /ok:false,skipped:true/);
+  assert.match(source, /No secondary tables were hydrated/);
+});
+
+test('secondary-table baseline is read-back verified and its completion or failure is reportable', () => {
+  const source = between('async function hydrateR18InitialTables(context,allowDuringBaseline){', '\nwindow.__r18HydrateInitialTables=');
+  for (const token of ['table_baseline_started', 'table_baseline_completed', 'table_baseline_failed',
+    'persistR18SnapshotBeforeCursor', 'hydratedCount!==roleTables.length']) {
+    assert.ok(source.includes(token), 'missing hydration guarantee: ' + token);
+  }
+  const report = between('var tableBaselineEvent=latestEvent(', 'ms.baselineEvidence=');
+  assert.match(report, /tableBaselineFailure/);
+  assert.match(report, /tableBaselineEvidence/);
+  assert.match(html, /وضعیت baseline جدول‌های ثانویه/);
+});
