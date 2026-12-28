@@ -60,10 +60,41 @@ test('table scope parser accepts up to fifteen JSON string wrappers but still re
 
 test('read-only report independently exposes safe table-scope forensic metadata', () => {
   assert.match(app, /function inspectManagerTableScope\(raw,expectedTenant,expectedTuple\)/);
-  assert.match(app, /tableScopeInspection=inspectManagerTableScope\(storedTableScope,expectedTenant,expectedTableCursorScope\)/);
+  assert.ok(app.includes('window.__r18GetManagerTableScopeDiagnostics(storedTableScope'));
   assert.match(app, /json_wrapper_depth_exceeded/);
   assert.match(app, /separatorCount:raw\.split\('\|'\)\.length-1/);
   assert.match(app, /componentLengths/);
   assert.match(app, /جزئیات فنی قالب محدوده/);
   assert.doesNotMatch(app, /storedTableCursorScope=typeof parseR18TableScopeTuple/);
+});
+
+
+test('manager scope report bridge reads the expected tuple inside the core sync scope without exposing identifiers', () => {
+  const start = app.indexOf('function parseR18TableScopeTuple(payload)');
+  const end = app.indexOf('function normalizeEquivalentR18TableSyncScope()', start);
+  const source = app.slice(start, end);
+  assert.ok(source.includes('window.__r18GetManagerTableScopeDiagnostics=r18ManagerTableScopeDiagnostics'));
+  const expected = ['tenant-1', 'account-1', 'admin', ''];
+  const context = {
+    window: {},
+    currentSchoolTenantId: () => 'tenant-1',
+    cursorScopeValue: () => JSON.stringify(expected)
+  };
+  vm.runInNewContext(source, context);
+  const stored = 'tenant-1|' + JSON.stringify(expected);
+  const result = context.window.__r18GetManagerTableScopeDiagnostics(stored);
+  assert.equal(result.reason, 'valid');
+  assert.equal(result.expectedShapeValid, true);
+  assert.equal(result.exactScopeMatches, true);
+  assert.equal(result.tenantMatches, true);
+  assert.equal(result.accountMatches, true);
+  assert.equal(result.roleMatches, true);
+  assert.equal(result.classScopeMatches, true);
+  assert.equal(result.componentLengths[3], 0);
+  const mismatch = ['tenant-1', 'different-account', 'admin', ''];
+  const mismatchResult = context.window.__r18GetManagerTableScopeDiagnostics('tenant-1|' + JSON.stringify(mismatch));
+  assert.equal(mismatchResult.reason, 'account_mismatch');
+  assert.equal(mismatchResult.accountMatches, false);
+  assert.equal(mismatchResult.exactScopeMatches, false);
+  assert.doesNotMatch(JSON.stringify(result), /tenant-1|account-1/);
 });
