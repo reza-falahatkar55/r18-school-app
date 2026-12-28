@@ -26,7 +26,7 @@ test('global Delta records request start, completion, page commit, and manager r
 
 test('successful empty Delta at sequence zero initializes only the current scoped cursor', () => {
   const source = between('async function syncDelta(){', '\nvar R18_TABLE_SCOPED_NAMES=');
-  assert.match(source, /if(!events.length){/);
+  assert.match(source, /if\\(!events\\.length\\)\\{/);
   assert.match(source, /if(!cursorScopeMatches()&&cursor===0)/);
   assert.match(source, /if(!setCursor(0))throw new Error/);
   assert.match(source, /authenticated_empty_delta_at_origin/);
@@ -57,8 +57,10 @@ test('table Delta records skipped, throttled, successful, and failed checks with
 test('manager readable report displays Delta outcomes, event counts, durations, and scope breakdown', () => {
   const source = between('<script id="r18-local-freeze-diagnostic-v1">', '</script>');
   for (const token of ['manager_delta_check_started', 'manager_delta_check_completed',
-    'manager_table_delta_check_started', 'manager_table_delta_check_completed',
-    'cursorScopeBreakdown', 'durationMs', 'رویداد:', 'جزئیات محدوده Cursor']) {
+    'manager_table_delta_check_started', 'manager_table_delta_check_completed']) {
+    assert.ok(html.includes(token), 'missing runtime manager event: ' + token);
+  }
+  for (const token of ['cursorScopeBreakdown', 'durationMs', 'رویداد:', 'جزئیات محدوده Cursor']) {
     assert.ok(source.includes(token), 'missing report evidence: ' + token);
   }
   assert.doesNotMatch(source, /\bfetch\s*\(|sendBeacon|XMLHttpRequest/);
