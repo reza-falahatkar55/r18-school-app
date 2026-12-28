@@ -4298,7 +4298,7 @@ async function reloadAll(){
     const [classResult,studentResult]=await Promise.all([
       teacherClassIds.length?r18TrackServerRead('sa_classes',sb.from('sa_classes').select('*').in('id',teacherClassIds).order('grade'),baselineReadProgress):Promise.resolve({data:null,error:{message:'Teacher class scope is unavailable.'}}),
       teacherClassIds.length?r18TrackServerRead('sa_students',sb.from('sa_students').select('*').in('class_id',teacherClassIds),baselineReadProgress):Promise.resolve({data:null,error:{message:'Teacher class scope is unavailable.'}})
-    ]).finally(r18HideServerReadProgress);
+    ]).catch(function(error){r18HideServerReadProgress();throw error;});
     if(!fullReloadContextIsCurrent())return false;
     c=classResult;s=studentResult;
     var studentIds=Array.isArray(s&&s.data)?s.data.map(function(row){return row&&row.id!=null?String(row.id):'';}).filter(Boolean):[];
@@ -21732,7 +21732,9 @@ var R18_SERVER_READ_LABELS={
  sa_student_guidance:'هدایت تحصیلی',sa_documents:'اسناد و فایل‌ها',sa_achievements:'دستاوردها',
  sa_weekly_schedules:'برنامه هفتگی',sa_homework_tasks:'تکالیف',sa_homework_feedback:'بازخورد تکالیف',
  sa_class_homework:'تکالیف کلاس',sa_class_homework_feedback:'بازخورد تکالیف کلاس',
- sa_messages:'پیام‌ها',sa_teacher_parent_link_permission:'دسترسی ارتباط با والدین'
+ sa_messages:'پیام‌ها',sa_teacher_parent_link_permission:'دسترسی ارتباط با والدین',
+ sa_users:'کاربران',sa_classes:'کلاس‌ها',sa_students:'دانش‌آموزان',
+ sa_attendance:'حضور و غیاب',sa_activities:'فعالیت‌ها',sa_evaluations:'ارزشیابی',sa_discipline:'انضباط'
 };
 function r18SetServerReadProgress(table,index,total){
  try{
