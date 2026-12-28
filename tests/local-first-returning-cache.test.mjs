@@ -42,7 +42,7 @@ test('first baseline hydrates every scoped table once and persists it before it 
   const helper = html.slice(helperStart, helperEnd);
   assert.match(helper, /var roleTables=r18TablesForCurrentRole\(\)/);
   assert.match(helper, /for\(var i=0;i<roleTables\.length;i\+\+\)/);
-  assert.match(helper, /await ensureR18TableHydrated\(roleTables\[i\],!!allowDuringBaseline\)/);
+  assert.match(helper, /await ensureR18TableHydrated\(roleTables\[i\],!!allowDuringBaseline,snapshotContext\)/);
   assert.match(helper, /isCurrentR18SyncContext\(context\)/);
   assert.match(html, /try\{await hydrateR18InitialTables\(captureR18SyncContext\(\),true\);\}[\s\S]{0,300}window\.__dastyarDeltaBaselinePending=false;/);
   const hydrateStart = html.indexOf('async function ensureR18TableHydrated(table,allowDuringBaseline,snapshotContext){');
