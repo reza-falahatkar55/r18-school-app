@@ -60,7 +60,7 @@ test('table scope parser accepts up to fifteen JSON string wrappers but still re
 
 test('read-only report independently exposes safe table-scope forensic metadata', () => {
   assert.match(app, /function inspectManagerTableScope\(raw,expectedTenant,expectedTuple\)/);
-  assert.match(app, /window\\.__r18GetManagerTableScopeDiagnostics\\(storedTableScope\\)/);
+  assert.ok(app.includes('window.__r18GetManagerTableScopeDiagnostics(storedTableScope'));
   assert.match(app, /json_wrapper_depth_exceeded/);
   assert.match(app, /separatorCount:raw\.split\('\|'\)\.length-1/);
   assert.match(app, /componentLengths/);
