@@ -7,11 +7,11 @@ const sw = fs.readFileSync('sw.js', 'utf8');
 const version = JSON.parse(fs.readFileSync('version.json', 'utf8'));
 
 test('104.58 release metadata and worker cache are synchronized', () => {
-  assert.equal(version.version, '2026.12.28.104.59');
-  assert.equal(version.build, '20261228-manager-baseline-report-semantics-v10459');
-  assert.ok(html.includes('release-version: 2026.12.28.104.59'));
-  assert.ok(html.includes('release-build: 20261228-manager-baseline-report-semantics-v10459'));
-  assert.ok(sw.includes("var CACHE = CACHE_PREFIX + 'v146';"));
+  assert.equal(version.version, '2026.12.28.104.60');
+  assert.equal(version.build, '20261228-table-delta-skip-report-v10460');
+  assert.ok(html.includes('release-version: 2026.12.28.104.60'));
+  assert.ok(html.includes('release-build: 20261228-table-delta-skip-report-v10460'));
+  assert.ok(sw.includes("var CACHE = CACHE_PREFIX + 'v147';"));
 });
 
 test('manager baseline records a scoped result for every secondary table', () => {
@@ -25,6 +25,9 @@ test('manager baseline records a scoped result for every secondary table', () =>
   assert.ok(html.includes('دارای نشانگر تأیید محلی: '));
   assert.ok(html.includes('read-back انجام‌شده در همین baseline: '));
   assert.ok(html.includes("return Number.isFinite(baselineStartAt)&&Number.isFinite(baselineEndAt)"));
+  assert.ok(html.includes("activeTableCount:active.length,durationMs:Math.round(performance.now()-tableSyncStartedAt)"));
+  assert.ok(html.includes("اجرا نشد؛ علت skip: "));
+  assert.ok(html.includes("آیا اجرای Delta به‌صورت skip ثبت شد؟"));
   assert.ok(html.includes("at>=baselineStartAt&&at<=baselineEndAt"));
 });
 
