@@ -126,18 +126,22 @@ test('manager baseline evidence is bound to the current manager table scope', ()
   assert.match(source, /managerScopeFingerprintNow\?latestEvent\('manager_table_baseline_failed',null,managerScopeFingerprintNow\):null/);
   assert.match(source, /manager_table_baseline_table_checked/);
   assert.match(source, /tableBaselineTableEvidenceCount/);
-  assert.match(source, /var BUILD='20261228-manager-baseline-evidence-cursor-report-v10458'/);
+  assert.match(source, /tableBaselineReadBackCount/);
+  assert.match(source, /manager_table_baseline_started/);
+  assert.match(source, /baselineStartAt/);
+  assert.match(source, /read-back انجام‌شده در همین baseline/);
+  assert.match(source, /var BUILD='20261228-manager-baseline-report-semantics-v10459'/);
 });
 
 test('report is local-only, excludes student identity/payload, and release metadata is synchronized', () => {
-  assert.match(html, /release-version: 2026.12.28.104.58/);
-  assert.match(html, /release-build: 20261228-manager-baseline-evidence-cursor-report-v10458/);
-  assert.equal(version.version, '2026.12.28.104.58');
-  assert.equal(version.build, '20261228-manager-baseline-evidence-cursor-report-v10458');
+  assert.match(html, /release-version: 2026.12.28.104.59/);
+  assert.match(html, /release-build: 20261228-manager-baseline-report-semantics-v10459/);
+  assert.equal(version.version, '2026.12.28.104.59');
+  assert.equal(version.build, '20261228-manager-baseline-report-semantics-v10459');
   const diagnosticStart = html.indexOf('<script id="r18-local-freeze-diagnostic-v1">');
   const diagnosticEnd = html.indexOf('</script>', diagnosticStart);
   const diagnostic = html.slice(diagnosticStart, diagnosticEnd);
   assert.equal((diagnostic.match(/appVersion:'([^']+)'/g) || []).length, 2);
   assert.ok(diagnostic.includes("appVersion:'" + version.version + "'"));
-  assert.ok(sw.includes("var CACHE = CACHE_PREFIX + 'v145';"));
+  assert.ok(sw.includes("var CACHE = CACHE_PREFIX + 'v146';"));
 });
