@@ -22037,7 +22037,7 @@ async function hydrateR18InitialTables(context,allowDuringBaseline){
    if(didHydrate){
     // persistR18SnapshotBeforeCursor already completed a full IndexedDB read-back.
     // Reuse this verified in-memory snapshot for remaining tables; keep other initially-missing tables marked missing.
-    try{snapshotContext.snapshot=JSON.parse(JSON.stringify(cache));}catch(snapshotCloneError){throw new Error('ساخت نمایه snapshot تأییدشده برای ادامه baseline ناموفق بود');}
+    snapshotContext.snapshot=cache;
     delete snapshotContext.missingTables[roleTables[i]];
    }
    if(!isCurrentR18SyncContext(context))return false;
