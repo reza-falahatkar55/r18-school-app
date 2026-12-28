@@ -21273,7 +21273,7 @@ function cursorScopeValue(){
  }
  return JSON.stringify([tenant,account,role,classes]);
 }
-function cursorScopeDiagnostics(){var stored=null,expected=null,present=false,valid=false;try{var raw=localStorage.getItem(CURSOR_SCOPE_KEY);present=raw!==null&&raw!=='';if(present)stored=JSON.parse(raw);expected=JSON.parse(cursorScopeValue());valid=Array.isArray(stored)&&stored.length===4&&Array.isArray(expected)&&expected.length===4;}catch(e){}return {storedScopePresent:present,storedShapeValid:valid,tenantMatches:!!(valid&&String(stored[0])===String(expected[0])),accountMatches:!!(valid&&String(stored[1])===String(expected[1])),roleMatches:!!(valid&&String(stored[2])===String(expected[2])),classScopeMatches:!!(valid&&String(stored[3])===String(expected[3])),overallMatches:!!(valid&&JSON.stringify(stored)===JSON.stringify(expected))};}
+function cursorScopeDiagnostics(){var stored=null,expected=null,present=false,valid=false,exact=false,equivalent=false;try{var raw=localStorage.getItem(CURSOR_SCOPE_KEY);present=raw!==null&&raw!=='';if(present)stored=JSON.parse(raw);expected=JSON.parse(cursorScopeValue());valid=Array.isArray(stored)&&stored.length===4&&Array.isArray(expected)&&expected.length===4;exact=!!(valid&&JSON.stringify(stored)===JSON.stringify(expected));equivalent=!!(valid&&stored.every(function(value,index){return String(value==null?'':value)===String(expected[index]==null?'':expected[index]);}));}catch(e){}return {storedScopePresent:present,storedShapeValid:valid,tenantMatches:!!(valid&&String(stored[0])===String(expected[0])),accountMatches:!!(valid&&String(stored[1])===String(expected[1])),roleMatches:!!(valid&&String(stored[2])===String(expected[2])),classScopeMatches:!!(valid&&String(stored[3])===String(expected[3])),exactMatch:exact,equivalentMatch:equivalent,overallMatches:exact||equivalent};}
 window.__r18GetCursorScopeDiagnostics=cursorScopeDiagnostics;
 function cursorScopeMatches(){try{var diagnostics=cursorScopeDiagnostics();if(diagnostics&&diagnostics.storedShapeValid)return diagnostics.overallMatches===true;return false}catch(e){return false}}
 function normalizeEquivalentR18CursorScope(){
@@ -21661,9 +21661,24 @@ function markR18TableSyncLastCheck(context){
   return true;
  }catch(e){return false}
 }
+function normalizeEquivalentR18TableSyncScope(){
+ try{
+  var raw=localStorage.getItem(R18_TABLE_STATE_SCOPE_KEY),expected=r18TableSyncScope();
+  if(!raw||!expected)return false;
+  if(raw===expected)return true;
+  var storedSep=raw.indexOf('|'),expectedSep=expected.indexOf('|');
+  if(storedSep<0||expectedSep<0||raw.slice(0,storedSep)!==expected.slice(0,expectedSep))return false;
+  var stored=JSON.parse(raw.slice(storedSep+1)),wanted=JSON.parse(expected.slice(expectedSep+1));
+  if(!Array.isArray(stored)||stored.length!==4||!Array.isArray(wanted)||wanted.length!==4)return false;
+  var equivalent=stored.every(function(value,index){return String(value==null?'':value)===String(wanted[index]==null?'':wanted[index]);});
+  if(!equivalent)return false;
+  localStorage.setItem(R18_TABLE_STATE_SCOPE_KEY,expected);
+  return localStorage.getItem(R18_TABLE_STATE_SCOPE_KEY)===expected;
+ }catch(e){return false;}
+}
 function readR18TableSyncState(){
  try{
-  if(localStorage.getItem(R18_TABLE_STATE_SCOPE_KEY)!==r18TableSyncScope())return null;
+  if(localStorage.getItem(R18_TABLE_STATE_SCOPE_KEY)!==r18TableSyncScope()&&!normalizeEquivalentR18TableSyncScope())return null;
   var state=JSON.parse(localStorage.getItem(R18_TABLE_STATE_KEY)||'null');
   if(!state||!state.cursors||!Array.isArray(state.hydrated))return null;
   return state;
