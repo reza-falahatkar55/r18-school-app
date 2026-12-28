@@ -143,7 +143,7 @@ test('manager table Delta cannot report success until all scoped secondary table
   assert.ok(source.indexOf('managerBaselineComplete(state)') < source.indexOf('get_sa_sync_changes_by_table'));
 });
 
-test('reused manager table markers require the exact durable IndexedDB table payload', () => {
+test('reused manager table markers require the durable IndexedDB table payload', () => {
   const start = html.indexOf('async function ensureR18TableHydrated(table,allowDuringBaseline,snapshotContext)');
   const end = html.indexOf('async function hydrateR18InitialTables(context,allowDuringBaseline)', start);
   assert.ok(start >= 0 && end > start);
@@ -156,7 +156,7 @@ test('reused manager table markers require the exact durable IndexedDB table pay
   assert.match(html, /persisted_verified_marker_and_indexeddb_table_present/);
   assert.match(html, /newlyHydrated:!!didHydrate,readBackPerformed:!!didHydrate/);
   assert.match(html, /persisted_verified_marker_and_indexeddb_table_present/);
-  assert.ok(body.indexOf('if(persistedTableSnapshot&&Array.isArray(persistedTableSnapshot[key]))') < body.indexOf('// Missing table payload means the old marker is stale'));
+  assert.ok(body.indexOf('if(!tableWasMissing&&activeSnapshotContext.snapshot&&Array.isArray(activeSnapshotContext.snapshot[key]))') < body.indexOf('// Missing table payload means the old marker is stale'));
   assert.match(body, /داده پایدار جدول .* در IndexedDB موجود نیست/);
 });
 
