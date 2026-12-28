@@ -110,9 +110,9 @@ test('baseline and Delta diagnostics are recorded only after successful read/per
 
 test('report is local-only, excludes student identity/payload, and release metadata is synchronized', () => {
   assert.match(html, /release-version: 2026\.12\.28\.104\.52/);
-  assert.match(html, /release-build: 20261228-verified-baseline-scope-depth-16/);
-  assert.equal(version.version, '2026.12.28.104.52');
-  assert.equal(version.build, '20261228-verified-baseline-scope-depth-16');
+  assert.match(html, /release-build: 20261228-table-scope-wrapper-boundary-16/);
+  assert.equal(version.version, '2026.12.28.104.53');
+  assert.equal(version.build, '20261228-table-scope-wrapper-boundary-16');
   const diagnosticStart = html.indexOf('<script id="r18-local-freeze-diagnostic-v1">');
   const diagnosticEnd = html.indexOf('</script>', diagnosticStart);
   const diagnostic = html.slice(diagnosticStart, diagnosticEnd);
