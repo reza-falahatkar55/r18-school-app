@@ -113,5 +113,10 @@ test('report is local-only, excludes student identity/payload, and release metad
   assert.match(html, /release-build: 20261228-verified-baseline-scope-depth-16/);
   assert.equal(version.version, '2026.12.28.104.52');
   assert.equal(version.build, '20261228-verified-baseline-scope-depth-16');
+  const diagnosticStart = html.indexOf('<script id="r18-local-freeze-diagnostic-v1">');
+  const diagnosticEnd = html.indexOf('</script>', diagnosticStart);
+  const diagnostic = html.slice(diagnosticStart, diagnosticEnd);
+  assert.equal((diagnostic.match(/appVersion:'([^']+)'/g) || []).length, 2);
+  assert.ok(diagnostic.includes("appVersion:'" + version.version + "'"));
   assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v139';/);
 });
