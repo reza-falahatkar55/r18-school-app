@@ -71,6 +71,26 @@ test('manager returning login reuses local snapshot and uses Delta rather than r
   assert.match(source, /manager_cursor_committed/);
 });
 
+test('manager secondary-table baseline requires per-table IndexedDB read-back evidence before reuse', () => {
+  const start = html.indexOf('async function ensureR18TableHydrated');
+  const end = html.indexOf('async function hydrateR18InitialTables', start);
+  assert.ok(start >= 0 && end > start);
+  const hydrate = html.slice(start, end);
+  assert.match(hydrate, /state\.verified\[table\]===true/);
+  assert.match(hydrate, /await persistR18SnapshotBeforeCursor\(cache/);
+  assert.match(hydrate, /state\.verified\[table\]=true/);
+  const baselineStart = html.indexOf('async function hydrateR18InitialTables');
+  const baselineEnd = html.indexOf('window.__r18HydrateInitialTables=', baselineStart);
+  const baseline = html.slice(baselineStart, baselineEnd);
+  assert.match(baseline, /verifiedCount!==roleTables\.length/);
+  assert.match(baseline, /verifiedCount:verifiedCount/);
+  const reportStart = html.indexOf('<script id="r18-local-freeze-diagnostic-v1">');
+  const reportEnd = html.indexOf('</script>', reportStart);
+  const report = html.slice(reportStart, reportEnd);
+  assert.match(report, /tableVerifiedCount/);
+  assert.match(report, /read-back: /);
+});
+
 test('baseline and Delta diagnostics are recorded only after successful read/persist stages', () => {
   const start = html.indexOf('async function r18TeacherClassBaseline');
   const end = html.indexOf('function r18RefreshTeacherClassUi', start);
@@ -89,8 +109,8 @@ test('baseline and Delta diagnostics are recorded only after successful read/per
 
 test('report is local-only, excludes student identity/payload, and release metadata is synchronized', () => {
   assert.match(html, /release-version: 2026\.12\.28\.104\.51/);
-  assert.match(html, /release-build: 20261228-table-scope-json-depth-6-parse/);
-  assert.equal(version.version, '2026.12.28.104.51');
-  assert.equal(version.build, '20261228-table-scope-json-depth-6-parse');
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v138';/);
+  assert.match(html, /release-build: 20261228-verified-secondary-table-baseline/);
+  assert.equal(version.version, '2026.12.28.104.52');
+  assert.equal(version.build, '20261228-verified-secondary-table-baseline');
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v139';/);
 });
