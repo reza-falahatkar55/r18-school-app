@@ -90,7 +90,7 @@ test('secondary-table baseline is read-back verified and its completion or failu
     assert.ok(source.includes(token), 'missing hydration guarantee: ' + token);
   }
   assert.match(html, /await persistR18SnapshotBeforeCursor\(cache/);
-  const report = between('var tableBaselineEvent=latestEvent(', 'ms.baselineEvidence=');
+  const report = between('var managerScopeFingerprintNow=managerScopeFingerprint();', 'ms.baselineEvidence=');
   assert.match(report, /tableBaselineFailure/);
   assert.match(report, /tableBaselineEvidence/);
   assert.match(html, /وضعیت baseline جدول‌های ثانویه/);

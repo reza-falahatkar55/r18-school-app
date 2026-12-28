@@ -108,15 +108,27 @@ test('baseline and Delta diagnostics are recorded only after successful read/per
   assert.match(delta, /r18SaveTeacherClassState\(classId,state,context\)/);
 });
 
+test('manager baseline evidence is bound to the current manager table scope', () => {
+  const start = html.indexOf('<script id="r18-local-freeze-diagnostic-v1">');
+  const end = html.indexOf('</script>', start);
+  const source = html.slice(start, end);
+  assert.match(source, /function managerScopeFingerprint\(\)/);
+  assert.match(source, /scopeFingerprint:managerScopeFingerprint\(\)/);
+  assert.match(source, /function latestEvent\(type,classRef,scopeFingerprint\)/);
+  assert.match(source, /managerScopeFingerprintNow\?latestEvent\('manager_table_baseline_completed',null,managerScopeFingerprintNow\):null/);
+  assert.match(source, /managerScopeFingerprintNow\?latestEvent\('manager_table_baseline_failed',null,managerScopeFingerprintNow\):null/);
+  assert.match(source, /var BUILD='20261228-manager-diagnostic-scope-bound-v10453'/);
+});
+
 test('report is local-only, excludes student identity/payload, and release metadata is synchronized', () => {
-  assert.match(html, /release-version: 2026\.12\.28\.104\.52/);
-  assert.match(html, /release-build: 20261228-verified-baseline-scope-depth-16/);
-  assert.equal(version.version, '2026.12.28.104.52');
-  assert.equal(version.build, '20261228-verified-baseline-scope-depth-16');
+  assert.match(html, /release-version: 2026.12.28.104.53/);
+  assert.match(html, /release-build: 20261228-manager-diagnostic-scope-bound-v10453/);
+  assert.equal(version.version, '2026.12.28.104.53');
+  assert.equal(version.build, '20261228-manager-diagnostic-scope-bound-v10453');
   const diagnosticStart = html.indexOf('<script id="r18-local-freeze-diagnostic-v1">');
   const diagnosticEnd = html.indexOf('</script>', diagnosticStart);
   const diagnostic = html.slice(diagnosticStart, diagnosticEnd);
   assert.equal((diagnostic.match(/appVersion:'([^']+)'/g) || []).length, 2);
   assert.ok(diagnostic.includes("appVersion:'" + version.version + "'"));
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v139';/);
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v140';/);
 });

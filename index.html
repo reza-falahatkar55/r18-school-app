@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261228-verified-baseline-scope-depth-16 -->
-<!-- release-version: 2026.12.28.104.52 -->
+<!-- release-build: 20261228-manager-diagnostic-scope-bound-v10453 -->
+<!-- release-version: 2026.12.28.104.53 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.28.104.52</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.28.104.53</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -14510,8 +14510,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.28.104.52';
-    const CURRENT_BUILD = '20261228-verified-baseline-scope-depth-16';
+    const CURRENT_VERSION = '2026.12.28.104.53';
+    const CURRENT_BUILD = '20261228-manager-diagnostic-scope-bound-v10453';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -23774,7 +23774,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  'use strict';
  if(window.__r18LocalFreezeDiagnosticInstalled)return;
  window.__r18LocalFreezeDiagnosticInstalled=true;
- var BUILD='20261228-delta-observability-cursor-scope';
+ var BUILD='20261228-manager-diagnostic-scope-bound-v10453';
  var MAX_EVENTS=250;
  var schoolKey='unknown-school';
  try{
@@ -23828,10 +23828,19 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   for(var i=0;i<value.length;i++){hash^=value.charCodeAt(i);hash=Math.imul(hash,16777619);}
   return 'class_'+(hash>>>0).toString(16).padStart(8,'0');
  }
- function latestEvent(type,classRef){
+ function managerScopeFingerprint(){
+  try{
+   var raw=String(localStorage.getItem('dastyar_table_sync_scope_v1')||'');
+   if(!raw)return '';
+   var hash=2166136261;
+   for(var i=0;i<raw.length;i++){hash^=raw.charCodeAt(i);hash=Math.imul(hash,16777619);}
+   return 'scope_'+(hash>>>0).toString(16);
+  }catch(e){return '';}
+ }
+ function latestEvent(type,classRef,scopeFingerprint){
   for(var i=events.length-1;i>=0;i--){
    var item=events[i],detail=item&&item.detail||{};
-   if(item&&item.type===type&&(!classRef||detail.classRef===classRef))return item;
+   if(item&&item.type===type&&(!classRef||detail.classRef===classRef)&&(!scopeFingerprint||detail.scopeFingerprint===scopeFingerprint))return item;
   }
   return null;
  }
@@ -23841,7 +23850,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   record(type,safe,true);
  };
  window.__r18RecordManagerSyncDiagnostic=function(type,detail){
-  record(type,Object.assign({role:String(window.user&&window.user.role||'unknown')},detail||{}),true);
+  record(type,Object.assign({},detail||{},{role:String(window.user&&window.user.role||'unknown'),scopeFingerprint:managerScopeFingerprint()}),true);
  };
  // The diagnostic script is a separate IIFE. Core sync functions and their
  // private helpers are intentionally not referenced from this scope. The
@@ -23851,7 +23860,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   var saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
   if(saved&&saved.build===BUILD&&Array.isArray(saved.events))events=saved.events.slice(-MAX_EVENTS);
  }catch(e){}
- record('diagnostic_started',{build:BUILD,version:'2026.12.28.104.51'},true);
+ record('diagnostic_started',{build:BUILD,version:'2026.12.28.104.53'},true);
  window.addEventListener('error',function(event){
   var err=event&&event.error;
   record('javascript_error',{message:clean(event&&event.message||err&&err.message),file:clean(event&&event.filename,240),line:Number(event&&event.lineno||0),column:Number(event&&event.colno||0),stack:clean(err&&err.stack,1600)},true);
@@ -24010,13 +24019,14 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
     var manifest=JSON.parse(localStorage.getItem('dastyar_manager_backup_manifest_v1')||'null');
     ms.backupArchiveComplete=manifest&&typeof manifest.complete==='boolean'?manifest.complete:null;
     ms.backupArchiveAt=manifest&&Number(manifest.completedAt)>0?new Date(Number(manifest.completedAt)).toISOString():null;
-    var baseEvent=latestEvent('manager_baseline_server_reads');
-    var verifyEvent=latestEvent('manager_snapshot_readback_verified');
-    var cursorEvent=latestEvent('manager_cursor_committed');
-    var deltaEvent=latestEvent('manager_delta_check_completed');
-    var tableDeltaEvent=latestEvent('manager_table_delta_check_completed');
-    var tableBaselineEvent=latestEvent('manager_table_baseline_completed');
-    var tableBaselineFailure=latestEvent('manager_table_baseline_failed');
+    var managerScopeFingerprintNow=managerScopeFingerprint();
+    var baseEvent=managerScopeFingerprintNow?latestEvent('manager_baseline_server_reads',null,managerScopeFingerprintNow):null;
+    var verifyEvent=managerScopeFingerprintNow?latestEvent('manager_snapshot_readback_verified',null,managerScopeFingerprintNow):null;
+    var cursorEvent=managerScopeFingerprintNow?latestEvent('manager_cursor_committed',null,managerScopeFingerprintNow):null;
+    var deltaEvent=managerScopeFingerprintNow?latestEvent('manager_delta_check_completed',null,managerScopeFingerprintNow):null;
+    var tableDeltaEvent=managerScopeFingerprintNow?latestEvent('manager_table_delta_check_completed',null,managerScopeFingerprintNow):null;
+    var tableBaselineEvent=managerScopeFingerprintNow?latestEvent('manager_table_baseline_completed',null,managerScopeFingerprintNow):null;
+    var tableBaselineFailure=managerScopeFingerprintNow?latestEvent('manager_table_baseline_failed',null,managerScopeFingerprintNow):null;
     ms.tableBaselineEvidence=tableBaselineEvent?('تکمیل شد در '+tableBaselineEvent.at+'؛ جدول آماده: '+Number(tableBaselineEvent.detail&&tableBaselineEvent.detail.hydratedCount||0)+' از '+Number(tableBaselineEvent.detail&&tableBaselineEvent.detail.roleTableCount||0)+'؛ تأییدشده با read-back: '+Number(tableBaselineEvent.detail&&tableBaselineEvent.detail.verifiedCount||0)+'؛ جدول تازه‌خوانی‌شده: '+Number(tableBaselineEvent.detail&&tableBaselineEvent.detail.newlyHydrated||0)):null;
     ms.tableBaselineFailure=tableBaselineFailure?('ناموفق در '+tableBaselineFailure.at+'؛ نوع خطا: '+String(tableBaselineFailure.detail&&tableBaselineFailure.detail.errorType||'نامشخص')):null;
     ms.baselineEvidence=baseEvent?('مشاهده شد در '+baseEvent.at):null;
@@ -24208,7 +24218,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   if(button){button.disabled=true;button.textContent='در حال تهیه گزارش…';}
   try{
    var technicalSnapshot=await collectTechnicalSnapshot();
-   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.52',schoolKey:schoolKey,activeRole:technicalSnapshot.activeRole,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
+   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.53',schoolKey:schoolKey,activeRole:technicalSnapshot.activeRole,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
    var text=readableHealthReport(report);
    if(output){output.value=text;output.style.display='block';output.scrollTop=0;}
    if(copy)copy.disabled=false;
@@ -24241,7 +24251,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   record('manual_report_export',{eventCount:events.length},true);
   try{
    var technicalSnapshot=await collectTechnicalSnapshot();
-   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.52',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
+   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.53',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
    var blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'});
    var url=URL.createObjectURL(blob),a=document.createElement('a');
    a.href=url;a.download='r18-diagnostic-'+schoolKey+'-'+Date.now()+'.json';
