@@ -88,7 +88,7 @@ test('Delta keeps queued offline writes and attendance-specific queued edits fro
 });
 
 test('table baseline is paginated and cursor is saved only after IndexedDB read-back', () => {
-  const start = html.indexOf('async function ensureR18TableHydrated(table,allowDuringBaseline)');
+  const start = html.indexOf('async function ensureR18TableHydrated(table,allowDuringBaseline,snapshotContext)');
   const end = html.indexOf('async function hydrateR18InitialTables(context,allowDuringBaseline)', start);
   const body = html.slice(start, end);
   assert.match(body, /pageSize=500/);
@@ -144,7 +144,7 @@ test('manager table Delta cannot report success until all scoped secondary table
 });
 
 test('reused manager table markers require the exact durable IndexedDB table payload', () => {
-  const start = html.indexOf('async function ensureR18TableHydrated(table,allowDuringBaseline)');
+  const start = html.indexOf('async function ensureR18TableHydrated(table,allowDuringBaseline,snapshotContext)');
   const end = html.indexOf('async function hydrateR18InitialTables(context,allowDuringBaseline)', start);
   assert.ok(start >= 0 && end > start);
   const body = html.slice(start, end);
