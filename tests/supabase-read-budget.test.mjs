@@ -247,7 +247,9 @@ test('already hydrated table navigation does not issue repeated table RPCs', () 
   const start = html.indexOf('async function ensureR18TableHydrated(table,allowDuringBaseline)');
   const end = html.indexOf('var r18LegacySyncDelta=syncDelta;', start);
   const section = html.slice(start, end);
-  assert.match(section, /if\(state\.hydrated\.indexOf\(table\)>=0&&state\.verified&&state\.verified\[table\]===true&&Array\.isArray\(cache\[key\]\)\)return false;/);
+  assert.match(section, /if\(state\.hydrated\.indexOf\(table\)>=0&&state\.verified&&state\.verified\[table\]===true&&Array\.isArray\(cache\[key\]\)\)\{/);
+  assert.match(section, /await window\.DastyarOffline\.loadSnapshot\(\)/);
+  assert.match(section, /Array\.isArray\(persistedTableSnapshot\[key\]\)/);
   assert.match(html, /function r18WrapLazyLoader\(name,tables,after\)/);
   assert.match(html, /var didHydrate=false/);
   assert.match(html, /if\(didHydrate\)await syncR18TableScopedDelta\(true\)/);
