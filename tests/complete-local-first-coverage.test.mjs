@@ -149,8 +149,7 @@ test('reused manager table markers require the durable IndexedDB table payload',
   assert.ok(start >= 0 && end > start);
   const body = html.slice(start, end);
   assert.match(body, /await window\.DastyarOffline\.loadSnapshot\(\)/);
-  assert.match(body, /Array\.isArray\(persistedTableSnapshot\[key\]\)/);
-  assert.match(body, /Array\.isArray\(persistedTableSnapshot\[key\]\)/);
+  assert.match(body, /Array\.isArray\(activeSnapshotContext\.snapshot\[key\]\)/);
   assert.match(body, /Missing table payload means the old marker is stale/);
   assert.match(html, /newlyHydrated:!!didHydrate,readBackPerformed:!!didHydrate/);
   assert.match(html, /persisted_verified_marker_and_indexeddb_table_present/);
