@@ -21667,10 +21667,13 @@ function markR18TableSyncLastCheck(context){
 }
 function parseR18TableScopeTuple(payload){
  try{
-  var parsed=JSON.parse(String(payload||''));
-  // Older builds may have JSON-stringified the already serialized identity tuple.
-  // Accept that legacy encoding only when the decoded value is still a 4-part tuple.
-  if(typeof parsed==='string')parsed=JSON.parse(parsed);
+  var parsed=payload,depth=0;
+  // Legacy releases may have wrapped the serialized identity tuple more than once.
+  // Unwrap JSON strings only; accept the result only when it is exactly a 4-part tuple.
+  while(typeof parsed==='string'&&depth<5){
+   parsed=JSON.parse(parsed);
+   depth++;
+  }
   return Array.isArray(parsed)&&parsed.length===4?parsed:null;
  }catch(e){return null;}
 }
