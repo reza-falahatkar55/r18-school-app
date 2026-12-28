@@ -76,7 +76,7 @@ test('equivalent legacy cursor identity values are normalized only when all scop
 
 test('manager secondary-table Delta cannot report success while no table is hydrated', () => {
   const source = between('async function syncR18TableScopedDelta(force){', '\nvar R18_SERVER_READ_LABELS=');
-  assert.match(source, /if\(!active\.length&&user&&\(user\.role==='admin'\|\|user\.role==='manager'\)\)/);
+  assert.match(source, /var managerBaselineComplete=function\\(candidate\\)/);\n  assert.match(source, /await hydrateR18InitialTables\\(context\\)/);\n  assert.match(source, /Manager secondary-table baseline is incomplete/);
   assert.match(source, /await hydrateR18InitialTables\(context\)/);
   assert.match(source, /reason:'no_hydrated_tables'/);
   assert.match(source, /ok:false,skipped:true/);
