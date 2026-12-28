@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261228-verified-idb-table-baseline-v10461 -->
-<!-- release-version: 2026.12.28.104.61 -->
+<!-- release-build: 20261228-single-indexeddb-read-baseline-v10462 -->
+<!-- release-version: 2026.12.28.104.62 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.28.104.61</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.28.104.62</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -14510,8 +14510,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.28.104.61';
-    const CURRENT_BUILD = '20261228-verified-idb-table-baseline-v10461';
+    const CURRENT_VERSION = '2026.12.28.104.62';
+    const CURRENT_BUILD = '20261228-single-indexeddb-read-baseline-v10462';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -21911,7 +21911,7 @@ function r18TableWillReadFromServer(table){
  if(!classIds.length){try{classIds=(typeof myClasses==='function'?myClasses():[]).map(function(row){return row&&row.id!=null?String(row.id):''}).filter(Boolean)}catch(e){}}
  return classIds.length>0;
 }
-async function ensureR18TableHydrated(table,allowDuringBaseline){
+async function ensureR18TableHydrated(table,allowDuringBaseline,snapshotContext){
  var readProgress=window.__r18ServerReadProgress||null;
  var context=captureR18SyncContext();if(!context)return false;
  var keyMap={sa_scores:'scores',sa_competencies:'competencies',sa_finance:'finance',sa_student_guidance:'student_guidance',sa_documents:'documents',sa_achievements:'achievements',sa_weekly_schedules:'weekly_schedules',sa_homework_tasks:'homework_tasks',sa_homework_feedback:'homework_feedback',sa_class_homework:'class_homework',sa_class_homework_feedback:'class_homework_feedback',sa_messages:'messages',sa_teacher_parent_link_permission:'teacher_parent_link_permission'};
@@ -21924,17 +21924,17 @@ async function ensureR18TableHydrated(table,allowDuringBaseline){
  var state=await ensureR18TableWatermarks(context);
  if(!state||!isCurrentR18SyncContext(context))return false;
  if(state.hydrated.indexOf(table)>=0&&state.verified&&state.verified[table]===true&&Array.isArray(cache[key])){
-  // A legacy marker is not proof that this table still exists in the durable IndexedDB snapshot.
-  // Verify the exact table payload locally before reusing it; this adds no Supabase request.
-  var persistedTableSnapshot=null;
-  try{
-   if(window.DastyarOffline&&typeof window.DastyarOffline.loadSnapshot==='function')persistedTableSnapshot=await window.DastyarOffline.loadSnapshot();
-  }catch(snapshotReadError){throw new Error('خواندن محلی جدول '+table+' برای تأیید baseline ناموفق بود؛ داده‌ها حفظ شدند و baseline بدون مدرک ادامه نمی‌یابد');}
-  if(!isCurrentR18SyncContext(context))return false;
-  if(persistedTableSnapshot&&Array.isArray(persistedTableSnapshot[key])){
-   // Startup may safely merge queued/local-only rows into the active cache; the durable table payload must exist.
-   return false;
+  // Reuse a verified marker only when the table payload exists in the durable IndexedDB snapshot.
+  var activeSnapshotContext=snapshotContext||{loaded:false,snapshot:null,missingTables:{}};
+  if(!activeSnapshotContext.loaded){
+   try{
+    activeSnapshotContext.snapshot=window.DastyarOffline&&typeof window.DastyarOffline.loadSnapshot==='function'?await window.DastyarOffline.loadSnapshot():null;
+    activeSnapshotContext.loaded=true;
+   }catch(snapshotReadError){throw new Error('خواندن snapshot پایدار برای جدول '+table+' ناموفق بود؛ داده‌ها حفظ شدند و baseline بدون مدرک ادامه نمی‌یابد');}
   }
+  if(!isCurrentR18SyncContext(context))return false;
+  var tableWasMissing=!!(activeSnapshotContext.missingTables&&activeSnapshotContext.missingTables[table]);
+  if(!tableWasMissing&&activeSnapshotContext.snapshot&&Array.isArray(activeSnapshotContext.snapshot[key]))return false;
   // Missing table payload means the old marker is stale. Online path below hydrates only this table.
   if(!navigator.onLine||window.isOffline)throw new Error('داده پایدار جدول '+table+' در IndexedDB موجود نیست و اتصال برای بازیابی baseline در دسترس نیست؛ داده‌های موجود پاک نشدند');
  }
@@ -22010,8 +22010,22 @@ async function hydrateR18InitialTables(context,allowDuringBaseline){
  var hydrationStartedAt=performance.now();
  var roleTables=r18TablesForCurrentRole();
  var currentState=readR18TableSyncState();
- var pendingTables=(currentState&&Array.isArray(currentState.hydrated)?roleTables.filter(function(table){return currentState.hydrated.indexOf(table)<0;}):roleTables.slice()).filter(r18TableWillReadFromServer);
  var tableCacheKeys={sa_scores:'scores',sa_competencies:'competencies',sa_finance:'finance',sa_student_guidance:'student_guidance',sa_documents:'documents',sa_achievements:'achievements',sa_weekly_schedules:'weekly_schedules',sa_homework_tasks:'homework_tasks',sa_homework_feedback:'homework_feedback',sa_class_homework:'class_homework',sa_class_homework_feedback:'class_homework_feedback',sa_messages:'messages',sa_teacher_parent_link_permission:'teacher_parent_link_permission'};
+ var snapshotContext={loaded:false,snapshot:null,missingTables:{}};
+ var hasVerifiedMarkers=roleTables.some(function(table){return !!(currentState&&currentState.hydrated&&currentState.hydrated.indexOf(table)>=0&&currentState.verified&&currentState.verified[table]===true);});
+ if(hasVerifiedMarkers){
+  try{snapshotContext.snapshot=window.DastyarOffline&&typeof window.DastyarOffline.loadSnapshot==='function'?await window.DastyarOffline.loadSnapshot():null;snapshotContext.loaded=true;}
+  catch(snapshotReadError){throw new Error('خواندن snapshot پایدار برای بررسی baseline جدول‌ها ناموفق بود؛ داده‌ها حفظ شدند');}
+  if(!isCurrentR18SyncContext(context))return false;
+  roleTables.forEach(function(table){
+   var key=tableCacheKeys[table],hasMarker=!!(currentState&&currentState.hydrated&&currentState.hydrated.indexOf(table)>=0&&currentState.verified&&currentState.verified[table]===true);
+   if(hasMarker&&key&&Array.isArray(cache[key])&&!(snapshotContext.snapshot&&Array.isArray(snapshotContext.snapshot[key])))snapshotContext.missingTables[table]=true;
+  });
+ }else snapshotContext.loaded=true;
+ var pendingTables=roleTables.filter(function(table){
+  var key=tableCacheKeys[table],hasMarker=!!(currentState&&currentState.hydrated&&currentState.hydrated.indexOf(table)>=0&&currentState.verified&&currentState.verified[table]===true);
+  return !hasMarker||!!snapshotContext.missingTables[table];
+ }).filter(r18TableWillReadFromServer);
  var readProgress={started:0,total:pendingTables.length},completed=[],skipped=[];
  recordR18SyncEvent('table_baseline_started',{roleTableCount:roleTables.length,pendingTableCount:pendingTables.length,scopeMatches:localStorage.getItem(R18_TABLE_STATE_SCOPE_KEY)===r18TableSyncScope()},'manager_table_baseline_started');
  try{
@@ -22019,7 +22033,13 @@ async function hydrateR18InitialTables(context,allowDuringBaseline){
    if(!isCurrentR18SyncContext(context))return false;
    var table=roleTables[i],tableCacheKey=tableCacheKeys[table];
    window.__r18ServerReadProgress=readProgress;
-   var didHydrate=await ensureR18TableHydrated(roleTables[i],!!allowDuringBaseline);
+   var didHydrate=await ensureR18TableHydrated(roleTables[i],!!allowDuringBaseline,snapshotContext);
+   if(didHydrate){
+    // persistR18SnapshotBeforeCursor already completed a full IndexedDB read-back.
+    // Reuse this verified in-memory snapshot for remaining tables; keep other initially-missing tables marked missing.
+    try{snapshotContext.snapshot=JSON.parse(JSON.stringify(cache));}catch(snapshotCloneError){throw new Error('ساخت نمایه snapshot تأییدشده برای ادامه baseline ناموفق بود');}
+    delete snapshotContext.missingTables[roleTables[i]];
+   }
    if(!isCurrentR18SyncContext(context))return false;
    if(didHydrate)completed.push(table);else skipped.push(table);
    currentState=readR18TableSyncState();
@@ -23819,7 +23839,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  'use strict';
  if(window.__r18LocalFreezeDiagnosticInstalled)return;
  window.__r18LocalFreezeDiagnosticInstalled=true;
- var BUILD='20261228-verified-idb-table-baseline-v10461';
+ var BUILD='20261228-single-indexeddb-read-baseline-v10462';
  var MAX_EVENTS=250;
  var schoolKey='unknown-school';
  try{
@@ -23920,7 +23940,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   var saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
   if(saved&&saved.build===BUILD&&Array.isArray(saved.events))events=saved.events.slice(-MAX_EVENTS);
  }catch(e){}
- record('diagnostic_started',{build:BUILD,version:'2026.12.28.104.61'},true);
+ record('diagnostic_started',{build:BUILD,version:'2026.12.28.104.62'},true);
  window.addEventListener('error',function(event){
   var err=event&&event.error;
   record('javascript_error',{message:clean(event&&event.message||err&&err.message),file:clean(event&&event.filename,240),line:Number(event&&event.lineno||0),column:Number(event&&event.colno||0),stack:clean(err&&err.stack,1600)},true);
@@ -24299,7 +24319,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   if(button){button.disabled=true;button.textContent='در حال تهیه گزارش…';}
   try{
    var technicalSnapshot=await collectTechnicalSnapshot();
-   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.61',schoolKey:schoolKey,activeRole:technicalSnapshot.activeRole,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
+   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.62',schoolKey:schoolKey,activeRole:technicalSnapshot.activeRole,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
    var text=readableHealthReport(report);
    if(output){output.value=text;output.style.display='block';output.scrollTop=0;}
    if(copy)copy.disabled=false;
@@ -24332,7 +24352,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   record('manual_report_export',{eventCount:events.length},true);
   try{
    var technicalSnapshot=await collectTechnicalSnapshot();
-   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.61',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
+   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.62',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
    var blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'});
    var url=URL.createObjectURL(blob),a=document.createElement('a');
    a.href=url;a.download='r18-diagnostic-'+schoolKey+'-'+Date.now()+'.json';
