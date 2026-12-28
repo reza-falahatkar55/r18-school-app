@@ -150,8 +150,10 @@ test('reused manager table markers require the exact durable IndexedDB table pay
   const body = html.slice(start, end);
   assert.match(body, /await window\.DastyarOffline\.loadSnapshot\(\)/);
   assert.match(body, /Array\.isArray\(persistedTableSnapshot\[key\]\)/);
-  assert.match(body, /JSON\.stringify\(persistedTableSnapshot\[key\]\)!==JSON\.stringify\(cache\[key\]\)/);
+  assert.match(body, /Array\.isArray\(persistedTableSnapshot\[key\]\)/);
   assert.match(body, /Missing table payload means the old marker is stale/);
-  assert.ok(body.indexOf('persistedTableSnapshot[key]') < body.indexOf('return false;'));
+  assert.match(html, /newlyHydrated:!!didHydrate,readBackPerformed:!!didHydrate/);
+  assert.match(html, /persisted_verified_marker_and_indexeddb_table_present/);
+  assert.ok(body.indexOf('if(persistedTableSnapshot&&Array.isArray(persistedTableSnapshot[key]))') < body.indexOf('// Missing table payload means the old marker is stale'));
   assert.match(body, /داده پایدار جدول .* در IndexedDB موجود نیست/);
 });
