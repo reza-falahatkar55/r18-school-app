@@ -21925,7 +21925,8 @@ async function hydrateR18InitialTables(context,allowDuringBaseline){
  if(!navigator.onLine||window.isOffline)return false;
  // Every role-eligible secondary table is hydrated once per device/school/account scope.
  // Its IndexedDB snapshot is read back before the table is marked ready; later visits use Delta.
- var hydrationStartedAt=performance.now(),roleTables=r18TablesForCurrentRole();
+ var hydrationStartedAt=performance.now();
+ var roleTables=r18TablesForCurrentRole();
  var currentState=readR18TableSyncState();
  var pendingTables=(currentState&&Array.isArray(currentState.hydrated)?roleTables.filter(function(table){return currentState.hydrated.indexOf(table)<0;}):roleTables.slice()).filter(r18TableWillReadFromServer);
  var readProgress={started:0,total:pendingTables.length},completed=[],skipped=[];
