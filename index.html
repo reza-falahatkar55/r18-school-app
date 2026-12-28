@@ -21562,10 +21562,12 @@ async function syncDelta(){
  var task=(async function(){
   var cursor=cursorValue(),total=0,anyChanged=false,allSpecial=Object.create(null),allTables=Object.create(null);
   for(var page=0;page<40;page++){
+   r18SetServerReadProgress('__delta',1,1);
    var response=await fetchAuthorizedDeltaPage(cursor);
    if(!isCurrentR18SyncContext(context))return false;
    if(!response||response.error||!Array.isArray(response.data))throw new Error(response&&response.error&&response.error.message||'Incremental sync endpoint unavailable');
-   var events=response.data;if(!events.length)break;
+   var events=response.data;if(!events.length){r18HideServerReadProgress();break;}
+   r18ShowServerReadTableList(events,'تغییرات دریافت‌شده از سرور');
    var applied=await applyDeltaPage(events,false,context);
    if(!isCurrentR18SyncContext(context))return false;
    await persistR18SnapshotBeforeCursor(cache,function(){return isCurrentR18SyncContext(context);});
@@ -21598,7 +21600,7 @@ async function syncDelta(){
   if(window.__dastyarOpenDeltaCircuit)window.__dastyarOpenDeltaCircuit();
   console.warn('همگام‌سازی افزایشی ناموفق بود؛ برای جلوگیری از فشار مجدد، درخواست‌های افزایشی تا پنج دقیقه متوقف شدند و اطلاعات محلی حفظ شد.',e);
   return false;
- });
+ }).finally(r18HideServerReadProgress);
  deltaPromisesByContext[context.key]=task;
  try{return await task}finally{if(deltaPromisesByContext[context.key]===task)delete deltaPromisesByContext[context.key]}
 }
@@ -21698,10 +21700,12 @@ async function syncR18TableScopedDelta(force){
   var changed=false,allTables=Object.create(null),total=0;
   for(var page=0;page<40;page++){
    var cursors={};active.forEach(function(table){cursors[table]=Math.max(0,Number(state.cursors[table])||0)});
+   r18SetServerReadProgress('__delta',1,1);
    var response=await r18TableSyncRpc('get_sa_sync_changes_by_table',{p_cursors:cursors,p_limit_per_table:100},context);
    if(!isCurrentR18SyncContext(context))return false;
    if(!response||response.error||!Array.isArray(response.data))throw new Error(response&&response.error&&response.error.message||'دریافت تغییرات جدول‌ها ناموفق بود');
-   var events=response.data;if(!events.length)break;
+   var events=response.data;if(!events.length){r18HideServerReadProgress();break;}
+   r18ShowServerReadTableList(events,'تغییرات دریافت‌شده از سرور');
    var applied=await applyDeltaPage(events,true,context);
    if(!isCurrentR18SyncContext(context))return false;
    await persistR18SnapshotBeforeCursor(cache,function(){return isCurrentR18SyncContext(context);});
@@ -21728,7 +21732,7 @@ async function syncR18TableScopedDelta(force){
   if(!isCurrentR18SyncContext(context))return false;
   console.warn('همگام‌سازی مستقل جدول‌ها ناموفق بود؛ شماره‌های پیگیری حفظ شدند تا تلاش بعدی داده‌ای را جا نیاندازد.',error);
   return false;
- });
+ }).finally(r18HideServerReadProgress);
  r18TableSyncPromisesByContext[context.key]=task;
  try{return await task}finally{if(r18TableSyncPromisesByContext[context.key]===task)delete r18TableSyncPromisesByContext[context.key]}
 }
@@ -21739,7 +21743,8 @@ var R18_SERVER_READ_LABELS={
  sa_class_homework:'تکالیف کلاس',sa_class_homework_feedback:'بازخورد تکالیف کلاس',
  sa_messages:'پیام‌ها',sa_teacher_parent_link_permission:'دسترسی ارتباط با والدین',
  sa_users:'کاربران',sa_classes:'کلاس‌ها',sa_students:'دانش‌آموزان',
- sa_attendance:'حضور و غیاب',sa_activities:'فعالیت‌ها',sa_evaluations:'ارزشیابی',sa_discipline:'انضباط'
+ sa_attendance:'حضور و غیاب',sa_activities:'فعالیت‌ها',sa_evaluations:'ارزشیابی',sa_discipline:'انضباط',
+ __delta:'تغییرات افزایشی جدول‌ها (Delta)'
 };
 function r18SetServerReadProgress(table,index,total){
  try{
@@ -21758,6 +21763,16 @@ function r18SetServerReadProgress(table,index,total){
 }
 function r18HideServerReadProgress(){
  try{var node=document.getElementById('r18-server-read-progress');if(node&&node.parentNode)node.parentNode.removeChild(node);}catch(e){}
+}
+function r18ShowServerReadTableList(events,heading){
+ try{
+  var names=[],seen=Object.create(null);
+  (events||[]).forEach(function(event){var table=String(event&&event.table_name||'');if(table&&!seen[table]){seen[table]=true;names.push(table);}});
+  if(!names.length){r18HideServerReadProgress();return;}
+  r18SetServerReadProgress('__delta',1,1);
+  var node=document.getElementById('r18-server-read-progress');
+  if(node)node.textContent=heading+': '+names.map(function(table){return R18_SERVER_READ_LABELS[table]||table;}).join('، ');
+ }catch(e){}
 }
 function r18TrackServerRead(table,request,progress){
  if(progress){
