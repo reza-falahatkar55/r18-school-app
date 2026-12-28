@@ -96,7 +96,7 @@ test('manager secondary-table baseline requires per-table IndexedDB read-back ev
   const reportEnd = html.indexOf('</script>', reportStart);
   const report = html.slice(reportStart, reportEnd);
   assert.match(report, /tableVerifiedCount/);
-  assert.match(report, /read-back: /);
+  assert.match(report, /read-back انجام‌شده در همین baseline: /);
 });
 
 test('baseline and Delta diagnostics are recorded only after successful read/persist stages', () => {
