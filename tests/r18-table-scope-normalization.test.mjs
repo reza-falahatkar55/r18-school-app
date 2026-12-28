@@ -58,7 +58,12 @@ test('table scope parser accepts up to fifteen JSON string wrappers but still re
   assert.equal(malformed.result, false);
 });
 
-test('read-only report uses the same legacy-aware table scope parser', () => {
-  assert.match(app, /expectedTableCursorScope=typeof parseR18TableScopeTuple==='function'\?parseR18TableScopeTuple\(cursorScopeValue\(\)\)/);
-  assert.match(app, /storedTableCursorScope=typeof parseR18TableScopeTuple==='function'\?parseR18TableScopeTuple\(storedTableScope\.slice\(tableSep\+1\)\)/);
+test('read-only report independently exposes safe table-scope forensic metadata', () => {
+  assert.match(app, /function inspectManagerTableScope\(raw,expectedTenant,expectedTuple\)/);
+  assert.match(app, /tableScopeInspection=inspectManagerTableScope\(storedTableScope,expectedTenant,expectedTableCursorScope\)/);
+  assert.match(app, /json_wrapper_depth_exceeded/);
+  assert.match(app, /separatorCount:raw\.split\('\|'\)\.length-1/);
+  assert.match(app, /componentLengths/);
+  assert.match(app, /جزئیات فنی قالب محدوده/);
+  assert.doesNotMatch(app, /storedTableCursorScope=typeof parseR18TableScopeTuple/);
 });
