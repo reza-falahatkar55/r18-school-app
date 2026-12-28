@@ -7,16 +7,17 @@ const sw = fs.readFileSync('sw.js', 'utf8');
 const version = JSON.parse(fs.readFileSync('version.json', 'utf8'));
 
 test('104.58 release metadata and worker cache are synchronized', () => {
-  assert.equal(version.version, '2026.12.28.104.60');
-  assert.equal(version.build, '20261228-table-delta-skip-report-v10460');
-  assert.ok(html.includes('release-version: 2026.12.28.104.60'));
-  assert.ok(html.includes('release-build: 20261228-table-delta-skip-report-v10460'));
-  assert.ok(sw.includes("var CACHE = CACHE_PREFIX + 'v147';"));
+  assert.equal(version.version, '2026.12.28.104.61');
+  assert.equal(version.build, '20261228-verified-idb-table-baseline-v10461');
+  assert.ok(html.includes('release-version: 2026.12.28.104.61'));
+  assert.ok(html.includes('release-build: 20261228-verified-idb-table-baseline-v10461'));
+  assert.ok(sw.includes("var CACHE = CACHE_PREFIX + 'v148';"));
 });
 
 test('manager baseline records a scoped result for every secondary table', () => {
   assert.ok(html.includes("recordR18SyncEvent('table_baseline_table_checked'"));
-  assert.ok(html.includes("verificationSource:wasVerified?'persisted_verified_marker':'server_fetch_then_indexeddb_readback'"));
+  assert.ok(html.includes("verificationSource:didHydrate?'server_fetch_then_indexeddb_readback':'persisted_verified_marker_and_indexeddb_table_present'"));
+  assert.ok(html.includes('indexedDbTablePresent:true'));
   assert.ok(html.includes('newlyHydratedTables:completed.slice()'));
   assert.ok(html.includes('reusedVerifiedTables:skipped.slice()'));
   assert.ok(html.includes('tableBaselineTableEvidenceCount'));
