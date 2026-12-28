@@ -169,5 +169,5 @@ test('manager baseline reads IndexedDB snapshot once and keeps initially missing
   assert.match(body, /snapshotContext\.missingTables\[table\]=true/);
   assert.match(body, /ensureR18TableHydrated\(roleTables\[i\],!!allowDuringBaseline,snapshotContext\)/);
   assert.match(body, /delete snapshotContext\.missingTables\[roleTables\[i\]\]/);
-  assert.match(body, /snapshotContext\.snapshot=JSON\.parse\(JSON\.stringify\(cache\)\)/);
+  assert.match(body, /snapshotContext\.snapshot=cache/);
 });
