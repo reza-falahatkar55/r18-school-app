@@ -53,7 +53,7 @@ test('diagnostic release metadata and service-worker shell cache are synchronize
   assert.equal(metadata.build, '20261228-table-scope-json-depth-6-parse');
   assert.ok(html.includes('release-version: 2026.12.28.104.51'));
   assert.ok(html.includes('release-build: 20261228-table-scope-json-depth-6-parse'));
-  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v137';/);
+  assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v138';/);
 });
 
 test('dashboard bulk expansion is frame-batched and diagnostic download clicks do not bubble', () => {
