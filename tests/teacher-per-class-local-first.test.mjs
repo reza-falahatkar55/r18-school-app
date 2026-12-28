@@ -91,7 +91,7 @@ test('database RPCs require a live teacher token and exact assigned class member
 
 test('release metadata matches per-class teacher local-first implementation', () => {
   assert.equal(version.version, '2026.12.28.104.52');
-  assert.equal(version.build, '20261228-verified-secondary-table-baseline');
+  assert.equal(version.build, '20261228-verified-baseline-scope-depth-16');
   assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v139';/);
 });
 
