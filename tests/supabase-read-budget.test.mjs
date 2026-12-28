@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 
 const html = fs.readFileSync('index.html', 'utf8');
 
@@ -469,4 +470,33 @@ test('attendance roster photo hydration is memoized and scoped to the selected c
   assert.match(photoHelpers, /if\(__r18StudentPhotoMapLoaded\)return __r18StudentPhotoMapCache/);
   assert.match(photoHelpers, /__r18StudentPhotoMapLoaded=false/);
   assert.match(photoHelpers, /students=students\.filter\(function\(s\)/);
+});
+
+
+test('global cursor scope canonicalizes equivalent JSON without adopting another identity', () => {
+  const start = html.indexOf('function cursorScopeDiagnostics()');
+  const end = html.indexOf('function cursorValue()', start);
+  assert.ok(start >= 0 && end > start, 'cursor scope helpers must exist');
+  const helpers = html.slice(start, end);
+  assert.match(helpers, /function cursorScopeMatches\(\)[\s\S]*return normalizeEquivalentR18CursorScope\(\)/);
+  function run(stored, expected) {
+    const values = new Map([['scope', stored]]);
+    const context = {
+      CURSOR_SCOPE_KEY: 'scope',
+      localStorage: {
+        getItem: key => values.has(key) ? values.get(key) : null,
+        setItem: (key, value) => values.set(key, String(value))
+      },
+      cursorScopeValue: () => JSON.stringify(expected),
+      window: {}
+    };
+    vm.runInNewContext(helpers + '\\nresult = cursorScopeMatches();', context);
+    return { result: context.result, stored: values.get('scope') };
+  }
+  const equivalent = run('[ "school-a", 42, "admin", "c1,c2" ]', ['school-a', '42', 'admin', 'c1,c2']);
+  assert.equal(equivalent.result, true, 'same four identity components must be accepted despite JSON formatting/type representation');
+  assert.equal(equivalent.stored, JSON.stringify(['school-a', '42', 'admin', 'c1,c2']), 'equivalent scope must be rewritten to canonical JSON');
+  const mismatch = run(JSON.stringify(['school-a', 'other-account', 'admin', 'c1,c2']), ['school-a', '42', 'admin', 'c1,c2']);
+  assert.equal(mismatch.result, false, 'a different account must remain invalid');
+  assert.equal(mismatch.stored, JSON.stringify(['school-a', 'other-account', 'admin', 'c1,c2']), 'mismatched scope must not be overwritten');
 });
