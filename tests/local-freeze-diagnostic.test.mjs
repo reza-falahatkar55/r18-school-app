@@ -50,9 +50,9 @@ test('attendance pagination does not request an exact total count', () => {
 
 test('diagnostic release metadata and service-worker shell cache are synchronized', () => {
   assert.equal(metadata.version, '2026.12.28.104.52');
-  assert.equal(metadata.build, '20261228-verified-secondary-table-baseline');
+  assert.equal(metadata.build, '20261228-verified-baseline-scope-depth-16');
   assert.ok(html.includes('release-version: 2026.12.28.104.52'));
-  assert.ok(html.includes('release-build: 20261228-verified-secondary-table-baseline'));
+  assert.ok(html.includes('release-build: 20261228-verified-baseline-scope-depth-16'));
   assert.match(sw, /var CACHE = CACHE_PREFIX \+ 'v139';/);
 });
 
