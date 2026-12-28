@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261228-verified-baseline-scope-depth-16 -->
-<!-- release-version: 2026.12.28.104.52 -->
+<!-- release-build: 20261228-table-scope-wrapper-boundary-16 -->
+<!-- release-version: 2026.12.28.104.53 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.28.104.52</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.28.104.53</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -14510,8 +14510,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.28.104.52';
-    const CURRENT_BUILD = '20261228-verified-baseline-scope-depth-16';
+    const CURRENT_VERSION = '2026.12.28.104.53';
+    const CURRENT_BUILD = '20261228-table-scope-wrapper-boundary-16';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -21672,7 +21672,7 @@ function parseR18TableScopeTuple(payload){
   // Unwrap JSON strings only; accept the result only when it is exactly a 4-part tuple.
   // Older clients could persist multiple nested JSON string wrappers. Bound parsing
   // to a small fixed depth and accept only the exact four-component identity tuple.
-  while(typeof parsed==='string'&&depth<16){
+  while(typeof parsed==='string'&&depth<17){
    parsed=JSON.parse(parsed);
    depth++;
   }
@@ -24208,7 +24208,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   if(button){button.disabled=true;button.textContent='در حال تهیه گزارش…';}
   try{
    var technicalSnapshot=await collectTechnicalSnapshot();
-   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.52',schoolKey:schoolKey,activeRole:technicalSnapshot.activeRole,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
+   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.53',schoolKey:schoolKey,activeRole:technicalSnapshot.activeRole,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
    var text=readableHealthReport(report);
    if(output){output.value=text;output.style.display='block';output.scrollTop=0;}
    if(copy)copy.disabled=false;
@@ -24241,7 +24241,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   record('manual_report_export',{eventCount:events.length},true);
   try{
    var technicalSnapshot=await collectTechnicalSnapshot();
-   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.52',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
+   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.53',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
    var blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'});
    var url=URL.createObjectURL(blob),a=document.createElement('a');
    a.href=url;a.download='r18-diagnostic-'+schoolKey+'-'+Date.now()+'.json';
