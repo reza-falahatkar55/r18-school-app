@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const html = fs.readFileSync('index.html', 'utf8');
+
+function between(startToken, endToken) {
+  const start = html.indexOf(startToken);
+  const end = html.indexOf(endToken, start + startToken.length);
+  assert.ok(start >= 0 && end > start, 'source range exists: ' + startToken);
+  return html.slice(start, end);
+}
+
+test('global Delta records request start, completion, page commit, and manager result', () => {
+  const source = between('async function syncDelta(){', '\nvar R18_TABLE_SCOPED_NAMES=');
+  for (const token of ['global_delta_started', 'global_delta_request_started',
+    'global_delta_request_completed', 'global_delta_request_failed',
+    'global_delta_page_committed', 'global_delta_completed',
+    'manager_delta_check_completed']) {
+    assert.ok(source.includes(token), 'missing global Delta diagnostic: ' + token);
+  }
+  assert.match(source, /durationMs/);
+  assert.match(source, /events:events.length/);
+  assert.match(source, /cursorScopeMatches:cursorScopeMatches()/);
+});
+
+test('successful empty Delta at sequence zero initializes only the current scoped cursor', () => {
+  const source = between('async function syncDelta(){', '\nvar R18_TABLE_SCOPED_NAMES=');
+  assert.match(source, /if(!events.length){/);
+  assert.match(source, /if(!cursorScopeMatches()&&cursor===0)/);
+  assert.match(source, /if(!setCursor(0))throw new Error/);
+  assert.match(source, /authenticated_empty_delta_at_origin/);
+  assert.doesNotMatch(source, /localStorage\.clear\(|removeItem\(CURSOR_KEY\)/);
+});
+
+test('cursor scope audit reports only component match booleans, not stored identity values', () => {
+  const source = between('function cursorScopeDiagnostics(){', '\nfunction cursorScopeMatches()');
+  for (const token of ['tenantMatches', 'accountMatches', 'roleMatches', 'classScopeMatches', 'overallMatches']) {
+    assert.ok(source.includes(token));
+  }
+  assert.doesNotMatch(source, /return\s*\{[^}]*stored\s*:/s);
+  assert.match(html, /__r18GetCursorScopeDiagnostics/);
+  assert.match(html, /جزئیات محدوده Cursor/);
+});
+
+test('table Delta records skipped, throttled, successful, and failed checks without exposing row payloads', () => {
+  const source = between('async function syncR18TableScopedDelta(force){', '\nvar R18_SERVER_READ_LABELS=');
+  for (const token of ['table_delta_started', 'table_delta_request_started',
+    'table_delta_request_completed', 'table_delta_request_failed',
+    'table_delta_completed', 'no_hydrated_tables', 'throttled',
+    'manager_table_delta_check_completed']) {
+    assert.ok(source.includes(token), 'missing table Delta diagnostic: ' + token);
+  }
+  assert.doesNotMatch(source, /student_id|full_name|message_text|record_payload/);
+});
+
+test('manager readable report displays Delta outcomes, event counts, durations, and scope breakdown', () => {
+  const source = between('<script id="r18-local-freeze-diagnostic-v1">', '</script>');
+  for (const token of ['manager_delta_check_started', 'manager_delta_check_completed',
+    'manager_table_delta_check_started', 'manager_table_delta_check_completed',
+    'cursorScopeBreakdown', 'durationMs', 'رویداد:', 'جزئیات محدوده Cursor']) {
+    assert.ok(source.includes(token), 'missing report evidence: ' + token);
+  }
+  assert.doesNotMatch(source, /\bfetch\s*\(|sendBeacon|XMLHttpRequest/);
+});
