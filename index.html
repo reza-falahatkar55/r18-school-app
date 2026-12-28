@@ -21259,14 +21259,12 @@ async function loadLocalSnapshot(){
  return true;
 }
 function cursorScopeValue(){
- // Use the same canonical identity as captureR18SyncContext; tenant must be
- // part of the key so a cursor can never be reused across schools.
- var u=user||window.user||{};
- var tenant='';try{tenant=String(currentSchoolTenantId()||'')}catch(e){}
- var account=String(u.account_id||u.id||u.username||'unknown');
- var role=String(u.role||'');
- var classes=Array.isArray(u.class_ids)?u.class_ids.map(function(id){return String(id).trim()}).filter(Boolean).sort().join(','):'';
- return JSON.stringify([tenant,account,role,classes]);
+ // One canonical identity source for global and table-scoped cursors.
+ // This prevents subtle differences in fallback values or class ordering.
+ var context=typeof captureR18SyncContext==='function'?captureR18SyncContext():null;
+ if(context)return JSON.stringify([context.tenantId,context.userId,context.role,context.classIds]);
+ var u=user||window.user||{},tenant='';try{tenant=String(currentSchoolTenantId()||'')}catch(e){}
+ return JSON.stringify([tenant,String(u.account_id||u.id||u.username||''),String(u.role||''),Array.isArray(u.class_ids)?u.class_ids.map(function(id){return String(id).trim()}).filter(Boolean).sort().join(','):'']);
 }
 function cursorScopeMatches(){try{return localStorage.getItem(CURSOR_SCOPE_KEY)===cursorScopeValue()}catch(e){return false}}
 function cursorValue(){if(!cursorScopeMatches())return 0;var n=Number(localStorage.getItem(CURSOR_KEY));return Number.isFinite(n)&&n>=0?n:0}
@@ -21728,7 +21726,32 @@ async function syncR18TableScopedDelta(force){
  r18TableSyncPromisesByContext[context.key]=task;
  try{return await task}finally{if(r18TableSyncPromisesByContext[context.key]===task)delete r18TableSyncPromisesByContext[context.key]}
 }
-async function ensureR18TableHydrated(table,allowDuringBaseline){
+var R18_SERVER_READ_LABELS={
+ sa_scores:'ارزشیابی و نمرات',sa_competencies:'شایستگی‌ها',sa_finance:'امور مالی',
+ sa_student_guidance:'هدایت تحصیلی',sa_documents:'اسناد و فایل‌ها',sa_achievements:'دستاوردها',
+ sa_weekly_schedules:'برنامه هفتگی',sa_homework_tasks:'تکالیف',sa_homework_feedback:'بازخورد تکالیف',
+ sa_class_homework:'تکالیف کلاس',sa_class_homework_feedback:'بازخورد تکالیف کلاس',
+ sa_messages:'پیام‌ها',sa_teacher_parent_link_permission:'دسترسی ارتباط با والدین'
+};
+function r18SetServerReadProgress(table,index,total){
+ try{
+  var node=document.getElementById('r18-server-read-progress');
+  if(!node){
+   node=document.createElement('div');node.id='r18-server-read-progress';
+   node.setAttribute('role','status');node.setAttribute('aria-live','polite');
+   node.style.cssText='display:block;margin:7px 0 10px;padding:8px 12px;border:1px solid #90caf9;border-radius:10px;background:#eaf4ff;color:#174b78;font-size:13px;font-weight:600;line-height:1.7;text-align:center;';
+  }
+  var welcome=document.querySelector('.wel');
+  if(welcome&&welcome.parentNode){if(node.parentNode!==welcome.parentNode||node.nextSibling!==welcome)welcome.parentNode.insertBefore(node,welcome);}
+  else{var host=document.getElementById('app')||document.body;if(node.parentNode!==host)host.insertBefore(node,host.firstChild);}
+  node.textContent='در حال خواندن '+(R18_SERVER_READ_LABELS[table]||table)+' از سرور؛ '+index+' از '+total;
+  node.hidden=false;
+ }catch(e){}
+}
+function r18HideServerReadProgress(){
+ try{var node=document.getElementById('r18-server-read-progress');if(node&&node.parentNode)node.parentNode.removeChild(node);}catch(e){}
+}
+async function ensureR18TableHydrated(table,allowDuringBaseline,readProgress){
  var context=captureR18SyncContext();if(!context)return false;
  var keyMap={sa_scores:'scores',sa_competencies:'competencies',sa_finance:'finance',sa_student_guidance:'student_guidance',sa_documents:'documents',sa_achievements:'achievements',sa_weekly_schedules:'weekly_schedules',sa_homework_tasks:'homework_tasks',sa_homework_feedback:'homework_feedback',sa_class_homework:'class_homework',sa_class_homework_feedback:'class_homework_feedback',sa_messages:'messages',sa_teacher_parent_link_permission:'teacher_parent_link_permission'};
  var key=keyMap[table];
@@ -21742,6 +21765,7 @@ async function ensureR18TableHydrated(table,allowDuringBaseline){
  if(state.hydrated.indexOf(table)>=0)return false;
  var fetchedRows=[],pageSize=500;
  if(table==='sa_messages'&&user.role==='teacher'){
+  if(readProgress){readProgress.started++;r18SetServerReadProgress(table,readProgress.started,readProgress.total);}
   var messageResult=await r18TableSyncRpc('get_sa_teacher_messages',{},context);
   if(!isCurrentR18SyncContext(context))return false;
   if(!messageResult||messageResult.error||!Array.isArray(messageResult.data))throw new Error(messageResult&&messageResult.error&&messageResult.error.message||'دریافت پیام‌های مجاز معلم ناموفق بود');
@@ -21774,6 +21798,7 @@ async function ensureR18TableHydrated(table,allowDuringBaseline){
   }
   for(var offset=0;offset<100000;offset+=pageSize){
    if(!isCurrentR18SyncContext(context))return false;
+   if(offset===0&&readProgress){readProgress.started++;r18SetServerReadProgress(table,readProgress.started,readProgress.total);}
    var pageResult=await query.range(offset,offset+pageSize-1);
    if(!isCurrentR18SyncContext(context))return false;
    if(!pageResult||pageResult.error||!Array.isArray(pageResult.data))throw new Error(pageResult&&pageResult.error&&pageResult.error.message||'بارگذاری اولیه '+table+' ناموفق بود');
@@ -21806,13 +21831,18 @@ async function hydrateR18InitialTables(context,allowDuringBaseline){
  // Each table is fetched once, verified in IndexedDB, then marked hydrated; later logins
  // reuse the saved table data and receive only table-scoped Delta events.
  var roleTables=r18TablesForCurrentRole();
- for(var i=0;i<roleTables.length;i++){
+ var currentState=readR18TableSyncState();
+ var pendingTables=currentState&&Array.isArray(currentState.hydrated)?roleTables.filter(function(table){return currentState.hydrated.indexOf(table)<0;}):roleTables.slice();
+ var readProgress={started:0,total:pendingTables.length};
+ try{
+  for(var i=0;i<roleTables.length;i++){
+   if(!isCurrentR18SyncContext(context))return false;
+   await ensureR18TableHydrated(roleTables[i],!!allowDuringBaseline,readProgress);
+  }
   if(!isCurrentR18SyncContext(context))return false;
-  await ensureR18TableHydrated(roleTables[i],!!allowDuringBaseline);
- }
- if(!isCurrentR18SyncContext(context))return false;
- window.__dastyarLocalFirstTablesReady=roleTables.slice();
- return true;
+  window.__dastyarLocalFirstTablesReady=roleTables.slice();
+  return true;
+ }finally{r18HideServerReadProgress();}
 }
 window.__r18HydrateInitialTables=hydrateR18InitialTables;
 window.__r18IsLocalFirstTableReady=function(table,classId){
