@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261228-manager-baseline-report-semantics-v10459 -->
-<!-- release-version: 2026.12.28.104.59 -->
+<!-- release-build: 20261228-table-delta-skip-report-v10460 -->
+<!-- release-version: 2026.12.28.104.60 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -45,7 +45,7 @@
 })();
 </script>
 
-<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.28.104.59</title>
+<title>دستیار مدرسه و معلم (آنلاین اول + آفلاین) v2026.12.28.104.60</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin/>
 <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" media="print" onload="this.media='all'" rel="stylesheet"/>
 
@@ -14510,8 +14510,8 @@ window.addEventListener('afterprint',function(){const area=document.getElementBy
 <script>
 (function(){
   // این نسخه همین فایل است — برای به‌روزرسانی واقعی باید فایل جدید را جایگزین کنید
-    const CURRENT_VERSION = '2026.12.28.104.59';
-    const CURRENT_BUILD = '20261228-manager-baseline-report-semantics-v10459';
+    const CURRENT_VERSION = '2026.12.28.104.60';
+    const CURRENT_BUILD = '20261228-table-delta-skip-report-v10460';
     const VERSION_URL = new URL('version.json', APP_BASE_URL).href;
   const FALLBACK_APP_URL = APP_BASE_URL;
   const box = document.getElementById('dastyar-update-box');
@@ -21808,7 +21808,7 @@ async function syncR18TableScopedDelta(force){
   var active=state&&Array.isArray(state.hydrated)?state.hydrated.filter(function(table){return roleTables.indexOf(table)>=0;}):[];
   if(!active.length){recordR18SyncEvent('table_delta_completed',{ok:false,skipped:true,reason:'no_hydrated_tables',events:0,pages:0,durationMs:Math.round(performance.now()-tableSyncStartedAt)},'manager_table_delta_check_completed');throw new Error('No secondary tables were hydrated; refusing to report a successful table Delta check');}
   var lastCheckAt=r18TableSyncLastCheckAt();
-  if(!force&&lastCheckAt>0&&Date.now()-lastCheckAt<R18_TABLE_SYNC_MIN_INTERVAL_MS){recordR18SyncEvent('table_delta_completed',{ok:true,skipped:true,reason:'throttled',events:0,pages:0,durationMs:Math.round(performance.now()-tableSyncStartedAt)},'manager_table_delta_check_completed');return true;}
+  if(!force&&lastCheckAt>0&&Date.now()-lastCheckAt<R18_TABLE_SYNC_MIN_INTERVAL_MS){recordR18SyncEvent('table_delta_completed',{ok:true,skipped:true,reason:'throttled',events:0,pages:0,activeTableCount:active.length,durationMs:Math.round(performance.now()-tableSyncStartedAt)},'manager_table_delta_check_completed');return true;}
   var changed=false,allTables=Object.create(null),total=0,pages=0;
   for(var page=0;page<40;page++){
    var cursors={};active.forEach(function(table){cursors[table]=Math.max(0,Number(state.cursors[table])||0)});
@@ -23804,7 +23804,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  'use strict';
  if(window.__r18LocalFreezeDiagnosticInstalled)return;
  window.__r18LocalFreezeDiagnosticInstalled=true;
- var BUILD='20261228-manager-baseline-report-semantics-v10459';
+ var BUILD='20261228-table-delta-skip-report-v10460';
  var MAX_EVENTS=250;
  var schoolKey='unknown-school';
  try{
@@ -23905,7 +23905,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   var saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
   if(saved&&saved.build===BUILD&&Array.isArray(saved.events))events=saved.events.slice(-MAX_EVENTS);
  }catch(e){}
- record('diagnostic_started',{build:BUILD,version:'2026.12.28.104.59'},true);
+ record('diagnostic_started',{build:BUILD,version:'2026.12.28.104.60'},true);
  window.addEventListener('error',function(event){
   var err=event&&event.error;
   record('javascript_error',{message:clean(event&&event.message||err&&err.message),file:clean(event&&event.filename,240),line:Number(event&&event.lineno||0),column:Number(event&&event.colno||0),stack:clean(err&&err.stack,1600)},true);
@@ -24092,7 +24092,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
     ms.snapshotReadBackEvidence=verifyEvent?('تأیید شد در '+verifyEvent.at):null;
     ms.cursorEvidence=cursorEvent?('ثبت شد در '+cursorEvent.at):null;
     ms.deltaEvidence=deltaEvent?((deltaEvent.detail&&deltaEvent.detail.ok===true?'موفق':'ناموفق')+' در '+deltaEvent.at+(deltaEvent.detail&&Number.isFinite(Number(deltaEvent.detail.events))?'؛ رویداد: '+Number(deltaEvent.detail.events):'')+(deltaEvent.detail&&Number.isFinite(Number(deltaEvent.detail.durationMs))?'؛ مدت: '+Number(deltaEvent.detail.durationMs)+'ms':'')):null;
-    ms.tableDeltaEvidence=tableDeltaEvent?((tableDeltaEvent.detail&&tableDeltaEvent.detail.ok===true?'موفق':'ناموفق')+' در '+tableDeltaEvent.at+(tableDeltaEvent.detail&&Number.isFinite(Number(tableDeltaEvent.detail.events))?'؛ رویداد: '+Number(tableDeltaEvent.detail.events):'')+(tableDeltaEvent.detail&&Number.isFinite(Number(tableDeltaEvent.detail.durationMs))?'؛ مدت: '+Number(tableDeltaEvent.detail.durationMs)+'ms':'')):null;
+    ms.tableDeltaEvidence=tableDeltaEvent?((tableDeltaEvent.detail&&tableDeltaEvent.detail.skipped===true?'اجرا نشد؛ علت skip: '+String(tableDeltaEvent.detail.reason||'نامشخص'):(tableDeltaEvent.detail&&tableDeltaEvent.detail.ok===true?'درخواست Delta اجرا شد':'ناموفق'))+' در '+tableDeltaEvent.at+(tableDeltaEvent.detail&&Number.isFinite(Number(tableDeltaEvent.detail.events))?'؛ رویداد: '+Number(tableDeltaEvent.detail.events):'')+(tableDeltaEvent.detail&&Number.isFinite(Number(tableDeltaEvent.detail.activeTableCount))?'؛ جدول فعال: '+Number(tableDeltaEvent.detail.activeTableCount):'')+(tableDeltaEvent.detail&&Number.isFinite(Number(tableDeltaEvent.detail.durationMs))?'؛ مدت: '+Number(tableDeltaEvent.detail.durationMs)+'ms':'')):null;
     ms.tableDeltaSkipped=tableDeltaEvent&&tableDeltaEvent.detail?tableDeltaEvent.detail.skipped===true:null;
     ms.tableDeltaSkipReason=tableDeltaEvent&&tableDeltaEvent.detail?String(tableDeltaEvent.detail.reason||'')||null:null;
     ms.tableDeltaActiveTableCount=tableDeltaEvent&&tableDeltaEvent.detail&&Number.isFinite(Number(tableDeltaEvent.detail.activeTableCount))?Number(tableDeltaEvent.detail.activeTableCount):null;
@@ -24228,8 +24228,8 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
    line('آخرین بررسی Delta عمومی از این نسخه',m.deltaEvidence||'از زمان نصب این نسخه مشاهده نشده');
    line('آخرین بررسی Delta جدول‌های ثانویه',m.tableDeltaEvidence||'از زمان نصب این نسخه مشاهده نشده');
    line('تعداد جدول‌های فعال در آخرین بررسی Delta',m.tableDeltaActiveTableCount===null?'ثبت نشده':m.tableDeltaActiveTableCount);
-   line('آیا آخرین بررسی Delta رد شده بود؟',m.tableDeltaSkipped===null?'نامشخص':(m.tableDeltaSkipped?'بله':'خیر'));
-   line('علت رد شدن آخرین بررسی Delta',m.tableDeltaSkipReason||'ندارد/ثبت نشده');
+   line('آیا اجرای Delta به‌صورت skip ثبت شد؟',m.tableDeltaSkipped===null?'نامشخص':(m.tableDeltaSkipped?'بله':'خیر'));
+   line('علت skip شدن Delta',m.tableDeltaSkipReason||'ندارد/ثبت نشده');
    line('نتیجه baseline جدول‌های ثانویه',m.tableBaselineEvidence||'ثبت نشده');
    line('خطای baseline جدول‌های ثانویه',m.tableBaselineFailure||'ثبت نشده');
    if(m.baselineTableRowCounts)Object.keys(m.baselineTableRowCounts).sort().forEach(function(k){line('ردیف دریافتی baseline '+k,m.baselineTableRowCounts[k]);});
@@ -24284,7 +24284,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   if(button){button.disabled=true;button.textContent='در حال تهیه گزارش…';}
   try{
    var technicalSnapshot=await collectTechnicalSnapshot();
-   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.59',schoolKey:schoolKey,activeRole:technicalSnapshot.activeRole,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
+   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.60',schoolKey:schoolKey,activeRole:technicalSnapshot.activeRole,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
    var text=readableHealthReport(report);
    if(output){output.value=text;output.style.display='block';output.scrollTop=0;}
    if(copy)copy.disabled=false;
@@ -24317,7 +24317,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   record('manual_report_export',{eventCount:events.length},true);
   try{
    var technicalSnapshot=await collectTechnicalSnapshot();
-   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.59',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
+   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.60',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
    var blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'});
    var url=URL.createObjectURL(blob),a=document.createElement('a');
    a.href=url;a.download='r18-diagnostic-'+schoolKey+'-'+Date.now()+'.json';
