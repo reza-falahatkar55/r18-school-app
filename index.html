@@ -21195,6 +21195,7 @@ window.__dastyarPersistentDeltaInstalled=true;
 var CURSOR_KEY='dastyar_sync_cursor_v1';
 var CURSOR_SCOPE_KEY='dastyar_sync_cursor_scope_v1';
 var CIRCUIT_KEY='dastyar_delta_circuit_until_v1';
+function recordR18SyncEvent(type,detail,managerType){try{if(typeof window.__r18RecordLocalDiagnosticEvent==='function')window.__r18RecordLocalDiagnosticEvent(type,detail||{},true);}catch(e){}try{if(managerType&&user&&['admin','manager'].indexOf(String(user.role||''))>=0&&typeof window.__r18RecordManagerSyncDiagnostic==='function')window.__r18RecordManagerSyncDiagnostic(managerType,detail||{});}catch(e){}}
 window.__dastyarIsDeltaCircuitOpen=function(){var until=0;try{until=Number(localStorage.getItem(CIRCUIT_KEY))||0}catch(e){}window.__dastyarDeltaCircuitOpenUntil=until;return until>Date.now();};
 window.__dastyarResetDeltaCircuitAfterVerifiedLogin=function(){try{localStorage.removeItem(CIRCUIT_KEY)}catch(e){}window.__dastyarDeltaCircuitOpenUntil=0;return true;};
 window.__dastyarOpenDeltaCircuit=function(){var until=Date.now()+300000;try{localStorage.setItem(CIRCUIT_KEY,String(until))}catch(e){}window.__dastyarDeltaCircuitOpenUntil=until;};
@@ -21272,6 +21273,8 @@ function cursorScopeValue(){
  }
  return JSON.stringify([tenant,account,role,classes]);
 }
+function cursorScopeDiagnostics(){var stored=null,expected=null,present=false,valid=false;try{var raw=localStorage.getItem(CURSOR_SCOPE_KEY);present=raw!==null&&raw!=='';if(present)stored=JSON.parse(raw);expected=JSON.parse(cursorScopeValue());valid=Array.isArray(stored)&&stored.length===4&&Array.isArray(expected)&&expected.length===4;}catch(e){}return {storedScopePresent:present,storedShapeValid:valid,tenantMatches:!!(valid&&String(stored[0])===String(expected[0])),accountMatches:!!(valid&&String(stored[1])===String(expected[1])),roleMatches:!!(valid&&String(stored[2])===String(expected[2])),classScopeMatches:!!(valid&&String(stored[3])===String(expected[3])),overallMatches:!!(valid&&JSON.stringify(stored)===JSON.stringify(expected))};}
+window.__r18GetCursorScopeDiagnostics=cursorScopeDiagnostics;
 function cursorScopeMatches(){try{return localStorage.getItem(CURSOR_SCOPE_KEY)===cursorScopeValue()}catch(e){return false}}
 function cursorValue(){if(!cursorScopeMatches())return 0;var n=Number(localStorage.getItem(CURSOR_KEY));return Number.isFinite(n)&&n>=0?n:0}
 function setCursor(n){
@@ -21559,14 +21562,26 @@ async function syncDelta(){
  if(window.__dastyarIsDeltaCircuitOpen&&window.__dastyarIsDeltaCircuitOpen())return false;
  var context=captureR18SyncContext();if(!context)return false;
  if(deltaPromisesByContext[context.key])return deltaPromisesByContext[context.key];
+ var syncStartedAt=performance.now(),scopeAtStart=cursorScopeDiagnostics();
+ recordR18SyncEvent('global_delta_started',{cursorScopeMatches:scopeAtStart.overallMatches,cursorBefore:cursorValue(),scopeBreakdown:scopeAtStart},'manager_delta_check_started');
  var task=(async function(){
-  var cursor=cursorValue(),total=0,anyChanged=false,allSpecial=Object.create(null),allTables=Object.create(null);
+  var cursor=cursorValue(),total=0,pages=0,anyChanged=false,allSpecial=Object.create(null),allTables=Object.create(null);
   for(var page=0;page<40;page++){
    r18SetServerReadProgress('__delta',1,1);
-   var response=await fetchAuthorizedDeltaPage(cursor);
+   var requestStartedAt=performance.now(),response;
+   recordR18SyncEvent('global_delta_request_started',{page:page+1,cursor:cursor});
+   try{response=await fetchAuthorizedDeltaPage(cursor);}catch(requestError){recordR18SyncEvent('global_delta_request_failed',{page:page+1,durationMs:Math.round(performance.now()-requestStartedAt),errorType:String(requestError&&requestError.name||'Error')});throw requestError;}
    if(!isCurrentR18SyncContext(context))return false;
-   if(!response||response.error||!Array.isArray(response.data))throw new Error(response&&response.error&&response.error.message||'Incremental sync endpoint unavailable');
-   var events=response.data;if(!events.length){r18HideServerReadProgress();break;}
+   if(!response||response.error||!Array.isArray(response.data)){recordR18SyncEvent('global_delta_request_failed',{page:page+1,durationMs:Math.round(performance.now()-requestStartedAt),errorType:'invalid_or_error_response'});throw new Error(response&&response.error&&response.error.message||'Incremental sync endpoint unavailable');}
+   var events=response.data;pages++;
+   recordR18SyncEvent('global_delta_request_completed',{page:page+1,durationMs:Math.round(performance.now()-requestStartedAt),events:events.length,status:events.length?'events':'empty'});
+   if(!events.length){
+    if(!cursorScopeMatches()&&cursor===0){
+     if(!setCursor(0))throw new Error('Empty Delta response could not initialize the scoped cursor');
+     recordR18SyncEvent('global_delta_cursor_scope_initialized',{cursor:0,reason:'authenticated_empty_delta_at_origin',scopeMatches:cursorScopeMatches()});
+    }
+    r18HideServerReadProgress();break;
+   }
    r18ShowServerReadTableList(events,'تغییرات دریافت‌شده از سرور');
    var applied=await applyDeltaPage(events,false,context);
    if(!isCurrentR18SyncContext(context))return false;
@@ -21578,8 +21593,9 @@ async function syncDelta(){
    var maxSeq=events.reduce(function(m,e){return Math.max(m,Number(e.seq)||0)},cursor);
    if(maxSeq<=cursor)throw new Error('Incremental sync cursor did not advance');
    if(!isCurrentR18SyncContext(context))return false;
-   cursor=maxSeq;
+   var previousCursor=cursor;cursor=maxSeq;
    if(!setCursor(cursor))throw new Error('Incremental sync cursor could not be durably stored; the page will be replayed safely');
+   recordR18SyncEvent('global_delta_page_committed',{page:page+1,events:events.length,cursorBefore:previousCursor,cursorAfter:cursor,cursorAdvanced:cursor>previousCursor,changed:!!applied.changed});
    total+=events.length;
    if(events.length<500)break;
    if(page===39)throw new Error('Incremental sync backlog exceeds safe page limit');
@@ -21593,10 +21609,12 @@ async function syncDelta(){
   try{localStorage.removeItem(CIRCUIT_KEY)}catch(e){}
   window.__dastyarDeltaCircuitOpenUntil=0;window.__dastyarDeltaSyncReady=true;
   window.__dastyarLastDeltaSyncAt=Date.now();
+  recordR18SyncEvent('global_delta_completed',{ok:true,events:total,pages:pages,durationMs:Math.round(performance.now()-syncStartedAt),cursorScopeMatches:cursorScopeMatches(),cursor:cursor,changed:anyChanged},'manager_delta_check_completed');
   if(!window.__dastyarPulseSyncActive&&typeof window.__dastyarSchedulePulseDeltaSync==='function')window.__dastyarSchedulePulseDeltaSync();
   return true;
  })().catch(function(e){
   if(!isCurrentR18SyncContext(context))return false;
+  recordR18SyncEvent('global_delta_completed',{ok:false,durationMs:Math.round(performance.now()-syncStartedAt),cursorScopeMatches:cursorScopeMatches(),errorType:String(e&&e.name||'Error')},'manager_delta_check_completed');
   if(window.__dastyarOpenDeltaCircuit)window.__dastyarOpenDeltaCircuit();
   console.warn('همگام‌سازی افزایشی ناموفق بود؛ برای جلوگیری از فشار مجدد، درخواست‌های افزایشی تا پنج دقیقه متوقف شدند و اطلاعات محلی حفظ شد.',e);
   return false;
@@ -21652,21 +21670,29 @@ function saveR18TableSyncState(state,context){
 }
 async function r18TableSyncRpc(functionName,args,context){
  if(context&&!isCurrentR18SyncContext(context))throw new Error('Table sync belongs to an expired teacher session');
- var token=await ensureStudentPhotoSession();
- if(context&&!isCurrentR18SyncContext(context))throw new Error('Table sync belongs to an expired teacher session');
- if(!token)throw new Error('نشست همگام‌سازی جدول‌ها در دسترس نیست');
- var payload=Object.assign({},args||{},{p_token:token});
- var response=await sb.rpc(functionName,payload);
- if(context&&!isCurrentR18SyncContext(context))throw new Error('Table sync belongs to an expired teacher session');
- if(response&&response.error&&((response.error.code==='28000')||/SYNC_AUTH_(REQUIRED|INVALID_OR_EXPIRED)/.test(String(response.error.message||'')))){
-  studentPhotoSessionToken='';
-  token=await ensureStudentPhotoSession();
-  if(!token)throw new Error('تمدید نشست همگام‌سازی جدول‌ها ناموفق بود');
-  payload.p_token=token;
-  response=await sb.rpc(functionName,payload);
+ var rpcStartedAt=performance.now(),rpcName=String(functionName||'unknown').slice(0,80);
+ recordR18SyncEvent('table_sync_rpc_started',{functionName:rpcName});
+ try{
+  var token=await ensureStudentPhotoSession();
   if(context&&!isCurrentR18SyncContext(context))throw new Error('Table sync belongs to an expired teacher session');
+  if(!token)throw new Error('نشست همگام‌سازی جدول‌ها در دسترس نیست');
+  var payload=Object.assign({},args||{},{p_token:token});
+  var response=await sb.rpc(functionName,payload);
+  if(context&&!isCurrentR18SyncContext(context))throw new Error('Table sync belongs to an expired teacher session');
+  if(response&&response.error&&((response.error.code==='28000')||/SYNC_AUTH_(REQUIRED|INVALID_OR_EXPIRED)/.test(String(response.error.message||'')))){
+   studentPhotoSessionToken='';
+   token=await ensureStudentPhotoSession();
+   if(!token)throw new Error('تمدید نشست همگام‌سازی جدول‌ها ناموفق بود');
+   payload.p_token=token;
+   response=await sb.rpc(functionName,payload);
+   if(context&&!isCurrentR18SyncContext(context))throw new Error('Table sync belongs to an expired teacher session');
+  }
+  recordR18SyncEvent('table_sync_rpc_completed',{functionName:rpcName,durationMs:Math.round(performance.now()-rpcStartedAt),status:response&&response.error?'error':'success',rowCount:response&&Array.isArray(response.data)?response.data.length:null});
+  return response;
+ }catch(error){
+  recordR18SyncEvent('table_sync_rpc_failed',{functionName:rpcName,durationMs:Math.round(performance.now()-rpcStartedAt),errorType:String(error&&error.name||'Error')});
+  throw error;
  }
- return response;
 }
 async function ensureR18TableWatermarks(context){
  context=context||captureR18SyncContext();if(context&&!isCurrentR18SyncContext(context))return null;
@@ -21689,22 +21715,27 @@ async function syncR18TableScopedDelta(force){
  if(!user||!sb||!navigator.onLine||window.isOffline||typeof sb.rpc!=='function')return false;
  var context=captureR18SyncContext();if(!context)return false;
  if(r18TableSyncPromisesByContext[context.key])return r18TableSyncPromisesByContext[context.key];
+ var tableSyncStartedAt=performance.now();
+ recordR18SyncEvent('table_delta_started',{force:!!force,scopeMatches:localStorage.getItem(R18_TABLE_STATE_SCOPE_KEY)===r18TableSyncScope()},'manager_table_delta_check_started');
  var task=(async function(){
   var state=await ensureR18TableWatermarks(context);
   if(!state||!isCurrentR18SyncContext(context))return false;
   var roleTables=r18TablesForCurrentRole();
   var active=state.hydrated.filter(function(table){return roleTables.indexOf(table)>=0});
-  if(!active.length)return true;
+  if(!active.length){recordR18SyncEvent('table_delta_completed',{ok:true,skipped:true,reason:'no_hydrated_tables',events:0,pages:0,durationMs:Math.round(performance.now()-tableSyncStartedAt)},'manager_table_delta_check_completed');return true;}
   var lastCheckAt=r18TableSyncLastCheckAt();
-  if(!force&&lastCheckAt>0&&Date.now()-lastCheckAt<R18_TABLE_SYNC_MIN_INTERVAL_MS)return true;
-  var changed=false,allTables=Object.create(null),total=0;
+  if(!force&&lastCheckAt>0&&Date.now()-lastCheckAt<R18_TABLE_SYNC_MIN_INTERVAL_MS){recordR18SyncEvent('table_delta_completed',{ok:true,skipped:true,reason:'throttled',events:0,pages:0,durationMs:Math.round(performance.now()-tableSyncStartedAt)},'manager_table_delta_check_completed');return true;}
+  var changed=false,allTables=Object.create(null),total=0,pages=0;
   for(var page=0;page<40;page++){
    var cursors={};active.forEach(function(table){cursors[table]=Math.max(0,Number(state.cursors[table])||0)});
    r18SetServerReadProgress('__delta',1,1);
-   var response=await r18TableSyncRpc('get_sa_sync_changes_by_table',{p_cursors:cursors,p_limit_per_table:100},context);
+   var requestStartedAt=performance.now();recordR18SyncEvent('table_delta_request_started',{page:page+1,activeTableCount:active.length});
+   var response;
+   try{response=await r18TableSyncRpc('get_sa_sync_changes_by_table',{p_cursors:cursors,p_limit_per_table:100},context);}catch(tableRequestError){recordR18SyncEvent('table_delta_request_failed',{page:page+1,durationMs:Math.round(performance.now()-requestStartedAt),errorType:String(tableRequestError&&tableRequestError.name||'Error')});throw tableRequestError;}
    if(!isCurrentR18SyncContext(context))return false;
-   if(!response||response.error||!Array.isArray(response.data))throw new Error(response&&response.error&&response.error.message||'دریافت تغییرات جدول‌ها ناموفق بود');
-   var events=response.data;if(!events.length){r18HideServerReadProgress();break;}
+   if(!response||response.error||!Array.isArray(response.data)){recordR18SyncEvent('table_delta_request_failed',{page:page+1,durationMs:Math.round(performance.now()-requestStartedAt),errorType:'invalid_or_error_response'});throw new Error(response&&response.error&&response.error.message||'دریافت تغییرات جدول‌ها ناموفق بود');}
+   var events=response.data;pages++;recordR18SyncEvent('table_delta_request_completed',{page:page+1,durationMs:Math.round(performance.now()-requestStartedAt),events:events.length,status:events.length?'events':'empty',activeTableCount:active.length});
+   if(!events.length){r18HideServerReadProgress();break;}
    r18ShowServerReadTableList(events,'تغییرات دریافت‌شده از سرور');
    var applied=await applyDeltaPage(events,true,context);
    if(!isCurrentR18SyncContext(context))return false;
@@ -21727,9 +21758,11 @@ async function syncR18TableScopedDelta(force){
   if(changed)await refreshDeltaUi({changed:true,tables:Object.keys(allTables),special:{},events:total,tableScoped:true},context);
   if(!isCurrentR18SyncContext(context))return false;
   markR18TableSyncLastCheck(context);
+  recordR18SyncEvent('table_delta_completed',{ok:true,events:total,pages:pages,durationMs:Math.round(performance.now()-tableSyncStartedAt),changed:changed,activeTableCount:active.length},'manager_table_delta_check_completed');
   return true;
  })().catch(function(error){
   if(!isCurrentR18SyncContext(context))return false;
+  recordR18SyncEvent('table_delta_completed',{ok:false,durationMs:Math.round(performance.now()-tableSyncStartedAt),errorType:String(error&&error.name||'Error')},'manager_table_delta_check_completed');
   console.warn('همگام‌سازی مستقل جدول‌ها ناموفق بود؛ شماره‌های پیگیری حفظ شدند تا تلاش بعدی داده‌ای را جا نیاندازد.',error);
   return false;
  }).finally(r18HideServerReadProgress);
@@ -22459,7 +22492,7 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
  if(!Number.isFinite(initialGlobalWatermark)){var watermarkValues=Object.values(initialTableSyncState&&initialTableSyncState.cursors||{}).map(Number).filter(Number.isFinite);initialGlobalWatermark=watermarkValues.length?Math.min.apply(null,watermarkValues):0;}
  var cursorPresent=localStorage.getItem(CURSOR_KEY)!==null&&cursorScopeMatches();
  var managerSyncActive=!!(user&&(user.role==='admin'||user.role==='manager'));
- if(managerSyncActive&&!cursorPresent&&typeof window.__r18RecordManagerSyncDiagnostic==='function')window.__r18RecordManagerSyncDiagnostic('manager_baseline_started',{localSnapshotAvailable:hasLocal});
+ if(managerSyncActive&&!cursorPresent){var scopeAudit=cursorScopeDiagnostics();recordR18SyncEvent('cursor_scope_mismatch_detected',scopeAudit,'manager_cursor_scope_mismatch');if(typeof window.__r18RecordManagerSyncDiagnostic==='function')window.__r18RecordManagerSyncDiagnostic('manager_baseline_started',{localSnapshotAvailable:hasLocal,cursorScopeBreakdown:scopeAudit});}
  // Older releases wrote a marker that forced a full teacher download after logout.
  // It is obsolete: a valid tenant/account/class-scoped snapshot plus cursor is reusable.
  // Remove only this legacy marker; never clear the snapshot, cursors, or pending queues.
@@ -22505,7 +22538,7 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
     window.__dastyarDeltaBaselineTablesSuccess=false;
     throw new Error('ذخیره cursor اولیه در حافظه محلی تأیید نشد');
    }
-      if(managerSyncActive&&typeof window.__r18RecordManagerSyncDiagnostic==='function')window.__r18RecordManagerSyncDiagnostic('manager_cursor_committed',{cursorValid:true,cursor:cursorValue()});
+      if(managerSyncActive&&typeof window.__r18RecordManagerSyncDiagnostic==='function')window.__r18RecordManagerSyncDiagnostic('manager_cursor_committed',{cursorValid:true,cursor:cursorValue(),scopeMatches:cursorScopeMatches(),scopeBreakdown:cursorScopeDiagnostics()});
       if(typeof originalDocsRefresh==='function')await originalDocsRefresh();
       try{await hydrateR18InitialTables(captureR18SyncContext(),true);}
       catch(hydrationError){throw new Error('تکمیل baseline همه جدول‌های مدرسه ناموفق بود: '+String(hydrationError&&hydrationError.message||hydrationError));}
@@ -22559,7 +22592,7 @@ if(typeof originalReload==='function')window.reloadAll=async function(){
     window.__dastyarDeltaBaselineTablesSuccess=false;
     throw new Error('ذخیره cursor اولیه در حافظه محلی تأیید نشد');
    }
-  if(managerSyncActive&&typeof window.__r18RecordManagerSyncDiagnostic==='function')window.__r18RecordManagerSyncDiagnostic('manager_cursor_committed',{cursorValid:true,cursor:cursorValue()});
+  if(managerSyncActive&&typeof window.__r18RecordManagerSyncDiagnostic==='function')window.__r18RecordManagerSyncDiagnostic('manager_cursor_committed',{cursorValid:true,cursor:cursorValue(),scopeMatches:cursorScopeMatches(),scopeBreakdown:cursorScopeDiagnostics()});
   if(typeof originalDocsRefresh==='function')await originalDocsRefresh();
   window.__dastyarDeltaBaselinePending=false;
   try{await hydrateR18InitialTables(captureR18SyncContext());}
@@ -23665,7 +23698,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  'use strict';
  if(window.__r18LocalFreezeDiagnosticInstalled)return;
  window.__r18LocalFreezeDiagnosticInstalled=true;
- var BUILD='20261227-attendance-row-merge';
+ var BUILD='20261228-delta-observability-cursor-scope';
  var MAX_EVENTS=250;
  var schoolKey='unknown-school';
  try{
@@ -23879,12 +23912,16 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
     ms.globalCursorScopeMatches=typeof cursorScopeMatches==='function'?cursorScopeMatches():false;
     ms.globalCursorValue=ms.globalCursorScopeMatches?Number(localStorage.getItem('dastyar_sync_cursor_v1'))||0:null;
     ms.globalCursorValid=ms.globalCursorScopeMatches&&ms.globalCursorValue!==null&&Number.isFinite(ms.globalCursorValue)&&ms.globalCursorValue>=0;
+    ms.cursorScopeBreakdown=typeof window.__r18GetCursorScopeDiagnostics==='function'?window.__r18GetCursorScopeDiagnostics():null;
     ms.snapshotAvailable=!!(report.snapshot&&report.snapshot.available);
     var required=['users','classes','students','attendance','activities','evaluations','discipline'];
     ms.coreSnapshotComplete=required.every(function(key){return Array.isArray(snap&&snap[key]);});
     var state=JSON.parse(localStorage.getItem('dastyar_table_sync_state_v1')||'null');
     var expectedScope=typeof r18TableSyncScope==='function'?r18TableSyncScope():'';
     ms.tableStateScopeMatches=!!(expectedScope&&localStorage.getItem('dastyar_table_sync_scope_v1')===expectedScope);
+    var storedTableScope=String(localStorage.getItem('dastyar_table_sync_scope_v1')||''),tableSep=storedTableScope.indexOf('|'),storedTableCursorScope=null,expectedTableCursorScope=null,expectedTenant='';
+    try{expectedTenant=String(currentSchoolTenantId()||'');expectedTableCursorScope=JSON.parse(cursorScopeValue());if(tableSep>=0)storedTableCursorScope=JSON.parse(storedTableScope.slice(tableSep+1));}catch(e){}
+    ms.tableStateScopeBreakdown={tenantMatches:tableSep>=0&&storedTableScope.slice(0,tableSep)===expectedTenant,accountMatches:Array.isArray(storedTableCursorScope)&&String(storedTableCursorScope[1])===String(expectedTableCursorScope&&expectedTableCursorScope[1]),roleMatches:Array.isArray(storedTableCursorScope)&&String(storedTableCursorScope[2])===String(expectedTableCursorScope&&expectedTableCursorScope[2]),classScopeMatches:Array.isArray(storedTableCursorScope)&&String(storedTableCursorScope[3])===String(expectedTableCursorScope&&expectedTableCursorScope[3])};
     if(ms.tableStateScopeMatches&&state&&typeof state==='object'){
      ms.hydratedTables=Array.isArray(state.hydrated)?state.hydrated.map(function(x){return String(x);}):[];
      ms.tableCursorCount=state.cursors&&typeof state.cursors==='object'?Object.keys(state.cursors).length:0;
@@ -23900,8 +23937,8 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
     ms.baselineEvidence=baseEvent?('مشاهده شد در '+baseEvent.at):null;
     ms.snapshotReadBackEvidence=verifyEvent?('تأیید شد در '+verifyEvent.at):null;
     ms.cursorEvidence=cursorEvent?('ثبت شد در '+cursorEvent.at):null;
-    ms.deltaEvidence=deltaEvent?((deltaEvent.detail&&deltaEvent.detail.ok===true?'موفق':'ناموفق')+' در '+deltaEvent.at):null;
-    ms.tableDeltaEvidence=tableDeltaEvent?((tableDeltaEvent.detail&&tableDeltaEvent.detail.ok===true?'موفق':'ناموفق')+' در '+tableDeltaEvent.at):null;
+    ms.deltaEvidence=deltaEvent?((deltaEvent.detail&&deltaEvent.detail.ok===true?'موفق':'ناموفق')+' در '+deltaEvent.at+(deltaEvent.detail&&Number.isFinite(Number(deltaEvent.detail.events))?'؛ رویداد: '+Number(deltaEvent.detail.events):'')+(deltaEvent.detail&&Number.isFinite(Number(deltaEvent.detail.durationMs))?'؛ مدت: '+Number(deltaEvent.detail.durationMs)+'ms':'')):null;
+    ms.tableDeltaEvidence=tableDeltaEvent?((tableDeltaEvent.detail&&tableDeltaEvent.detail.ok===true?'موفق':'ناموفق')+' در '+tableDeltaEvent.at+(tableDeltaEvent.detail&&Number.isFinite(Number(tableDeltaEvent.detail.events))?'؛ رویداد: '+Number(tableDeltaEvent.detail.events):'')+(tableDeltaEvent.detail&&Number.isFinite(Number(tableDeltaEvent.detail.durationMs))?'؛ مدت: '+Number(tableDeltaEvent.detail.durationMs)+'ms':'')):null;
     ms.baselineTableRowCounts=baseEvent&&baseEvent.detail?baseEvent.detail.tableRowCounts||null:null;
    }
   }catch(managerAuditError){report.managerSync.readStatus='unavailable';}
@@ -24010,10 +24047,14 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
    line('Snapshot مدرسه موجود',m.snapshotAvailable?'بله':'خیر');
    line('وجود ساختار جدول‌های پایه در Snapshot',m.coreSnapshotComplete===null?'نامشخص':(m.coreSnapshotComplete?'بله':'خیر'));
    line('تطابق cursor با حساب/نقش',m.globalCursorScopeMatches?'بله':'خیر');
+   var scopeParts=m.cursorScopeBreakdown||{};
+   line('جزئیات محدوده Cursor (مدرسه/حساب/نقش/کلاس‌ها)',[scopeParts.tenantMatches?'مطابق':'نامطابق',scopeParts.accountMatches?'مطابق':'نامطابق',scopeParts.roleMatches?'مطابق':'نامطابق',scopeParts.classScopeMatches?'مطابق':'نامطابق'].join(' / '));
    line('cursor عمومی معتبر',m.globalCursorValid?'بله':'خیر');
    line('جدول‌های ثانویه baseline شده',m.hydratedTables&&m.hydratedTables.length?m.hydratedTables.join('، '):'هیچ‌کدام/ثبت نشده');
    line('تعداد cursorهای جدول ثانویه',m.tableCursorCount);
    line('تطابق محدوده state جدول‌ها',m.tableStateScopeMatches?'بله':'خیر');
+   var tableScopeParts=m.tableStateScopeBreakdown||{};
+   line('جزئیات محدوده جدول‌ها (مدرسه/حساب/نقش/کلاس‌ها)',[tableScopeParts.tenantMatches?'مطابق':'نامطابق',tableScopeParts.accountMatches?'مطابق':'نامطابق',tableScopeParts.roleMatches?'مطابق':'نامطابق',tableScopeParts.classScopeMatches?'مطابق':'نامطابق'].join(' / '));
    line('شواهد baseline از این نسخه',m.baselineEvidence||'از زمان نصب این نسخه مشاهده نشده');
    line('تأیید read-back از این نسخه',m.snapshotReadBackEvidence||'از زمان نصب این نسخه مشاهده نشده');
    line('ثبت cursor پس از baseline',m.cursorEvidence||'از زمان نصب این نسخه مشاهده نشده');
@@ -24063,7 +24104,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   line('وقفه‌های رشته اصلی',types.main_thread_gap||0);
   lines.push('');lines.push('آخرین رویدادهای تشخیصی (بدون شناسه کلاس/دانش‌آموز یا محتوای رکورد):');
   events.slice(-25).forEach(function(e){var extra=e.detail&&e.detail.durationMs?' | مدت '+e.detail.durationMs+'ms':(e.detail&&e.detail.gapMs?' | وقفه '+e.detail.gapMs+'ms':'');lines.push((e.at||'')+' | '+e.type+extra);});
-  lines.push('');lines.push('توضیح: نبود رویداد Delta با صفر تغییر، به‌تنهایی نشانه خرابی نیست. Resource Timing نیز شمار قطعی درخواست‌ها یا حجم دقیق داده هر جدول را تضمین نمی‌کند.');
+  lines.push('');lines.push('توضیح: رویدادهای Delta در این گزارش، شروع/پایان درخواست و نتیجه خالی یا دارای تغییر را از هم جدا می‌کنند. نبود رویداد قدیمی‌تر از نصب نسخه تشخیصی، به‌معنی اثبات نشدن آن رویداد است. Resource Timing نیز شمار قطعی درخواست‌ها یا حجم دقیق داده هر جدول را تضمین نمی‌کند.');
   return lines.join('\n');
  }
  async function buildReadable(){
