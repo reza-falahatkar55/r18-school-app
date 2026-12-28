@@ -60,7 +60,7 @@ test('table scope parser accepts up to fifteen JSON string wrappers but still re
 
 test('read-only report independently exposes safe table-scope forensic metadata', () => {
   assert.match(app, /function inspectManagerTableScope\(raw,expectedTenant,expectedTuple\)/);
-  assert.match(app, /tableScopeInspection=inspectManagerTableScope\(storedTableScope,expectedTenant,expectedTableCursorScope\)/);
+  assert.match(app, /window\\.__r18GetManagerTableScopeDiagnostics\\(storedTableScope\\)/);
   assert.match(app, /json_wrapper_depth_exceeded/);
   assert.match(app, /separatorCount:raw\.split\('\|'\)\.length-1/);
   assert.match(app, /componentLengths/);
@@ -73,7 +73,7 @@ test('manager scope report bridge reads the expected tuple inside the core sync 
   const start = app.indexOf('function parseR18TableScopeTuple(payload)');
   const end = app.indexOf('function normalizeEquivalentR18TableSyncScope()', start);
   const source = app.slice(start, end);
-  assert.match(source, /window\\.__r18GetManagerTableScopeDiagnostics=r18ManagerTableScopeDiagnostics/);
+  assert.ok(source.includes('window.__r18GetManagerTableScopeDiagnostics=r18ManagerTableScopeDiagnostics'));
   const expected = ['tenant-1', 'account-1', 'admin', ''];
   const context = {
     window: {},
