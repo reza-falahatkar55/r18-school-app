@@ -21751,6 +21751,14 @@ function r18SetServerReadProgress(table,index,total){
 function r18HideServerReadProgress(){
  try{var node=document.getElementById('r18-server-read-progress');if(node&&node.parentNode)node.parentNode.removeChild(node);}catch(e){}
 }
+function r18TableWillReadFromServer(table){
+ if(!(user&&user.role==='teacher'))return true;
+ if(table==='sa_messages')return true;
+ if(table==='sa_scores'||table==='sa_competencies')return Array.isArray(cache.students)&&cache.students.length>0;
+ var classIds=Array.isArray(user.class_ids)?user.class_ids.map(String).filter(Boolean):[];
+ if(!classIds.length){try{classIds=(typeof myClasses==='function'?myClasses():[]).map(function(row){return row&&row.id!=null?String(row.id):''}).filter(Boolean)}catch(e){}}
+ return classIds.length>0;
+}
 async function ensureR18TableHydrated(table,allowDuringBaseline,readProgress){
  var context=captureR18SyncContext();if(!context)return false;
  var keyMap={sa_scores:'scores',sa_competencies:'competencies',sa_finance:'finance',sa_student_guidance:'student_guidance',sa_documents:'documents',sa_achievements:'achievements',sa_weekly_schedules:'weekly_schedules',sa_homework_tasks:'homework_tasks',sa_homework_feedback:'homework_feedback',sa_class_homework:'class_homework',sa_class_homework_feedback:'class_homework_feedback',sa_messages:'messages',sa_teacher_parent_link_permission:'teacher_parent_link_permission'};
@@ -21832,7 +21840,7 @@ async function hydrateR18InitialTables(context,allowDuringBaseline){
  // reuse the saved table data and receive only table-scoped Delta events.
  var roleTables=r18TablesForCurrentRole();
  var currentState=readR18TableSyncState();
- var pendingTables=currentState&&Array.isArray(currentState.hydrated)?roleTables.filter(function(table){return currentState.hydrated.indexOf(table)<0;}):roleTables.slice();
+ var pendingTables=(currentState&&Array.isArray(currentState.hydrated)?roleTables.filter(function(table){return currentState.hydrated.indexOf(table)<0;}):roleTables.slice()).filter(r18TableWillReadFromServer);
  var readProgress={started:0,total:pendingTables.length};
  try{
   for(var i=0;i<roleTables.length;i++){
