@@ -2,8 +2,8 @@
 
 <html dir="rtl" lang="fa">
 <head>
-<!-- release-build: 20261228-manager-diagnostic-scope-bound-v10453 -->
-<!-- release-version: 2026.12.28.104.53 -->
+<!-- release-build: 20261228-table-scope-forensics-v10454 -->
+<!-- release-version: 2026.12.28.104.54 -->
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
 <meta http-equiv="Pragma" content="no-cache"/>
 <meta http-equiv="Expires" content="0"/>
@@ -23774,7 +23774,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
  'use strict';
  if(window.__r18LocalFreezeDiagnosticInstalled)return;
  window.__r18LocalFreezeDiagnosticInstalled=true;
- var BUILD='20261228-manager-diagnostic-scope-bound-v10453';
+ var BUILD='20261228-table-scope-forensics-v10454';
  var MAX_EVENTS=250;
  var schoolKey='unknown-school';
  try{
@@ -23836,6 +23836,22 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
    for(var i=0;i<raw.length;i++){hash^=raw.charCodeAt(i);hash=Math.imul(hash,16777619);}
    return 'scope_'+(hash>>>0).toString(16);
   }catch(e){return '';}
+ }
+ function inspectManagerTableScope(raw,expectedTenant,expectedTuple){
+  raw=String(raw||'');expectedTenant=String(expectedTenant||'');
+  var separator=raw.indexOf('|'),tenantPart=separator>=0?raw.slice(0,separator):'',inner=separator>=0?raw.slice(separator+1):'';
+  var parsed=inner,depth=0,parseError=false,depthExceeded=false;
+  while(typeof parsed==='string'&&depth<32){
+   try{parsed=JSON.parse(parsed);depth++;}catch(e){parseError=true;break;}
+  }
+  if(typeof parsed==='string'&&depth>=32)depthExceeded=true;
+  var tuple=Array.isArray(parsed)?parsed:null,expected=Array.isArray(expectedTuple)?expectedTuple:null;
+  var shape=!!(tuple&&tuple.length===4),expectedShape=!!(expected&&expected.length===4);
+  var same=function(index){return !!(shape&&expectedShape&&String(tuple[index]==null?'':tuple[index])===String(expected[index]==null?'':expected[index]));};
+  var tenantMatches=separator>=0&&tenantPart===expectedTenant;
+  var innerTenantMatches=same(0),accountMatches=same(1),roleMatches=same(2),classScopeMatches=same(3);
+  var reason=!raw?'missing_scope':(separator<0?'missing_separator':(parseError?'invalid_json':(depthExceeded?'json_wrapper_depth_exceeded':(!shape?'tuple_shape_mismatch':(!expectedShape?'expected_tuple_unavailable':(!tenantMatches?'tenant_mismatch':(!innerTenantMatches?'inner_tenant_mismatch':(!accountMatches?'account_mismatch':(!roleMatches?'role_mismatch':(!classScopeMatches?'class_mismatch':'valid')))))))));
+  return {tenantMatches:tenantMatches,innerTenantMatches:innerTenantMatches,accountMatches:accountMatches,roleMatches:roleMatches,classScopeMatches:classScopeMatches,storedShapeValid:shape,expectedShapeValid:expectedShape,reason:reason,rawLength:raw.length,separatorCount:(raw.match(/\\|/g)||[]).length,innerLength:inner.length,parsedType:Array.isArray(parsed)?'array':typeof parsed,parseDepth:depth,tupleLength:tuple?tuple.length:0,expectedTupleLength:expected?expected.length:0,componentLengths:shape?tuple.map(function(value){return String(value==null?'':value).length;}):[]};
  }
  function latestEvent(type,classRef,scopeFingerprint){
   for(var i=events.length-1;i>=0;i--){
@@ -24005,11 +24021,11 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
     var state=JSON.parse(localStorage.getItem('dastyar_table_sync_state_v1')||'null');
     var expectedScope=typeof r18TableSyncScope==='function'?r18TableSyncScope():'';
     ms.tableStateScopeExactMatch=!!(expectedScope&&localStorage.getItem('dastyar_table_sync_scope_v1')===expectedScope);
-    var storedTableScope=String(localStorage.getItem('dastyar_table_sync_scope_v1')||''),tableSep=storedTableScope.indexOf('|'),storedTableCursorScope=null,expectedTableCursorScope=null,expectedTenant='';
-    try{expectedTenant=String(currentSchoolTenantId()||'');expectedTableCursorScope=typeof parseR18TableScopeTuple==='function'?parseR18TableScopeTuple(cursorScopeValue()):JSON.parse(cursorScopeValue());if(tableSep>=0)storedTableCursorScope=typeof parseR18TableScopeTuple==='function'?parseR18TableScopeTuple(storedTableScope.slice(tableSep+1)):JSON.parse(storedTableScope.slice(tableSep+1));}catch(e){}
-    var tableScopeIdentityEquivalent=!!(tableSep>=0&&storedTableScope.slice(0,tableSep)===expectedTenant&&Array.isArray(storedTableCursorScope)&&storedTableCursorScope.length===4&&Array.isArray(expectedTableCursorScope)&&expectedTableCursorScope.length===4&&storedTableCursorScope.every(function(value,index){return String(value==null?'':value)===String(expectedTableCursorScope[index]==null?'':expectedTableCursorScope[index]);}));
-    ms.tableStateScopeMatches=ms.tableStateScopeExactMatch||tableScopeIdentityEquivalent;
-    ms.tableStateScopeBreakdown={tenantMatches:tableSep>=0&&storedTableScope.slice(0,tableSep)===expectedTenant,innerTenantMatches:Array.isArray(storedTableCursorScope)&&String(storedTableCursorScope[0])===String(expectedTableCursorScope&&expectedTableCursorScope[0]),accountMatches:Array.isArray(storedTableCursorScope)&&String(storedTableCursorScope[1])===String(expectedTableCursorScope&&expectedTableCursorScope[1]),roleMatches:Array.isArray(storedTableCursorScope)&&String(storedTableCursorScope[2])===String(expectedTableCursorScope&&expectedTableCursorScope[2]),classScopeMatches:Array.isArray(storedTableCursorScope)&&String(storedTableCursorScope[3])===String(expectedTableCursorScope&&expectedTableCursorScope[3]),storedScopeShapeValid:Array.isArray(storedTableCursorScope)&&storedTableCursorScope.length===4,exactScopeMatches:!!(expectedScope&&storedTableScope===expectedScope),reason:!storedTableScope?'missing_scope':(tableSep<0||!Array.isArray(storedTableCursorScope)||storedTableCursorScope.length!==4?'malformed_scope':(storedTableScope.slice(0,tableSep)!==expectedTenant?'tenant_mismatch':(!ms.tableStateScopeBreakdown.innerTenantMatches?'inner_tenant_mismatch':(!ms.tableStateScopeBreakdown.accountMatches?'account_mismatch':(!ms.tableStateScopeBreakdown.roleMatches?'role_mismatch':(!ms.tableStateScopeBreakdown.classScopeMatches?'class_mismatch':(storedTableScope!==expectedScope?'equivalent_legacy_format':'valid')))))))};
+    var storedTableScope=String(localStorage.getItem('dastyar_table_sync_scope_v1')||''),expectedTableCursorScope=null,expectedTenant='';
+    try{expectedTenant=String(currentSchoolTenantId()||'');expectedTableCursorScope=JSON.parse(cursorScopeValue());}catch(e){}
+    var tableScopeInspection=inspectManagerTableScope(storedTableScope,expectedTenant,expectedTableCursorScope);
+    ms.tableStateScopeMatches=ms.tableStateScopeExactMatch||!!(tableScopeInspection.storedShapeValid&&tableScopeInspection.expectedShapeValid&&tableScopeInspection.tenantMatches&&tableScopeInspection.innerTenantMatches&&tableScopeInspection.accountMatches&&tableScopeInspection.roleMatches&&tableScopeInspection.classScopeMatches);
+    ms.tableStateScopeBreakdown=Object.assign({},tableScopeInspection,{exactScopeMatches:!!(expectedScope&&storedTableScope===expectedScope),equivalentLegacyFormat:!!(tableScopeInspection.reason==='valid'&&storedTableScope!==expectedScope)});
     if(ms.tableStateScopeMatches&&state&&typeof state==='object'){
      ms.hydratedTables=Array.isArray(state.hydrated)?state.hydrated.map(function(x){return String(x);}):[];
      ms.tableCursorCount=state.cursors&&typeof state.cursors==='object'?Object.keys(state.cursors).length:0;
@@ -24156,6 +24172,8 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
    line('علت وضعیت محدوده state جدول‌ها',m.tableStateScopeBreakdown&&m.tableStateScopeBreakdown.reason||'نامشخص');
    var tableScopeParts=m.tableStateScopeBreakdown||{};
    line('جزئیات محدوده جدول‌ها (مدرسه/حساب/نقش/کلاس‌ها)',[tableScopeParts.tenantMatches?'مطابق':'نامطابق',tableScopeParts.accountMatches?'مطابق':'نامطابق',tableScopeParts.roleMatches?'مطابق':'نامطابق',tableScopeParts.classScopeMatches?'مطابق':'نامطابق'].join(' / '));
+   line('تشخیص قالب محدوده جدول‌ها',tableScopeParts.reason||'نامشخص');
+   line('جزئیات فنی قالب محدوده (بدون نمایش شناسه‌ها)','طول: '+Number(tableScopeParts.rawLength||0)+'؛ جداکننده: '+Number(tableScopeParts.separatorCount||0)+'؛ نوع داده: '+String(tableScopeParts.parsedType||'نامشخص')+'؛ عمق JSON: '+Number(tableScopeParts.parseDepth||0)+'؛ تعداد اجزا: '+Number(tableScopeParts.tupleLength||0)+'؛ طول اجزا: '+(Array.isArray(tableScopeParts.componentLengths)?tableScopeParts.componentLengths.join(','):'نامشخص'));
    line('شواهد baseline از این نسخه',m.baselineEvidence||'از زمان نصب این نسخه مشاهده نشده');
    line('تأیید read-back از این نسخه',m.snapshotReadBackEvidence||'از زمان نصب این نسخه مشاهده نشده');
    line('ثبت cursor پس از baseline',m.cursorEvidence||'از زمان نصب این نسخه مشاهده نشده');
@@ -24218,7 +24236,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   if(button){button.disabled=true;button.textContent='در حال تهیه گزارش…';}
   try{
    var technicalSnapshot=await collectTechnicalSnapshot();
-   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.53',schoolKey:schoolKey,activeRole:technicalSnapshot.activeRole,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
+   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.54',schoolKey:schoolKey,activeRole:technicalSnapshot.activeRole,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
    var text=readableHealthReport(report);
    if(output){output.value=text;output.style.display='block';output.scrollTop=0;}
    if(copy)copy.disabled=false;
@@ -24251,7 +24269,7 @@ window.DASTYAR_TEACHER_IMPORT_CONTEXT=function(){return {user:user,cache:cache};
   record('manual_report_export',{eventCount:events.length},true);
   try{
    var technicalSnapshot=await collectTechnicalSnapshot();
-   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.53',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
+   var report={product:'دستیار مدرسه و معلم',diagnosticBuild:BUILD,appVersion:'2026.12.28.104.54',schoolKey:schoolKey,exportedAt:new Date().toISOString(),eventCount:events.length,technicalSnapshot:technicalSnapshot,events:events.slice(-MAX_EVENTS)};
    var blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json;charset=utf-8'});
    var url=URL.createObjectURL(blob),a=document.createElement('a');
    a.href=url;a.download='r18-diagnostic-'+schoolKey+'-'+Date.now()+'.json';
